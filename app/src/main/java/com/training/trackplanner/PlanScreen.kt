@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.training.trackplanner.data.GeneratedProgramSkeleton
 import com.training.trackplanner.data.SavedProgramDraft
+import com.training.trackplanner.data.StaleIncumbentSourceException
 import com.training.trackplanner.data.ProgramDraftSummary
 import com.training.trackplanner.data.ProgramDraftIdentity
 import com.training.trackplanner.data.ProgramBuildProgressState
@@ -91,6 +92,8 @@ import com.training.trackplanner.data.v22.BTrainingLayoutPreference
 import com.training.trackplanner.data.v22.BBlockProgramDefinition
 import com.training.trackplanner.data.v22.BBlockEquipmentIncrements
 import com.training.trackplanner.data.v22.BCoachMultiobjectiveProposal
+import com.training.trackplanner.data.v22.BCoachMultiobjectiveProduction
+import com.training.trackplanner.data.v22.BCoachDraftReviewRequired
 import com.training.trackplanner.data.v22.BCoachPlanAlternative
 import com.training.trackplanner.data.v22.BCoachV2Policy
 import com.training.trackplanner.data.v22.BCoachConstraintReviewPolicy
@@ -911,6 +914,9 @@ private fun ProgramEditorScreen(
         mutableStateOf(staged != null || (program == null && !resumeDraft))
     }
     val finalized = remember(draftId) { mutableStateOf(false) }
+    var saving by remember(draftId) { mutableStateOf(false) }
+    var saveError by remember(draftId) { mutableStateOf<String?>(null) }
+    var pendingEditedSave by remember(draftId) { mutableStateOf<GeneratedProgramSkeleton?>(null) }
     val hasDraftItems = personalizedDraft?.items?.isNotEmpty() == true
     val buildProgress by viewModel.programBuildProgress.collectAsState()
     val generationRunning = buildProgress is ProgramBuildProgressState.Running
@@ -1054,6 +1060,49 @@ private fun ProgramEditorScreen(
         return valid
     }
 
+    fun saveProgram(skeleton: GeneratedProgramSkeleton) {
+        if (saving) return
+        saving = true
+        saveError = null
+        viewModel.saveGeneratedProgram(
+            existingProgramId = program?.id,
+            skeleton = skeleton,
+            onSaved = { programId ->
+                finalized.value = true
+                viewModel.deleteProgramDraftAfterFinalSave(draftId)
+                onSaved(programId)
+            },
+            onError = { error ->
+                saving = false
+                when {
+                    error is BCoachDraftReviewRequired -> pendingEditedSave = skeleton
+                    error is StaleIncumbentSourceException ->
+                        saveError = "기존 프로그램이 변경되었습니다. 최신 상태로 다시 생성해 주세요."
+                    error.message?.endsWith("_STALE") == true ||
+                        error.message == "B_COACH_HISTORY_CHANGED_REGENERATE_REQUIRED" ->
+                        saveError = "생성에 사용한 운동 기록이나 운동 정보가 변경되었습니다. 다시 생성해 주세요."
+                    else -> saveError = "프로그램을 저장하지 못했습니다. 다시 시도해 주세요."
+                }
+            }
+        )
+    }
+
+    if (saving) SavingProgressDialog()
+    pendingEditedSave?.let { edited ->
+        AlertDialog(
+            onDismissRequest = { pendingEditedSave = null },
+            title = { Text("수정된 프로그램 저장") },
+            text = { Text("후보 승인 후 운동 구성이나 처방이 바뀌었습니다. 현재 초안의 내용으로 저장할까요?") },
+            dismissButton = { TextButton(onClick = { pendingEditedSave = null }) { Text("취소") } },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingEditedSave = null
+                    saveProgram(BCoachMultiobjectiveProduction.recordReviewedDraftEdit(edited))
+                }) { Text("수정본 저장") }
+            }
+        )
+    }
+
     // A blank draft starts without setup questions; its days and exercises
     // remain editable in the existing week/day preview.
     fun blankProgramRequest(): ProgramSkeletonRequest =
@@ -1072,6 +1121,7 @@ private fun ProgramEditorScreen(
 
     fun startBlankProgram() {
         if (viewModel.programBuildProgress.value is ProgramBuildProgressState.Running) return
+        saveError = null
         if (nameText.isBlank()) nameText = "새 프로그램"
         nameError = false
         lastGenerationWasV22 = false
@@ -1088,6 +1138,7 @@ private fun ProgramEditorScreen(
     fun generateV22() {
         if (!requireProgramName()) return
         if (viewModel.programBuildProgress.value is ProgramBuildProgressState.Running) return
+        saveError = null
         lastGenerationWasV22 = true
         pendingConservativeBBlock = null
         pendingBReview = null
@@ -1883,10 +1934,12 @@ private fun ProgramEditorScreen(
                         val overrides = previousDraft?.items.orEmpty().count { item ->
                             item.localId in autoChanged && item.weightSource == "B_BLOCK_USER_OVERRIDE"
                         }
+                        val edited = if (previousDraft == null) propagated else
+                            BCoachMultiobjectiveProduction.recordReviewedDraftEdit(propagated, previousDraft)
                         if (overrides > 0) {
                             pendingLoadOverwriteCount = overrides
-                            pendingLoadOverwrite = propagated
-                        } else personalizedDraft = propagated
+                            pendingLoadOverwrite = edited
+                        } else personalizedDraft = edited
                     }
                 )
             }
@@ -1901,6 +1954,7 @@ private fun ProgramEditorScreen(
             )
         }
         item {
+            saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             OutlinedButton(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = initialDraftLoaded && !generationRunning &&
@@ -1926,22 +1980,16 @@ private fun ProgramEditorScreen(
                 }
                 Button(
                     modifier = Modifier.weight(1f),
-                    enabled = hasDraftItems && !generationRunning,
+                    enabled = hasDraftItems && !generationRunning && !saving,
                     onClick = {
                         if (!requireProgramName()) return@Button
                         val current = personalizedDraft ?: return@Button
                         val name = normalizedProgramName()
-                        viewModel.saveGeneratedProgram(
-                            existingProgramId = program?.id,
-                            skeleton = current.copy(
+                        saveProgram(
+                            current.copy(
                                 suggestedName = name,
                                 request = current.request.copy(name = name)
-                            ),
-                            onSaved = { programId ->
-                                finalized.value = true
-                                viewModel.deleteProgramDraftAfterFinalSave(draftId)
-                                onSaved(programId)
-                            }
+                            )
                         )
                     }
                 ) {

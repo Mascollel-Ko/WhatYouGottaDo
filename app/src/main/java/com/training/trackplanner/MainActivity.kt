@@ -301,7 +301,8 @@ internal fun TrainingTrackPlannerApp(
                         )
                         AppTab.Exercise -> ExerciseScreen(
                             viewModel = viewModel,
-                            onReviewCustomMuscles = { customReviewDeferred = false }
+                            onReviewCustomMuscles = { customReviewDeferred = false },
+                            onDeferCustomMuscleReview = { customReviewDeferred = true }
                         )
                         AppTab.Analysis -> AnalysisScreen(viewModel)
                     }

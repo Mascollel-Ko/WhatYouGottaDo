@@ -81,7 +81,6 @@ import com.training.trackplanner.data.TrainingProgramItem
 import com.training.trackplanner.data.TrainingProgramItemSet
 import com.training.trackplanner.data.TrainingProgram
 import com.training.trackplanner.data.TrainingRepository
-import com.training.trackplanner.data.StaleIncumbentSourceException
 import com.training.trackplanner.data.WorkoutEntry
 import com.training.trackplanner.data.WorkoutEntryWithSets
 import com.training.trackplanner.data.WorkoutSet
@@ -1072,21 +1071,20 @@ class TrainingViewModel(application: Application) : AndroidViewModel(application
     fun saveGeneratedProgram(
         existingProgramId: Long?,
         skeleton: GeneratedProgramSkeleton,
-        onSaved: (Long) -> Unit
+        onSaved: (Long) -> Unit,
+        onError: (Exception) -> Unit
     ) {
         viewModelScope.launch {
-            runCatching { repository.saveGeneratedProgram(existingProgramId, skeleton) }
-                .onSuccess(onSaved)
-                .onFailure { error ->
-                    android.util.Log.w("ProgramSave", "Generated program was not saved", error)
-                    _programBuildProgress.value = ProgramBuildProgressState.Failed(
-                        if (error is StaleIncumbentSourceException) {
-                            "기존 프로그램이 생성 중 변경되었습니다. 최신 상태로 다시 생성해 주세요."
-                        } else {
-                            "프로그램을 저장하지 못했습니다. 다시 시도해 주세요."
-                        }
-                    )
-                }
+            val programId = try {
+                repository.saveGeneratedProgram(existingProgramId, skeleton)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.w("ProgramSave", "Generated program was not saved", error)
+                onError(error)
+                return@launch
+            }
+            onSaved(programId)
         }
     }
 
@@ -1321,11 +1319,11 @@ class TrainingViewModel(application: Application) : AndroidViewModel(application
     ) {
         viewModelScope.launch {
             val result = runCatching { repository.saveExerciseEditor(data) }
+            onResult(result)
             if (result.isSuccess) {
                 refreshExerciseRuntimeMetadataInternal()
                 refreshAnalysisSummaries()
             }
-            onResult(result)
         }
     }
 

@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -52,16 +53,18 @@ import com.training.trackplanner.localization.localizedExerciseName
 internal fun RuntimeMetadataExerciseEditorDialog(
     initial: ExerciseRuntimeMetadataEditorData,
     onDismiss: () -> Unit,
-    onSave: (ExerciseRuntimeMetadataEditorData) -> Unit,
+    onSave: (ExerciseRuntimeMetadataEditorData, (Result<String>) -> Unit) -> Unit,
     onReset: (() -> Unit)? = null
 ) {
     var exercise by remember(initial) { mutableStateOf(initial.exercise) }
     var metadata by remember(initial) { mutableStateOf(initial.metadata) }
     var muscleRoles by remember(initial) { mutableStateOf(initial.muscleRoles) }
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val muscleLabels = remember(context) { CanonicalMusclePresentation.from(context) }
     var restText by remember(initial) { mutableStateOf(initial.exercise.defaultRestSeconds.toString()) }
     var error by remember(initial) { mutableStateOf<String?>(null) }
+    var saving by remember(initial) { mutableStateOf(false) }
     var showCopyDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
     var copiedFrom by remember(initial) { mutableStateOf<String?>(null) }
@@ -76,7 +79,7 @@ internal fun RuntimeMetadataExerciseEditorDialog(
     fun joinExerciseTokens(values: List<String>): String = values.joinToString(",")
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!saving) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         // Keep the editor below full-screen height; the weighted LazyColumn scrolls independently.
@@ -94,7 +97,7 @@ internal fun RuntimeMetadataExerciseEditorDialog(
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
-                    TextButton(onClick = onDismiss) { Text("닫기") }
+                    TextButton(onClick = onDismiss, enabled = !saving) { Text("닫기") }
                 }
                 LazyColumn(
                     modifier = Modifier.weight(1f),
@@ -253,6 +256,7 @@ internal fun RuntimeMetadataExerciseEditorDialog(
                         .fillMaxWidth()
                         .padding(bottom = 40.dp),
                     onClick = {
+                        if (saving) return@Button
                         val rest = restText.toIntOrNull()
                         error = when {
                             exercise.name.isBlank() -> "운동 이름을 입력하세요."
@@ -261,6 +265,8 @@ internal fun RuntimeMetadataExerciseEditorDialog(
                             else -> null
                         }
                         if (error == null) {
+                            saving = true
+                            focusManager.clearFocus()
                             onSave(
                                 initial.copy(
                                     exercise = exercise.copy(defaultRestSeconds = rest!!),
@@ -270,14 +276,23 @@ internal fun RuntimeMetadataExerciseEditorDialog(
                                         safeForSeedMutation = false
                                     )
                                 )
-                            )
+                            ) { result ->
+                                saving = false
+                                result.onSuccess { onDismiss() }.onFailure {
+                                    error = it.message ?: "운동을 저장하지 못했습니다."
+                                }
+                            }
                         }
-                    }
+                    },
+                    enabled = !saving
                 ) {
                     Text("저장")
                 }
             }
         }
+    }
+    if (saving) {
+        SavingProgressDialog()
     }
     if (showCopyDialog) {
         ExerciseMetadataCopyDialog(

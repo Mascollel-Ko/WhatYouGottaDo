@@ -35,7 +35,8 @@ import com.training.trackplanner.data.ExerciseRuntimeMetadataEditorData
 @OptIn(ExperimentalLayoutApi::class)
 internal fun ExerciseScreen(
     viewModel: TrainingViewModel,
-    onReviewCustomMuscles: () -> Unit = {}
+    onReviewCustomMuscles: () -> Unit = {},
+    onDeferCustomMuscleReview: () -> Unit = {}
 ) {
     val exercises by viewModel.exercises.collectAsState()
     val pendingCustomReviews by viewModel.pendingCustomMuscleRoleReviews.collectAsState()
@@ -158,14 +159,15 @@ internal fun ExerciseScreen(
         RuntimeMetadataExerciseEditorDialog(
             initial = data,
             onDismiss = { editorData = null },
-            onSave = { changed ->
+            onSave = { changed, onResult ->
                 viewModel.saveExerciseEditor(changed) { result ->
                     result.onSuccess {
+                        if (data.exercise.stableKey.isBlank() && changed.muscleRoles.isEmpty()) {
+                            onDeferCustomMuscleReview()
+                        }
                         managementMessage = "운동과 런타임 메타데이터를 저장했습니다."
-                        editorData = null
-                    }.onFailure { error ->
-                        managementMessage = error.message ?: "운동을 저장하지 못했습니다."
                     }
+                    onResult(result)
                 }
             },
             onReset = {

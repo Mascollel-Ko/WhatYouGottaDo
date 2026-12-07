@@ -197,6 +197,8 @@ data class BCoachProposalAcceptance(
     val reason: String
 )
 
+internal class BCoachDraftReviewRequired : IllegalStateException("B_COACH_ACCEPTANCE_STRUCTURE_STALE")
+
 class BCoachMultiobjectiveProposal internal constructor(
     val decision: BCoachMultiobjectiveDecision,
     private val candidatesById: Map<String, GeneratedProgramSkeleton>,
@@ -609,15 +611,6 @@ internal object BCoachMultiobjectiveProduction {
         if (proposal != expectedProposal) {
             throw IllegalStateException("B_COACH_ACCEPTANCE_PROPOSAL_TAMPERED")
         }
-        val acceptanceSchemaVersion = decision.optInt("acceptanceSchemaVersion", 1)
-        val currentStructure = if (acceptanceSchemaVersion >= 3) {
-            persistenceStructureFingerprint(beforeWeekdayDraftEdits(skeleton, decision))
-        } else {
-            legacyPersistenceStructureFingerprint(skeleton)
-        }
-        if (currentStructure != structure) {
-            throw IllegalStateException("B_COACH_ACCEPTANCE_STRUCTURE_STALE")
-        }
         if (historyFingerprint(history, badmintonHistory) != originalHistory) {
             throw IllegalStateException("B_COACH_ACCEPTANCE_HISTORY_STALE")
         }
@@ -637,6 +630,42 @@ internal object BCoachMultiobjectiveProduction {
             }) {
             throw IllegalStateException("B_COACH_ACCEPTANCE_LOAD_STATE_INVALID")
         }
+        if (draftStructureFingerprint(skeleton, decision) != reviewedDraftStructure(decision)) {
+            throw BCoachDraftReviewRequired()
+        }
+    }
+
+    private fun draftStructureFingerprint(plan: GeneratedProgramSkeleton, decision: JSONObject): String =
+        if (decision.optInt("acceptanceSchemaVersion", 1) >= 3) {
+            persistenceStructureFingerprint(beforeWeekdayDraftEdits(plan, decision))
+        } else {
+            legacyPersistenceStructureFingerprint(plan)
+        }
+
+    private fun reviewedDraftStructure(decision: JSONObject): String =
+        decision.optString("userEditedStructureFingerprint")
+            .ifBlank { decision.optString("acceptedStructureFingerprint") }
+
+    internal fun recordReviewedDraftEdit(
+        edited: GeneratedProgramSkeleton,
+        beforeEdit: GeneratedProgramSkeleton? = null
+    ): GeneratedProgramSkeleton {
+        val root = runCatching { JSONObject(edited.planningMetadataJson ?: return edited) }
+            .getOrNull() ?: return edited
+        val decision = root.optJSONObject("bCoachMultiobjectiveDecision") ?: return edited
+        if (decision.optString("proposalAcceptance") != "ACCEPTED_AFTER_EXPLICIT_USER_REVIEW") return edited
+        val current = draftStructureFingerprint(edited, decision)
+        if (current == reviewedDraftStructure(decision)) return edited
+        if (beforeEdit != null) {
+            val previous = JSONObject(beforeEdit.planningMetadataJson ?: return edited)
+                .optJSONObject("bCoachMultiobjectiveDecision") ?: return edited
+            if (previous.optString("proposalFingerprint") != decision.optString("proposalFingerprint") ||
+                draftStructureFingerprint(beforeEdit, previous) != reviewedDraftStructure(previous)) return edited
+        }
+        decision.put("userEditedStructureFingerprint", current)
+            .put("scoresReflectCurrentPrescription", false)
+        root.put("userEdited", true)
+        return edited.copy(planningMetadataJson = root.toString())
     }
 
     private fun weekdayDraftMap(decision: JSONObject): Map<Int, Int> {
@@ -658,8 +687,7 @@ internal object BCoachMultiobjectiveProduction {
 
     /**
      * Explicit user operation after review. Only a bijective weekday permutation
-     * is authorized. Persistence inverts it and checks the original approved
-     * structural fingerprint; arbitrary rep/roster/order changes still fail.
+     * is authorized here. Persistence inverts it and checks the reviewed draft structure.
      */
     internal fun recordWeekdayDraftEdit(
         original: GeneratedProgramSkeleton,
@@ -671,8 +699,8 @@ internal object BCoachMultiobjectiveProduction {
         if (decision.optString("proposalAcceptance") != "ACCEPTED_AFTER_EXPLICIT_USER_REVIEW") return moved
         require(decision.optInt("acceptanceSchemaVersion", 1) >= 3) { "이전 후보는 다시 생성해 주세요." }
         require(ProgramWeekdayReorder.remap(original, mapping) == moved)
-        require(persistenceStructureFingerprint(beforeWeekdayDraftEdits(original, decision)) ==
-            decision.optString("acceptedStructureFingerprint")) { "승인된 초안의 운동 구성이 변경되었습니다." }
+        require(draftStructureFingerprint(original, decision) ==
+            reviewedDraftStructure(decision)) { "승인된 초안의 운동 구성이 변경되었습니다." }
         val previous = weekdayDraftMap(decision)
         val composed = (1..7).map { mapping.getValue(previous.getValue(it)) }
         decision.put("userWeekdayPermutation", JSONArray(composed))
@@ -696,8 +724,10 @@ internal object BCoachMultiobjectiveProduction {
         val acceptedCandidate = decision.optString("acceptedCandidateFingerprint").takeIf { it.isNotBlank() }
         if (acceptedCandidate != null) {
             val adjusted = fingerprint(skeleton) != acceptedCandidate
-            val originalWeekdays = beforeWeekdayDraftEdits(skeleton, decision)
-            decision.put("postApprovalLoadAdjusted", fingerprint(originalWeekdays) != acceptedCandidate)
+            if (!decision.has("userEditedStructureFingerprint")) {
+                val originalWeekdays = beforeWeekdayDraftEdits(skeleton, decision)
+                decision.put("postApprovalLoadAdjusted", fingerprint(originalWeekdays) != acceptedCandidate)
+            }
             decision.put("scoresReflectCurrentPrescription", !adjusted)
             if (adjusted) decision.put("currentPrescriptionFingerprint", fingerprint(skeleton))
         }

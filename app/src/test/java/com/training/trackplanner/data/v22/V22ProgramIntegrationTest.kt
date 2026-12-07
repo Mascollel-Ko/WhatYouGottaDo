@@ -166,7 +166,7 @@ class V22ProgramIntegrationTest {
     }
 
     @Test
-    fun `reviewed B candidate materially persists reopens and applies without private fixtures`() = runBlocking {
+    fun `reviewed B candidate with manual edits persists reopens and applies`() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(context, TrainingDatabase::class.java)
             .allowMainThreadQueries().build().also(databases::add)
         val exercise = Exercise(
@@ -227,15 +227,28 @@ class V22ProgramIntegrationTest {
             )
         })
 
+        val editedSkeleton = calibratedSkeleton.copy(items = calibratedSkeleton.items.map { item ->
+            item.copy(reps = 6, setPrescriptions = item.setPrescriptions.map { it.copy(reps = 6) })
+        })
         val repository = TrainingRepository(db, context)
-        val programId = repository.saveGeneratedProgram(null, calibratedSkeleton)
+        val unreviewedSave = runCatching { repository.saveGeneratedProgram(null, editedSkeleton) }.exceptionOrNull()
+        assertTrue(unreviewedSave is BCoachDraftReviewRequired)
+        val reviewedEdit = BCoachMultiobjectiveProduction.recordReviewedDraftEdit(editedSkeleton, calibratedSkeleton)
+        val programId = repository.saveGeneratedProgram(null, reviewedEdit)
         val reopened = skeletonFromProgram(repository.programEditorSnapshot(programId))
         assertEquals(reviewedSetCount, reopened.items.single().setCount)
         assertTrue(reopened.items.single().setPrescriptions.all {
-            it.weightKg == 100.0 && it.loadState == ProgramLoadState.EXPLICIT_LOAD
+            it.reps == 6 && it.weightKg == 100.0 && it.loadState == ProgramLoadState.EXPLICIT_LOAD
         })
-        assertTrue(reopened.planningMetadataJson.orEmpty()
-            .contains("ACCEPTED_AND_PERSISTED"))
+        val approvedAudit = JSONObject(requireNotNull(acceptedSkeleton.planningMetadataJson))
+            .getJSONObject("bCoachMultiobjectiveDecision")
+        val savedAudit = JSONObject(requireNotNull(reopened.planningMetadataJson))
+            .getJSONObject("bCoachMultiobjectiveDecision")
+        assertEquals("ACCEPTED_AND_PERSISTED", savedAudit.getString("proposalAcceptance"))
+        assertEquals(approvedAudit.getString("acceptedStructureFingerprint"),
+            savedAudit.getString("acceptedStructureFingerprint"))
+        assertTrue(savedAudit.has("userEditedStructureFingerprint"))
+        assertFalse(savedAudit.getBoolean("scoresReflectCurrentPrescription"))
 
         val staleEntryId = db.workoutDao().insertEntry(WorkoutEntry(
             date = "2026-11-13", exerciseStableKey = exercise.stableKey,
@@ -246,7 +259,7 @@ class V22ProgramIntegrationTest {
             rpe = 8.0, confirmed = true, manualWeight = true
         ))
         val countBeforeRejectedSave = db.programDao().countPrograms()
-        val staleSave = runCatching { repository.saveGeneratedProgram(null, calibratedSkeleton) }
+        val staleSave = runCatching { repository.saveGeneratedProgram(null, reviewedEdit) }
             .exceptionOrNull()
         assertEquals("B_COACH_ACCEPTANCE_HISTORY_STALE", staleSave?.message)
         assertEquals(countBeforeRejectedSave, db.programDao().countPrograms())
@@ -261,7 +274,7 @@ class V22ProgramIntegrationTest {
         assertEquals(exercise.stableKey, applied.entry.exerciseStableKey)
         assertEquals(reviewedSetCount, applied.sets.size)
         assertTrue(applied.sets.all {
-            !it.confirmed && it.weightKg == 100.0 && it.loadState == ProgramLoadState.EXPLICIT_LOAD
+            !it.confirmed && it.reps == 6 && it.weightKg == 100.0 && it.loadState == ProgramLoadState.EXPLICIT_LOAD
         })
         val applicationAudit = JSONObject(requireNotNull(
             db.programDao().findProgram(programId)?.planningMetadataJson
