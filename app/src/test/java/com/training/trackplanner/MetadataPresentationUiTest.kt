@@ -3,10 +3,12 @@ package com.training.trackplanner
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
@@ -376,7 +378,7 @@ class MetadataPresentationUiTest {
                     options = RuntimeMetadataEditorOptions.from(listOf(metadata))
                 ),
                 onDismiss = {},
-                onSave = {}
+                onSave = { _, _ -> }
             )
         }
 
@@ -385,6 +387,49 @@ class MetadataPresentationUiTest {
         compose.onNodeWithText("닫기").assertIsDisplayed()
         val saveBounds = compose.onNodeWithText("저장").getUnclippedBoundsInRoot()
         assertTrue(saveBounds.right <= 320.dp)
+    }
+
+    @Test
+    fun customExerciseSaveWaitsForSuccessAndCanRetryWithoutLosingInput() {
+        val exercise = exercise().copy(stableKey = "", name = "")
+        val metadata = RuntimeExerciseMetadataDefaults.forExercise(exercise)
+        val editor = ExerciseRuntimeMetadataEditorData(
+            exercise = exercise,
+            metadata = metadata,
+            options = RuntimeMetadataEditorOptions.from(listOf(metadata))
+        )
+        val showEditor = mutableStateOf(true)
+        var completeSave: ((Result<String>) -> Unit)? = null
+        sizedContent {
+            if (showEditor.value) {
+                RuntimeMetadataExerciseEditorDialog(
+                    initial = editor,
+                    onDismiss = { showEditor.value = false },
+                    onSave = { submitted, onResult ->
+                        assertEquals("테스트 운동", submitted.exercise.name)
+                        completeSave = onResult
+                    }
+                )
+            } else {
+                Text("운동 목록")
+            }
+        }
+
+        compose.onNodeWithText("운동 이름").performTextInput("테스트 운동")
+        compose.onNodeWithText("저장").performClick()
+        compose.onNodeWithText("저장 중입니다").assertIsDisplayed()
+        compose.onNodeWithText("저장").assertIsNotEnabled()
+        compose.onNodeWithText("운동 목록").assertDoesNotExist()
+
+        compose.runOnIdle { requireNotNull(completeSave)(Result.failure(IllegalStateException("다시 시도하세요."))) }
+        compose.onNodeWithText("저장 중입니다").assertDoesNotExist()
+        compose.onNodeWithText("다시 시도하세요.").assertIsDisplayed()
+        compose.onNodeWithText("테스트 운동").assertIsDisplayed()
+
+        compose.onNodeWithText("저장").performClick()
+        compose.runOnIdle { requireNotNull(completeSave)(Result.success("custom_test")) }
+        compose.onNodeWithText("운동 목록").assertIsDisplayed()
+        compose.onNodeWithText("사용자 운동 추가").assertDoesNotExist()
     }
 
     private fun sizedContent(content: @androidx.compose.runtime.Composable () -> Unit) {
