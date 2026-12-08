@@ -169,6 +169,15 @@ class ProgramPreviewDeviceLayoutTest {
                     instrumentation.runOnMainSync { current.value = case; width.value = dp; font.value = scale; locale.value = language; frame.value++ }
                     assertTrue("$language $dp $scale $case render timeout", ready.get().await(20, TimeUnit.SECONDS))
                     instrumentation.waitForIdleSync()
+                    if (kind != 0) {
+                        instrumentation.runOnMainSync {
+                            val nodes = allNodes(requireNotNull(findOwner(decor.get())).unmergedRootSemanticsNode)
+                            val list = nodes.first { it.config.getOrNull(SemanticsProperties.TestTag) == "program-draft-preview-list" }
+                            val index = if (kind == 1) 2 else 0
+                            assertTrue(requireNotNull(list.config[SemanticsActions.ScrollToIndex].action).invoke(index))
+                        }
+                        instrumentation.waitForIdleSync()
+                    }
                     instrumentation.runOnMainSync {
                         val nodes = allNodes(requireNotNull(findOwner(decor.get())).unmergedRootSemanticsNode)
                         val tagged = nodes.mapNotNull { node -> node.config.getOrNull(SemanticsProperties.TestTag)?.let { it to node } }.toMap()

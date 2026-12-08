@@ -1,5 +1,7 @@
 package com.training.trackplanner
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -54,10 +56,19 @@ internal fun FullProgramPreviewUnderTest(case: PreviewLayoutCase, width: Int) {
     val legacyContext = remember(case) { ProgressionDraftContext(legacy?.items?.firstOrNull()?.let { setOf(it.exerciseStableKey) }.orEmpty(), emptyMap()) }
     var legacyProgression by remember(case) { mutableStateOf(legacy?.let { LegacyProgressionDraft().reconcile(it, legacyContext) } ?: LegacyProgressionDraft()) }
     TrainingTrackPlannerTheme {
-        Column(Modifier.width(width.dp).verticalScroll(rememberScrollState()).testTag("full-program-preview").padding(screenPadding())) {
-            if (case.kind == 0) LegacyAutoSkeletonPreview(legacy!!, emptyList(), emptyMap(),
-                legacyProgression, { legacyProgression = it }) { legacy = it; legacyProgression = legacyProgression.reconcile(it, legacyContext) }
-            else ProgramSkeletonPreview(record!!, emptyList(), emptyMap(), setOf("squat")) { record = it }
+        // Legacy preview is a static Column; generated preview owns its LazyColumn.
+        // A parent verticalScroll would give that LazyColumn infinite height.
+        Box(Modifier.width(width.dp).fillMaxHeight().testTag("full-program-preview").padding(screenPadding())) {
+            if (case.kind == 0) {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    LegacyAutoSkeletonPreview(legacy!!, emptyList(), emptyMap(),
+                        legacyProgression, { legacyProgression = it }) {
+                        legacy = it; legacyProgression = legacyProgression.reconcile(it, legacyContext)
+                    }
+                }
+            } else {
+                ProgramSkeletonPreview(record!!, emptyList(), emptyMap(), setOf("squat")) { record = it }
+            }
         }
     }
 }

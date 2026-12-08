@@ -1,9 +1,5 @@
 package com.training.trackplanner
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.Modifier
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assert
@@ -69,11 +65,11 @@ abstract class BCoachReviewLayoutContract {
         )
         compose.setContent {
             TrainingTrackPlannerTheme {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    ProgramSkeletonPreview(plan, emptyList(), emptyMap()) {}
-                }
+                ProgramSkeletonPreview(plan, emptyList(), emptyMap()) {}
             }
         }
+        val previewList = compose.onNodeWithTag("program-draft-preview-list")
+        previewList.performScrollToKey("draft-exercise-press")
         compose.onNodeWithText(context.getString(R.string.program_pair_load, "29", "58"), substring = true)
             .performScrollTo().assertIsDisplayed()
         val moveUp = context.getString(R.string.program_move_up)
