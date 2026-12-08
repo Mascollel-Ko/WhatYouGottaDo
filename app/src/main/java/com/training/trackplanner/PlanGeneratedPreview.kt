@@ -76,7 +76,8 @@ internal fun ProgramSkeletonPreview(
 ) {
     val content = rememberProgramSkeletonPreviewContent(skeleton, exercises, metadataByExerciseId,
         progressionEligibleKeys, muscleMetadataByKey, onSkeletonChange)
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+    LazyColumn(Modifier.testTag("program-draft-preview-list"),
+        verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 }
 
 @Composable
@@ -355,7 +356,8 @@ private fun LazyListScope.programDraftEditItems(
         item(key = "draft-empty-day") { Text("이 요일에는 아직 운동이 없습니다.") }
     } else {
         items(dayItems, key = { "draft-exercise-${it.localId}" }, contentType = { "draft-exercise" }) { item ->
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.testTag("program-draft-row-${item.localId}"),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val canEdit = canEditItem(item)
                 ProgramDraftItemRow(
                     item = item,

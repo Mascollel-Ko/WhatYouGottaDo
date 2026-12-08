@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextClearance
@@ -445,14 +446,17 @@ class MetadataPresentationUiTest {
         sizedContent { ExercisePickerDialog(listOf(squat, press, front), {}, {}) }
         compose.onNodeWithTag("exercise-search-query").performTextInput("스쿼트")
         compose.onNodeWithTag("exercise-picker-results").performScrollToNode(hasText("검색 결과 2개 / 2개"))
-        compose.onNodeWithTag("exercise-search-query").performScrollTo().performTextClearance()
+        compose.onNodeWithTag("exercise-picker-results").performScrollToIndex(0)
+        compose.onNodeWithTag("exercise-search-query").performTextClearance()
         compose.onNodeWithTag("exercise-search-query").performTextInput("SQUAT")
         compose.onNodeWithTag("exercise-search-mode-ALL").performClick()
         compose.onNodeWithTag("exercise-picker-results").performScrollToNode(hasText("검색 결과 3개 / 3개"))
-        compose.onNodeWithTag("exercise-search-query").performScrollTo().performTextClearance()
+        compose.onNodeWithTag("exercise-picker-results").performScrollToIndex(0)
+        compose.onNodeWithTag("exercise-search-query").performTextClearance()
         compose.onNodeWithTag("exercise-search-query").performTextInput("바벨 스쿼트")
         compose.onNodeWithTag("exercise-search-mode-EXACT").performClick()
         compose.onNodeWithTag("exercise-picker-results").performScrollToNode(hasText("검색 결과 1개 / 1개"))
+        compose.onNodeWithTag("exercise-picker-results").performScrollToIndex(0)
         compose.onNodeWithTag("exercise-search-refine").performScrollTo().performTextInput("MACHINE")
         compose.onNodeWithTag("exercise-picker-results").performScrollToNode(hasText("검색 결과 0개 / 0개"))
     }
