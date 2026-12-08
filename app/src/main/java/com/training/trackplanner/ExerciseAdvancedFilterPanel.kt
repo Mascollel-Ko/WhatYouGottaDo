@@ -176,7 +176,7 @@ internal fun ExerciseAdvancedFilterPanel(
             ) {
                 ExerciseFilterFacet.entries.forEach { facet ->
                     val candidates = options[facet].orEmpty().keys.sorted().filter { code ->
-                        if (facet != ExerciseFilterFacet.SUBCATEGORY) true else {
+                        if (code in selected.values[facet].orEmpty() || facet != ExerciseFilterFacet.SUBCATEGORY) true else {
                             val categories = selected.values[ExerciseFilterFacet.CATEGORY].orEmpty()
                             categories.isEmpty() || ExerciseSubcategory.entries.any {
                                 it.name == code && it.broadCategory in categories

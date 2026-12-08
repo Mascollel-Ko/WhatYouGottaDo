@@ -1424,6 +1424,47 @@ private fun ProgramEditorScreen(
         )
     }
 
+    // Hoist preview state/dialogs above the list; append its individual keyed rows.
+    val previewContent = personalizedDraft?.let { currentSkeleton ->
+        rememberProgramSkeletonPreviewContent(
+                    skeleton = currentSkeleton,
+                    exercises = exercises,
+                    metadataByExerciseId = runtimeMetadataByExerciseId,
+                    muscleMetadataByKey = muscleMetadataByKey,
+                    progressionEligibleKeys = progressionEligibleKeys,
+                    onSkeletonChange = { nextDraft ->
+                        lastSportShadowProposal = null
+                        showSportShadow = false
+                        val previousDraft = personalizedDraft
+                        // Default equipment units work even before onboarding;
+                        // current visible entries take precedence over older profile state.
+                        val units = runCatching {
+                            BBlockEquipmentIncrements(
+                                smallestPlateText.toDoubleOrNull() ?: initialProfile?.smallestPlateKg ?: 1.25,
+                                dumbbellUnitText.toDoubleOrNull() ?: initialProfile?.dumbbellIncrementKg ?: 1.0,
+                                machineUnitText.toDoubleOrNull() ?: initialProfile?.machineIncrementKg ?: 2.5
+                            )
+                        }.getOrNull()
+                        val propagated = if (previousDraft != null && lastGenerationWasV22 && units != null)
+                            nextDraft.propagateBBlockStartLoad(previousDraft, units)
+                            else nextDraft
+                        val autoChanged = propagated.items.filter { item ->
+                            nextDraft.items.firstOrNull { it.localId == item.localId }
+                                ?.setPrescriptions?.map { it.weightKg } !=
+                                item.setPrescriptions.map { it.weightKg }
+                        }.mapTo(linkedSetOf()) { it.localId }
+                        val overrides = previousDraft?.items.orEmpty().count { item ->
+                            item.localId in autoChanged && item.weightSource == "B_BLOCK_USER_OVERRIDE"
+                        }
+                        val edited = if (previousDraft == null) propagated else
+                            BCoachMultiobjectiveProduction.recordReviewedDraftEdit(propagated, previousDraft)
+                        if (overrides > 0) {
+                            pendingLoadOverwriteCount = overrides
+                            pendingLoadOverwrite = edited
+                        } else personalizedDraft = edited
+                    }
+                )
+    }
     val editorListState = rememberLazyListState()
     Column(Modifier.fillMaxSize().imePadding()) {
     LazyColumn(
@@ -1907,46 +1948,7 @@ private fun ProgramEditorScreen(
                     InfoCard("일부 프로그램 메타데이터를 복원하지 못했습니다. 저장 전 구성을 확인하세요.")
                 }
             }
-            item {
-                ProgramSkeletonPreview(
-                    skeleton = currentSkeleton,
-                    exercises = exercises,
-                    metadataByExerciseId = runtimeMetadataByExerciseId,
-                    muscleMetadataByKey = muscleMetadataByKey,
-                    progressionEligibleKeys = progressionEligibleKeys,
-                    onSkeletonChange = { nextDraft ->
-                        lastSportShadowProposal = null
-                        showSportShadow = false
-                        val previousDraft = personalizedDraft
-                        // Default equipment units work even before onboarding;
-                        // current visible entries take precedence over older profile state.
-                        val units = runCatching {
-                            BBlockEquipmentIncrements(
-                                smallestPlateText.toDoubleOrNull() ?: initialProfile?.smallestPlateKg ?: 1.25,
-                                dumbbellUnitText.toDoubleOrNull() ?: initialProfile?.dumbbellIncrementKg ?: 1.0,
-                                machineUnitText.toDoubleOrNull() ?: initialProfile?.machineIncrementKg ?: 2.5
-                            )
-                        }.getOrNull()
-                        val propagated = if (previousDraft != null && lastGenerationWasV22 && units != null)
-                            nextDraft.propagateBBlockStartLoad(previousDraft, units)
-                            else nextDraft
-                        val autoChanged = propagated.items.filter { item ->
-                            nextDraft.items.firstOrNull { it.localId == item.localId }
-                                ?.setPrescriptions?.map { it.weightKg } !=
-                                item.setPrescriptions.map { it.weightKg }
-                        }.mapTo(linkedSetOf()) { it.localId }
-                        val overrides = previousDraft?.items.orEmpty().count { item ->
-                            item.localId in autoChanged && item.weightSource == "B_BLOCK_USER_OVERRIDE"
-                        }
-                        val edited = if (previousDraft == null) propagated else
-                            BCoachMultiobjectiveProduction.recordReviewedDraftEdit(propagated, previousDraft)
-                        if (overrides > 0) {
-                            pendingLoadOverwriteCount = overrides
-                            pendingLoadOverwrite = edited
-                        } else personalizedDraft = edited
-                    }
-                )
-            }
+            previewContent?.invoke(this)
         }
         if (personalizedDraft == null) item {
             InfoCard(

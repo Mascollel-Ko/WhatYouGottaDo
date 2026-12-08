@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,6 +74,20 @@ internal fun ProgramSkeletonPreview(
     muscleMetadataByKey: Map<String, com.training.trackplanner.data.EffectiveMuscleMetadata> = emptyMap(),
     onSkeletonChange: (GeneratedProgramSkeleton) -> Unit
 ) {
+    val content = rememberProgramSkeletonPreviewContent(skeleton, exercises, metadataByExerciseId,
+        progressionEligibleKeys, muscleMetadataByKey, onSkeletonChange)
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+}
+
+@Composable
+internal fun rememberProgramSkeletonPreviewContent(
+    skeleton: GeneratedProgramSkeleton,
+    exercises: List<Exercise>,
+    metadataByExerciseId: Map<String, RuntimeExerciseMetadata>,
+    progressionEligibleKeys: Set<String> = emptySet(),
+    muscleMetadataByKey: Map<String, com.training.trackplanner.data.EffectiveMuscleMetadata> = emptyMap(),
+    onSkeletonChange: (GeneratedProgramSkeleton) -> Unit
+): LazyListScope.() -> Unit {
     var selectedWeek by rememberSaveable(skeleton.suggestedName) { mutableStateOf(1) }
     var selectedDay by rememberSaveable(skeleton.suggestedName) { mutableStateOf(1) }
     var showExercisePicker by rememberSaveable { mutableStateOf(false) }
@@ -192,10 +207,13 @@ internal fun ProgramSkeletonPreview(
         )
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    return {
         skeleton.personalizedDecision?.let { decision ->
-            PlanningSummaryCard(remember(decision) { PlanningSummaryPresenter.present(decision) })
+            item(key = "draft-planning-summary") {
+                PlanningSummaryCard(remember(decision) { PlanningSummaryPresenter.present(decision) })
+            }
         }
+        item(key = "draft-scope") {
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(8.dp),
@@ -224,7 +242,10 @@ internal fun ProgramSkeletonPreview(
                         )
                     }
                 }
-                ProgramDraftEditTab(
+            }
+        }
+        }
+        programDraftEditItems(
                     skeleton = skeleton,
                     progressionEligibleKeys = progressionEligibleKeys,
                     selectedWeek = editWeek,
@@ -268,8 +289,6 @@ internal fun ProgramSkeletonPreview(
                     onMoveItem = if(recordBased) { item,day -> applyScoped { ProgramScopedEditor.move(skeleton,item.localId,day,scope) } } else null,
                     onReorderItem = if(recordBased) { item,offset -> applyScoped { ProgramScopedEditor.reorder(skeleton,item.localId,offset,scope) } } else null
                 )
-            }
-        }
     }
 }
 
@@ -288,8 +307,7 @@ internal fun ProgramEditScopeControl(scope: ProgramEditScope,supportsAll: Boolea
     }
 }
 
-@Composable
-private fun ProgramDraftEditTab(
+private fun LazyListScope.programDraftEditItems(
     skeleton: GeneratedProgramSkeleton,
     progressionEligibleKeys: Set<String>,
     selectedWeek: Int,
@@ -309,7 +327,8 @@ private fun ProgramDraftEditTab(
     onReorderItem: ((ProgramSkeletonItem,Int)->Unit)? = null,
     onMoveDay: ((Int, Int, WeekdayDropPosition) -> Unit)? = null
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    item(key = "draft-week-day-selectors") {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if(showWeekSelector) ProgramTemporalSelector(skeleton.weekPlans.map { it.weekIndex }, setOf(selectedWeek),
             "program-week", { programWeekChipLabel(it) }, onSelectWeek, { programWeekLabel(it) })
         MaterialText(stringResource(R.string.program_week_training_days, selectedWeek), fontWeight = FontWeight.SemiBold)
@@ -323,16 +342,20 @@ private fun ProgramDraftEditTab(
         }
         if (selectedDays.isEmpty()) {
             Text("이 주차에 운동 요일을 선택하세요.")
-            return@Column
-        }
-        val dayItems = skeleton.items
-            .filter { it.weekNumber == selectedWeek && it.dayOfWeek == selectedDay }
-            .sortedWith(compareBy<ProgramSkeletonItem> { it.orderIndex }.thenBy { it.localId })
-        MaterialText(programWeekdayLabel(selectedDay), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        if (dayItems.isEmpty()) {
-            Text("이 요일에는 아직 운동이 없습니다.")
         } else {
-            dayItems.forEach { item ->
+            MaterialText(programWeekdayLabel(selectedDay), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+        }
+    }
+    if (selectedDays.isEmpty()) return
+    val dayItems = skeleton.items
+        .filter { it.weekNumber == selectedWeek && it.dayOfWeek == selectedDay }
+        .sortedWith(compareBy<ProgramSkeletonItem> { it.orderIndex }.thenBy { it.localId })
+    if (dayItems.isEmpty()) {
+        item(key = "draft-empty-day") { Text("이 요일에는 아직 운동이 없습니다.") }
+    } else {
+        items(dayItems, key = { "draft-exercise-${it.localId}" }, contentType = { "draft-exercise" }) { item ->
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val canEdit = canEditItem(item)
                 ProgramDraftItemRow(
                     item = item,
@@ -366,6 +389,8 @@ private fun ProgramDraftEditTab(
                 }
             }
         }
+    }
+    item(key = "draft-add-exercise") {
         OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = onAddExercise) {
             Text("+ 운동 추가")
         }
