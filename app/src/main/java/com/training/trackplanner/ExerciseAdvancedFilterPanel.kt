@@ -145,16 +145,22 @@ internal fun ExerciseAdvancedFilterPanel(
     val catalogue = remember(context) { MetadataDisplayCatalogue.from(context) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var openFacet by remember { mutableStateOf<ExerciseFilterFacet?>(null) }
-    val options = remember(exercises, muscleMetadataByKey, runtimeMetadataByKey) {
-        val fields = ExerciseFilterFacet.entries.associateWith { linkedSetOf<String>() }
-        exercises.forEach { exercise ->
-            val values = exerciseFacetValues(
-                exercise, muscleMetadataByKey[exercise.stableKey],
-                runtimeMetadataByKey[exercise.stableKey]
-            )
-            values.forEach { (facet, codes) -> fields.getValue(facet).addAll(codes) }
+    // Compute per-option prospective counts under the other selected facets.
+    // Keep selected values visible even if the current query no longer has them.
+    val options = remember(exercises, muscleMetadataByKey, runtimeMetadataByKey, selected, expanded) {
+        if (!expanded) emptyMap() else ExerciseFilterFacet.entries.associateWith { facet ->
+            val codes = exercises.flatMap { exercise ->
+                exerciseFacetValues(exercise, muscleMetadataByKey[exercise.stableKey],
+                    runtimeMetadataByKey[exercise.stableKey])[facet].orEmpty()
+            }.toSet() + selected.values[facet].orEmpty()
+            codes.associateWith { code ->
+                val prospective = ExerciseAdvancedSelection(selected.values + (facet to setOf(code)))
+                exercises.count { exercise ->
+                    prospective.matches(exercise, muscleMetadataByKey[exercise.stableKey],
+                        runtimeMetadataByKey[exercise.stableKey])
+                }
+            }.filter { (code, count) -> count > 0 || code in selected.values[facet].orEmpty() }
         }
-        fields.mapValues { (_, codes) -> codes.sorted() }
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         OutlinedButton(
@@ -169,7 +175,7 @@ internal fun ExerciseAdvancedFilterPanel(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 ExerciseFilterFacet.entries.forEach { facet ->
-                    val candidates = options[facet].orEmpty().filter { code ->
+                    val candidates = options[facet].orEmpty().keys.sorted().filter { code ->
                         if (facet != ExerciseFilterFacet.SUBCATEGORY) true else {
                             val categories = selected.values[ExerciseFilterFacet.CATEGORY].orEmpty()
                             categories.isEmpty() || ExerciseSubcategory.entries.any {
@@ -192,7 +198,7 @@ internal fun ExerciseAdvancedFilterPanel(
                                     val checked = code in selected.values[facet].orEmpty()
                                     DropdownMenuItem(
                                         text = {
-                                            Text("${if (checked) "✓ " else ""}${filterLabel(facet, code, catalogue)}")
+                                            Text("${if (checked) "✓ " else ""}${filterLabel(facet, code, catalogue)} (${options[facet]?.get(code) ?: 0})")
                                         },
                                         onClick = { onSelectedChange(selected.toggle(facet, code)) }
                                     )

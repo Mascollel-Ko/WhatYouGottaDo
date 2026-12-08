@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -1423,8 +1424,11 @@ private fun ProgramEditorScreen(
         )
     }
 
+    val editorListState = rememberLazyListState()
+    Column(Modifier.fillMaxSize().imePadding()) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = editorListState,
+        modifier = Modifier.weight(1f).fillMaxWidth().testTag("program-editor-scroll"),
         contentPadding = screenPadding(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -1953,11 +1957,14 @@ private fun ProgramEditorScreen(
                 }
             )
         }
-        item {
+    }
+    Surface(Modifier.fillMaxWidth().testTag("program-editor-footer"), tonalElevation = 3.dp) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)) {
             saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             OutlinedButton(
                 modifier = Modifier.fillMaxWidth(),
-                enabled = initialDraftLoaded && !generationRunning &&
+                enabled = !saving && initialDraftLoaded && !generationRunning &&
                     (personalizedDraft != null || nameText.isNotBlank()),
                 onClick = {
                     viewModel.saveProgramDraft(currentSnapshot) { success ->
@@ -1974,6 +1981,7 @@ private fun ProgramEditorScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     modifier = Modifier.weight(1f),
+                    enabled = !saving,
                     onClick = onCancel
                 ) {
                     Text("취소")
@@ -1997,6 +2005,7 @@ private fun ProgramEditorScreen(
                 }
             }
         }
+    }
     }
 }
 

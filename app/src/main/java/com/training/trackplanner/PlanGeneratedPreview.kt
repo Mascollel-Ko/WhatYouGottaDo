@@ -2,6 +2,9 @@ package com.training.trackplanner
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -152,6 +155,7 @@ internal fun ProgramSkeletonPreview(
         ExercisePickerDialog(
             exercises = exercises.filter(Exercise::isActive),
             muscleMetadataByKey = muscleMetadataByKey,
+            runtimeMetadataByKey = metadataByExerciseId,
             onDismiss = { showExercisePicker = false },
             onSelect = { exercise ->
                 val metadata = metadataByExerciseId[exercise.stableKey] ?: RuntimeExerciseMetadataDefaults.forExercise(exercise)
@@ -404,7 +408,7 @@ private fun ProgramDraftItemRow(
 }
 
 @Composable
-private fun ProgramDraftItemDialog(
+internal fun ProgramDraftItemDialog(
     item: ProgramSkeletonItem,
     onDismiss: () -> Unit,
     onSave: (ProgramSkeletonItem) -> Unit
@@ -419,7 +423,11 @@ private fun ProgramDraftItemDialog(
         onDismissRequest = onDismiss,
         title = { MaterialText(displayName) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding()
+                    .testTag("program-item-edit-scroll"),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 sets.forEachIndexed { index, set ->
                     MaterialText(stringResource(R.string.set_ordinal, index + 1), fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
