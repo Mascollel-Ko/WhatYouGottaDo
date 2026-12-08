@@ -74,6 +74,27 @@ class ProgramEditScopeUiTest {
         }
     }
 
+    @Test fun longSetEditorCanReachRestAndAppendSetAtLargeFont() {
+        val fixture = PostGenerationFixture
+        val original = fixture.row("press", 1, id = "long-sets")
+        val first = com.training.trackplanner.data.ProgramSetPrescriptionResolver.resolve(original).first()
+        val item = original.copy(setCount = 12,
+            setPrescriptions = (1..12).map { first.copy(setIndex = it) })
+        var saved: com.training.trackplanner.data.ProgramSkeletonItem? = null
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 1.3f)) {
+                TrainingTrackPlannerTheme { ProgramDraftItemDialog(item, {}, { saved = it }) }
+            }
+        }
+        compose.onNodeWithTag("program-item-edit-scroll").assert(hasScrollAction())
+        compose.onNodeWithTag("program-item-rest").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("program-item-add-set").performScrollTo().performClick()
+        compose.onNodeWithTag("program-item-rest").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("저장").performClick()
+        compose.runOnIdle { assertEquals(13, requireNotNull(saved).setCount) }
+    }
+
     @Test fun divergentDraftDisablesAllWeeksWithoutMutation() {
         var calls=0
         compose.setContent { TrainingTrackPlannerTheme { ProgramEditScopeControl(ProgramEditScope.INDIVIDUAL_WEEK,false) { calls++ } } }
@@ -99,6 +120,7 @@ class ProgramEditScopeUiTest {
         compose.onNodeWithText("주별 수정 ✓").assertIsDisplayed()
         compose.onNodeWithTag("scope-all").performClick()
         compose.onNodeWithText("이 모드는 지금부터 수정하는 항목만 모든 주에 반영합니다.", substring = true).assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("수정"))
         compose.onAllNodesWithText("수정")[0].performClick()
         assertEquals(PROGRAM_ALL_WEEKS_MISMATCH_MESSAGE,ShadowToast.getTextOfLatestToast())
     }

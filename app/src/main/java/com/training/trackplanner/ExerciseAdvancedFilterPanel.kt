@@ -148,18 +148,34 @@ internal fun ExerciseAdvancedFilterPanel(
     // Compute per-option prospective counts under the other selected facets.
     // Keep selected values visible even if the current query no longer has them.
     val options = remember(exercises, muscleMetadataByKey, runtimeMetadataByKey, selected, expanded) {
-        if (!expanded) emptyMap() else ExerciseFilterFacet.entries.associateWith { facet ->
-            val codes = exercises.flatMap { exercise ->
-                exerciseFacetValues(exercise, muscleMetadataByKey[exercise.stableKey],
-                    runtimeMetadataByKey[exercise.stableKey])[facet].orEmpty()
-            }.toSet() + selected.values[facet].orEmpty()
-            codes.associateWith { code ->
-                val prospective = ExerciseAdvancedSelection(selected.values + (facet to setOf(code)))
-                exercises.count { exercise ->
-                    prospective.matches(exercise, muscleMetadataByKey[exercise.stableKey],
-                        runtimeMetadataByKey[exercise.stableKey])
+        if (!expanded) emptyMap() else {
+            val facets = exercises.associate { exercise ->
+                exercise.stableKey to exerciseFacetValues(exercise,
+                    muscleMetadataByKey[exercise.stableKey], runtimeMetadataByKey[exercise.stableKey])
+            }
+            ExerciseFilterFacet.entries.associateWith { facet ->
+                val counts = mutableMapOf<String, Int>()
+                val other = ExerciseAdvancedSelection(selected.values - facet)
+                exercises.forEach { exercise ->
+                    val muscle = muscleMetadataByKey[exercise.stableKey]
+                    val runtime = runtimeMetadataByKey[exercise.stableKey]
+                    if (other.matches(exercise, muscle, runtime)) {
+                        facets[exercise.stableKey]?.get(facet).orEmpty().forEach { code ->
+                            // Only the muscle/role pair needs same-relation revalidation.
+                            val coupled = (facet == ExerciseFilterFacet.MUSCLE &&
+                                ExerciseFilterFacet.MUSCLE_ROLE in other.values) ||
+                                (facet == ExerciseFilterFacet.MUSCLE_ROLE &&
+                                    ExerciseFilterFacet.MUSCLE in other.values)
+                            if (!coupled || ExerciseAdvancedSelection(other.values + (facet to setOf(code)))
+                                    .matches(exercise, muscle, runtime)) {
+                                counts[code] = (counts[code] ?: 0) + 1
+                            }
+                        }
+                    }
                 }
-            }.filter { (code, count) -> count > 0 || code in selected.values[facet].orEmpty() }
+                selected.values[facet].orEmpty().forEach { counts.putIfAbsent(it, 0) }
+                counts.toMap()
+            }
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -213,7 +213,7 @@ internal fun rememberProgramSkeletonPreviewContent(
                 PlanningSummaryCard(remember(decision) { PlanningSummaryPresenter.present(decision) })
             }
         }
-        item(key = "draft-scope") {
+        if (recordBased) item(key = "draft-scope") {
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(8.dp),
@@ -524,7 +524,7 @@ internal fun ProgramDraftItemDialog(
                     }
                 }
                 OutlinedButton(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("program-item-add-set"),
                     onClick = {
                         val previous = sets.lastOrNull() ?: ProgramSetPrescription(1, 0, 0.0, 0)
                         sets = sets + previous.copy(setIndex = sets.size + 1)
@@ -532,7 +532,7 @@ internal fun ProgramDraftItemDialog(
                 ) {
                     Text("세트 추가")
                 }
-                ProgramNumberField(Modifier.fillMaxWidth(), "휴식", restText, onChange = { restText = it }, suffix = stringResource(R.string.program_unit_seconds))
+                ProgramNumberField(Modifier.fillMaxWidth().testTag("program-item-rest"), "휴식", restText, onChange = { restText = it }, suffix = stringResource(R.string.program_unit_seconds))
             }
         },
         confirmButton = {
