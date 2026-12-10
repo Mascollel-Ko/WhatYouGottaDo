@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.training.trackplanner.data.Exercise
+import com.training.trackplanner.data.ExerciseSearchMode
 import com.training.trackplanner.data.ExerciseRuntimeMetadataEditorData
 
 @Composable
@@ -43,6 +44,8 @@ internal fun ExerciseScreen(
     val runtimeMetadataById by viewModel.exerciseRuntimeMetadata.collectAsState()
     val muscleMetadataByKey by viewModel.exerciseMuscleMetadata.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
+    var refine by rememberSaveable { mutableStateOf("") }
+    var mode by rememberSaveable { mutableStateOf(ExerciseSearchMode.NAME) }
     var advanced by remember { mutableStateOf(ExerciseAdvancedSelection()) }
     var selectedCategory by rememberSaveable { mutableStateOf("전체") }
     var selectedSubcategoryKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -67,20 +70,16 @@ internal fun ExerciseScreen(
     val categories = remember(visibleExercises) {
         listOf("전체") + visibleExercises.map { it.category }.distinct()
     }
-    val broadAndSearchFiltered = remember(
-        visibleExercises, query, selectedCategory, translator, muscleMetadataByKey, musclePresenter,
-        runtimeMetadataById, advanced, searchCatalogue
-    ) {
-        visibleExercises.filter { exercise ->
-            val categoryMatches = selectedCategory == "전체" || exercise.category == selectedCategory
-            val queryMatches = ExerciseSubcategoryMapper.matchesSearch(exercise, query) ||
-                exercise.matchesMetadataQuery(
-                    query, translator, muscleMetadataByKey[exercise.stableKey],
-                    musclePresenter, searchCatalogue, runtimeMetadataById[exercise.stableKey]
-                )
-            categoryMatches && queryMatches &&
-                advanced.matches(exercise, muscleMetadataByKey[exercise.stableKey], runtimeMetadataById[exercise.stableKey])
-        }
+    val names = rememberExerciseSearchNames(visibleExercises)
+    val searched = remember(visibleExercises, names, query, refine, mode, selectedCategory,
+        translator, muscleMetadataByKey, musclePresenter, runtimeMetadataById, searchCatalogue) {
+        searchExerciseResults(visibleExercises.filter {
+            selectedCategory == "전체" || it.category == selectedCategory
+        }, names, query, mode, refine, translator, muscleMetadataByKey, musclePresenter,
+            searchCatalogue, runtimeMetadataById)
+    }
+    val broadAndSearchFiltered = remember(searched, advanced, muscleMetadataByKey, runtimeMetadataById) {
+        searched.filter { advanced.matches(it, muscleMetadataByKey[it.stableKey], runtimeMetadataById[it.stableKey]) }
     }
     val selectedSubcategory = remember(selectedSubcategoryKey) {
         ExerciseSubcategory.entries.firstOrNull { it.name == selectedSubcategoryKey }
@@ -95,7 +94,7 @@ internal fun ExerciseScreen(
             muscleMetadataByKey = muscleMetadataByKey
         ).mapNotNull { (subcategory, count) -> if (count > 0) subcategory to count else null }
     }
-    val showSubcategoryOverview = query.isBlank() && advanced.values.isEmpty() &&
+    val showSubcategoryOverview = query.isBlank() && refine.isBlank() && advanced.values.isEmpty() &&
         subcategoryCounts.isNotEmpty() && selectedSubcategory == null
     val filtered = remember(
         broadAndSearchFiltered, selectedSubcategory, runtimeMetadataById, muscleMetadataByKey
@@ -205,17 +204,16 @@ internal fun ExerciseScreen(
             }
         }
         item {
-            OutlinedTextField(
-                modifier = Modifier.fillMaxWidth(),
-                value = query,
-                onValueChange = { query = it },
-                label = { Text("운동명·근육·동작·기구 검색") },
-                singleLine = true
-            )
+            ExerciseSearchControls(query, { query = it; if (it.isBlank()) refine = "" },
+                mode, { mode = it }, refine, { refine = it }) {
+                query = ""; refine = ""; mode = ExerciseSearchMode.NAME
+                advanced = ExerciseAdvancedSelection()
+                selectedCategory = "전체"; selectedSubcategoryKey = null
+            }
         }
         item {
             ExerciseAdvancedFilterPanel(
-                exercises = visibleExercises,
+                exercises = searched,
                 muscleMetadataByKey = muscleMetadataByKey,
                 runtimeMetadataByKey = runtimeMetadataById,
                 selected = advanced,
@@ -223,7 +221,7 @@ internal fun ExerciseScreen(
             )
         }
         item {
-            Text("검색 결과 ${filtered.size}개", style = MaterialTheme.typography.labelSmall)
+            Text("검색 결과 ${filtered.size}개 / ${searched.size}개", style = MaterialTheme.typography.labelSmall)
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

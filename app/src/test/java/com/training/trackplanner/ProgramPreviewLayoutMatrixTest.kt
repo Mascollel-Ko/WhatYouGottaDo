@@ -57,6 +57,8 @@ class ProgramPreviewLayoutMatrixTest {
         for (weeks in 3..8) for (days in 3..7) for (kind in 0..2) {
             val case = PreviewLayoutCase(weeks, days, kind)
             compose.runOnIdle { current.value = case }
+            if (kind != 0) compose.onNodeWithTag("program-draft-preview-list")
+                .performScrollToKey("draft-week-day-selectors")
             checkRow("program-week", (1..weeks).toList(), width)
             checkRow("program-day-toggle", (1..7).toList(), width)
             for (week in 1..weeks) {

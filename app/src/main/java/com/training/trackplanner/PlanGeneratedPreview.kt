@@ -2,12 +2,16 @@ package com.training.trackplanner
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -70,6 +74,21 @@ internal fun ProgramSkeletonPreview(
     muscleMetadataByKey: Map<String, com.training.trackplanner.data.EffectiveMuscleMetadata> = emptyMap(),
     onSkeletonChange: (GeneratedProgramSkeleton) -> Unit
 ) {
+    val content = rememberProgramSkeletonPreviewContent(skeleton, exercises, metadataByExerciseId,
+        progressionEligibleKeys, muscleMetadataByKey, onSkeletonChange)
+    LazyColumn(Modifier.testTag("program-draft-preview-list"),
+        verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+}
+
+@Composable
+internal fun rememberProgramSkeletonPreviewContent(
+    skeleton: GeneratedProgramSkeleton,
+    exercises: List<Exercise>,
+    metadataByExerciseId: Map<String, RuntimeExerciseMetadata>,
+    progressionEligibleKeys: Set<String> = emptySet(),
+    muscleMetadataByKey: Map<String, com.training.trackplanner.data.EffectiveMuscleMetadata> = emptyMap(),
+    onSkeletonChange: (GeneratedProgramSkeleton) -> Unit
+): LazyListScope.() -> Unit {
     var selectedWeek by rememberSaveable(skeleton.suggestedName) { mutableStateOf(1) }
     var selectedDay by rememberSaveable(skeleton.suggestedName) { mutableStateOf(1) }
     var showExercisePicker by rememberSaveable { mutableStateOf(false) }
@@ -152,6 +171,7 @@ internal fun ProgramSkeletonPreview(
         ExercisePickerDialog(
             exercises = exercises.filter(Exercise::isActive),
             muscleMetadataByKey = muscleMetadataByKey,
+            runtimeMetadataByKey = metadataByExerciseId,
             onDismiss = { showExercisePicker = false },
             onSelect = { exercise ->
                 val metadata = metadataByExerciseId[exercise.stableKey] ?: RuntimeExerciseMetadataDefaults.forExercise(exercise)
@@ -188,10 +208,13 @@ internal fun ProgramSkeletonPreview(
         )
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    return {
         skeleton.personalizedDecision?.let { decision ->
-            PlanningSummaryCard(remember(decision) { PlanningSummaryPresenter.present(decision) })
+            item(key = "draft-planning-summary") {
+                PlanningSummaryCard(remember(decision) { PlanningSummaryPresenter.present(decision) })
+            }
         }
+        if (recordBased) item(key = "draft-scope") {
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(8.dp),
@@ -220,7 +243,10 @@ internal fun ProgramSkeletonPreview(
                         )
                     }
                 }
-                ProgramDraftEditTab(
+            }
+        }
+        }
+        programDraftEditItems(
                     skeleton = skeleton,
                     progressionEligibleKeys = progressionEligibleKeys,
                     selectedWeek = editWeek,
@@ -264,8 +290,6 @@ internal fun ProgramSkeletonPreview(
                     onMoveItem = if(recordBased) { item,day -> applyScoped { ProgramScopedEditor.move(skeleton,item.localId,day,scope) } } else null,
                     onReorderItem = if(recordBased) { item,offset -> applyScoped { ProgramScopedEditor.reorder(skeleton,item.localId,offset,scope) } } else null
                 )
-            }
-        }
     }
 }
 
@@ -284,8 +308,7 @@ internal fun ProgramEditScopeControl(scope: ProgramEditScope,supportsAll: Boolea
     }
 }
 
-@Composable
-private fun ProgramDraftEditTab(
+private fun LazyListScope.programDraftEditItems(
     skeleton: GeneratedProgramSkeleton,
     progressionEligibleKeys: Set<String>,
     selectedWeek: Int,
@@ -305,7 +328,8 @@ private fun ProgramDraftEditTab(
     onReorderItem: ((ProgramSkeletonItem,Int)->Unit)? = null,
     onMoveDay: ((Int, Int, WeekdayDropPosition) -> Unit)? = null
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    item(key = "draft-week-day-selectors") {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if(showWeekSelector) ProgramTemporalSelector(skeleton.weekPlans.map { it.weekIndex }, setOf(selectedWeek),
             "program-week", { programWeekChipLabel(it) }, onSelectWeek, { programWeekLabel(it) })
         MaterialText(stringResource(R.string.program_week_training_days, selectedWeek), fontWeight = FontWeight.SemiBold)
@@ -319,16 +343,21 @@ private fun ProgramDraftEditTab(
         }
         if (selectedDays.isEmpty()) {
             Text("이 주차에 운동 요일을 선택하세요.")
-            return@Column
-        }
-        val dayItems = skeleton.items
-            .filter { it.weekNumber == selectedWeek && it.dayOfWeek == selectedDay }
-            .sortedWith(compareBy<ProgramSkeletonItem> { it.orderIndex }.thenBy { it.localId })
-        MaterialText(programWeekdayLabel(selectedDay), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        if (dayItems.isEmpty()) {
-            Text("이 요일에는 아직 운동이 없습니다.")
         } else {
-            dayItems.forEach { item ->
+            MaterialText(programWeekdayLabel(selectedDay), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+        }
+    }
+    if (selectedDays.isEmpty()) return
+    val dayItems = skeleton.items
+        .filter { it.weekNumber == selectedWeek && it.dayOfWeek == selectedDay }
+        .sortedWith(compareBy<ProgramSkeletonItem> { it.orderIndex }.thenBy { it.localId })
+    if (dayItems.isEmpty()) {
+        item(key = "draft-empty-day") { Text("이 요일에는 아직 운동이 없습니다.") }
+    } else {
+        items(dayItems, key = { "draft-exercise-${it.localId}" }, contentType = { "draft-exercise" }) { item ->
+            Column(Modifier.testTag("program-draft-row-${item.localId}"),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val canEdit = canEditItem(item)
                 ProgramDraftItemRow(
                     item = item,
@@ -362,6 +391,8 @@ private fun ProgramDraftEditTab(
                 }
             }
         }
+    }
+    item(key = "draft-add-exercise") {
         OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = onAddExercise) {
             Text("+ 운동 추가")
         }
@@ -404,7 +435,7 @@ private fun ProgramDraftItemRow(
 }
 
 @Composable
-private fun ProgramDraftItemDialog(
+internal fun ProgramDraftItemDialog(
     item: ProgramSkeletonItem,
     onDismiss: () -> Unit,
     onSave: (ProgramSkeletonItem) -> Unit
@@ -419,7 +450,11 @@ private fun ProgramDraftItemDialog(
         onDismissRequest = onDismiss,
         title = { MaterialText(displayName) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding()
+                    .testTag("program-item-edit-scroll"),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 sets.forEachIndexed { index, set ->
                     MaterialText(stringResource(R.string.set_ordinal, index + 1), fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -491,7 +526,7 @@ private fun ProgramDraftItemDialog(
                     }
                 }
                 OutlinedButton(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("program-item-add-set"),
                     onClick = {
                         val previous = sets.lastOrNull() ?: ProgramSetPrescription(1, 0, 0.0, 0)
                         sets = sets + previous.copy(setIndex = sets.size + 1)
@@ -499,7 +534,7 @@ private fun ProgramDraftItemDialog(
                 ) {
                     Text("세트 추가")
                 }
-                ProgramNumberField(Modifier.fillMaxWidth(), "휴식", restText, onChange = { restText = it }, suffix = stringResource(R.string.program_unit_seconds))
+                ProgramNumberField(Modifier.fillMaxWidth().testTag("program-item-rest"), "휴식", restText, onChange = { restText = it }, suffix = stringResource(R.string.program_unit_seconds))
             }
         },
         confirmButton = {

@@ -50,6 +50,14 @@ import com.training.trackplanner.data.EffectiveMuscleMetadata
 import com.training.trackplanner.data.Exercise
 import com.training.trackplanner.data.ExerciseImageAssetMapping
 import com.training.trackplanner.data.ExerciseSearchMatcher
+import com.training.trackplanner.data.ExerciseSearchMode
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.training.trackplanner.data.RuntimeExerciseMetadata
 import com.training.trackplanner.localization.localizedExerciseName
 import com.training.trackplanner.localization.localizedExerciseDescription
@@ -248,6 +256,8 @@ internal fun ExercisePickerDialog(
     runtimeMetadataByKey: Map<String, RuntimeExerciseMetadata> = emptyMap()
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    var refine by rememberSaveable { mutableStateOf("") }
+    var mode by rememberSaveable { mutableStateOf(ExerciseSearchMode.NAME) }
     var advanced by remember { mutableStateOf(ExerciseAdvancedSelection()) }
     val translator = rememberMetadataTranslator()
     val context = LocalContext.current
@@ -268,57 +278,50 @@ internal fun ExercisePickerDialog(
                 ?: fallbackResolver.value.resolve(exercise, emptyList()))
         }
     }
-    val filtered = remember(exercises, query, translator, resolvedMuscles, musclePresenter, runtimeMetadataByKey, advanced) {
-        exercises.filter { exercise ->
-            exercise.matchesMetadataQuery(
-                query, translator, resolvedMuscles[exercise.stableKey], musclePresenter,
-                searchCatalogue, runtimeMetadataByKey[exercise.stableKey]
-            ) &&
-                advanced.matches(exercise, resolvedMuscles[exercise.stableKey], runtimeMetadataByKey[exercise.stableKey])
-        }
+    val names = rememberExerciseSearchNames(exercises)
+    val searched = remember(exercises, names, query, refine, mode, translator, resolvedMuscles,
+        musclePresenter, searchCatalogue, runtimeMetadataByKey) {
+        searchExerciseResults(exercises, names, query, mode, refine, translator, resolvedMuscles,
+            musclePresenter, searchCatalogue, runtimeMetadataByKey)
+    }
+    val filtered = remember(searched, advanced, resolvedMuscles, runtimeMetadataByKey) {
+        searched.filter { advanced.matches(it, resolvedMuscles[it.stableKey], runtimeMetadataByKey[it.stableKey]) }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("닫기")
-            }
-        },
-        title = { Text("운동 선택") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    modifier = Modifier.fillMaxWidth(),
-                    value = query,
-                    onValueChange = { query = it },
-                    label = { Text("검색") },
-                    singleLine = true
-                )
-                ExerciseAdvancedFilterPanel(
-                    exercises = exercises,
-                    muscleMetadataByKey = resolvedMuscles,
-                    runtimeMetadataByKey = runtimeMetadataByKey,
-                    selected = advanced,
-                    onSelectedChange = { advanced = it }
-                )
-                MaterialText("검색 결과 ${filtered.size}개", style = MaterialTheme.typography.labelSmall)
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 290.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+    val bounds = bCoachReviewWindowBounds()
+    Dialog(onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)) {
+        Surface(bounds.fillMaxSize().testTag("exercise-picker-dialog")) {
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(12.dp)) {
+                MaterialText("운동 선택", style = MaterialTheme.typography.titleLarge)
+                LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("exercise-picker-results"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item(key = "search-controls") {
+                        ExerciseSearchControls(query, { query = it; if (it.isBlank()) refine = "" },
+                            mode, { mode = it }, refine, { refine = it }) {
+                            query = ""; refine = ""; mode = ExerciseSearchMode.NAME
+                            advanced = ExerciseAdvancedSelection()
+                        }
+                    }
+                    item(key = "search-filters") {
+                        ExerciseAdvancedFilterPanel(
+                            exercises = searched, muscleMetadataByKey = resolvedMuscles,
+                            runtimeMetadataByKey = runtimeMetadataByKey, selected = advanced,
+                            onSelectedChange = { advanced = it })
+                    }
+                    item(key = "search-count") {
+                        MaterialText("검색 결과 ${filtered.size}개 / ${searched.size}개",
+                            style = MaterialTheme.typography.labelSmall)
+                        if (filtered.isEmpty()) MaterialText("조건에 맞는 운동이 없습니다.")
+                    }
                     items(filtered, key = Exercise::stableKey) { exercise ->
-                        ExerciseListItem(
-                            exercise = exercise,
-                            selected = false,
-                            onClick = { onSelect(exercise) }
-                        )
+                        ExerciseListItem(exercise = exercise, selected = false, onClick = { onSelect(exercise) })
                     }
                 }
-                if (filtered.isEmpty()) MaterialText("조건에 맞는 운동이 없습니다.")
+                TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("닫기") }
             }
         }
-    )
+    }
 }
 
 @Composable
