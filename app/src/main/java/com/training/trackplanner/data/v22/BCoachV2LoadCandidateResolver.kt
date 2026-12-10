@@ -51,12 +51,24 @@ internal data class BCoachV2LoadResolution(
 internal object BCoachV2LoadCandidateResolver {
     private data class DirectHistoryEstimate(
         val capacityKg: Double,
-        val sourceDate: String,
-        val evidenceId: String,
+        val evidenceIds: List<String>,
         val hasRpeEvidence: Boolean,
         val sourceVersion: String,
-        val stale: Boolean
+        val stale: Boolean,
+        val lowCapacityKg: Double = capacityKg
     )
+
+    private data class LoadEvidence(
+        val model: BCoachV2LoadModelSnapshot?,
+        val direct: DirectHistoryEstimate?,
+        val recentRows: List<V22HistoryRow>
+    )
+
+    private data class RetargetedLoad(val reps: Int, val instruction: BCoachV2LoadInstruction.ExactLoad)
+
+    private const val RECENT_HISTORY_DAYS = 55L
+    private const val CALIBRATION_SESSIONS = 3
+    private const val TARGET_RIR_TOLERANCE = 1.0
 
     val canonicalTierAKeys = setOf(
         "barbell_back_squat",
@@ -81,7 +93,12 @@ internal object BCoachV2LoadCandidateResolver {
         val scenarioRirBySet = BCoachV2Scenario.entries.associateWith { linkedMapOf<String, Double>() }
         val scenarioIntensityBySet = BCoachV2Scenario.entries.associateWith { linkedMapOf<String, Double>() }
         val reasons = linkedSetOf<String>()
-        val recentStart = request.asOf.minusDays(55)
+        val recentStart = request.asOf.minusDays(RECENT_HISTORY_DAYS)
+        val blockCalendar = request.blockProgram?.let(::BBlockCalendar)
+        val recoveryWeeks = skeleton.weekPlans.filter { it.deloadFlag || "RECOVERY" in it.weekType }
+            .mapTo(hashSetOf()) { it.weekIndex }
+        val historyByKey = history.filter(::hasResistanceObservation).groupBy(V22HistoryRow::stableKey)
+        val evidenceByKey = mutableMapOf<String, LoadEvidence>()
         val timedHistory = history.filter { row -> row.date in recentStart..request.asOf &&
             row.seconds?.let { it.isFinite() && it >= 1.0 && it <= Int.MAX_VALUE } == true
         }.groupBy { it.stableKey to it.setIndex }
@@ -98,19 +115,20 @@ internal object BCoachV2LoadCandidateResolver {
                 reasons += "CONFIRMED_DURATION:${item.localId}:${set.setIndex}:$lastDay"
                 set.copy(seconds = durations[(durations.size - 1) / 2])
             }
-            val storedModel = modelSnapshots[item.exerciseStableKey]
-            val step = equipmentStep(request, item.exerciseStableKey, exercise)
-            val allRows = history.filter { row ->
-                row.stableKey == item.exerciseStableKey && !row.date.isAfter(request.asOf) &&
-                    row.weightKg?.let { it.isFinite() && it > 0.0 } == true &&
-                    row.reps?.let { it.isFinite() && it > 0.0 } == true
+            val key = item.exerciseStableKey
+            val step = equipmentStep(request, key, exercise)
+            val (model, directEstimate, recentRows) = evidenceByKey.getOrPut(key) {
+                loadEvidence(key, historyByKey[key].orEmpty(), request, modelSnapshots[key], rirPolicy)
             }
-            val recentRows = allRows.filter { it.date >= recentStart }
-            val directEstimate = directHistoryEstimate(item.exerciseStableKey, allRows, request, rirPolicy)
-            val model = referenceModel(storedModel, directEstimate).also { effective ->
-                if (storedModel != null && effective != null && effective.capacityBase > storedModel.capacityBase + 1e-9) {
-                    reasons += "DIRECT_RECORD_EXCEEDS_MODEL:${item.exerciseStableKey}"
-                }
+            val main = key in mainExerciseKeys
+            val block = blockCalendar?.blockIndex(item.weekNumber, item.dayOfWeek)
+                ?.let { request.blockProgram?.blocks?.get(it) }
+            val repRange = block?.takeUnless { item.weekNumber in recoveryWeeks }
+                ?.let { BBlockPurposePrescription.retargetRepRange(item, it.goal, exercise, main) }
+            val canRetarget = step != null && item.weekNumber !in recoveryWeeks &&
+                block?.goal != BBlockGoal.PEAK_EVALUATION && !BCoachSessionComposition.isFixedInSession(item)
+            if (model?.tier == "RECENT_HISTORY_CURVE" || directEstimate?.hasRpeEvidence == true) {
+                reasons += "RECENT_HISTORY_RIR_CALIBRATION:$key"
             }
             if (directEstimate != null && !directEstimate.hasRpeEvidence) reasons +=
                 "DIRECT_HISTORY_COMPLETED_REPS_LOWER_BOUND:${item.exerciseStableKey}"
@@ -134,7 +152,7 @@ internal object BCoachV2LoadCandidateResolver {
                 val hasStrongEvidence = model?.stale == false ||
                     (directEstimate?.hasRpeEvidence == true && !directEstimate.stale)
                 val targetRir = observedTargetRir ?: targetRir(
-                    item.selectionRole, item.exerciseStableKey in mainExerciseKeys, hasStrongEvidence
+                    item.selectionRole, main, hasStrongEvidence
                 )
                 val observedSetFactor = observedFollowUpFactor(set.setIndex, set.reps, recentRows)
                 val setFactor = observedSetFactor ?: followUpSetFactor(set.setIndex)
@@ -144,7 +162,7 @@ internal object BCoachV2LoadCandidateResolver {
                 val nonLoadMetric = nonLoadMetric(set.seconds, set.reps, exercise)
                 val metricNeedsInput = set.seconds <= 0 && set.reps <= 0 && exercise?.progressMetricType in timedMetrics
                 if (metricNeedsInput) reasons += "NON_LOAD_METRIC_INPUT_REQUIRED:$setId"
-                val instruction = when {
+                val initialInstruction = when {
                     validFixedLoad -> BCoachV2LoadInstruction.ExactLoad(
                         kg = set.weightKg,
                         tier = "USER_FIXED",
@@ -207,14 +225,23 @@ internal object BCoachV2LoadCandidateResolver {
                         item.restSeconds
                     )
                 }
+                val retargeted = if (canRetarget && initialInstruction is BCoachV2LoadInstruction.ExactLoad &&
+                    (model?.tier == "RECENT_HISTORY_CURVE" || directEstimate?.hasRpeEvidence == true ||
+                        (block != null && model?.stale == false && model.tier != "PROFILE_PR_PRIOR"))
+                ) retargetLoad(initialInstruction, set.reps, repRange, checkNotNull(step), set.setIndex,
+                    item.restSeconds, model, directEstimate) else null
+                val instruction = retargeted?.instruction ?: initialInstruction
+                val reps = retargeted?.reps ?: set.reps
+                if (retargeted != null) reasons += "RIR_RETARGETED:$setId"
                 instructionsBySet[setId] = instruction
                 instructionMetrics(
-                    instruction, model, set.reps, set.setIndex, item.restSeconds, setId,
+                    instruction, model, directEstimate, reps, set.setIndex, item.restSeconds, setId,
                     baseRirBySet, baseIntensityBySet,
                     scenarioRirBySet, scenarioIntensityBySet
                 )
                 when (instruction) {
                     is BCoachV2LoadInstruction.ExactLoad -> set.copy(
+                        reps = reps,
                         weightKg = instruction.kg,
                         targetRpeMin = set.targetRpeMin ?: targetRpe,
                         loadState = ProgramLoadState.EXPLICIT_LOAD,
@@ -281,6 +308,7 @@ internal object BCoachV2LoadCandidateResolver {
                 }
             }.distinct()
             item.copy(
+                reps = updatedSets.map { it.reps }.distinct().singleOrNull() ?: 0,
                 weightKg = commonWeight,
                 seconds = updatedSets.map { it.seconds }.distinct().singleOrNull() ?: item.seconds,
                 weightSource = if (itemSources.size == 1) itemSources.single() else "B_COACH_V2_SET_SPECIFIC",
@@ -522,7 +550,7 @@ internal object BCoachV2LoadCandidateResolver {
                     followUpSetFactor = followUpFactor,
                     evidenceStatus = directEvidenceStatus(directEstimate),
                     sourceVersion = directEstimate.sourceVersion,
-                    evidenceIds = listOf(directEstimate.evidenceId)
+                    evidenceIds = directEstimate.evidenceIds
                 )
                 return BCoachV2LoadInstruction.ExactLoad(
                     kg = kg,
@@ -536,7 +564,7 @@ internal object BCoachV2LoadCandidateResolver {
                     followUpSetFactor = followUpFactor,
                     evidenceStatus = directEvidenceStatus(directEstimate),
                     sourceVersion = directEstimate.sourceVersion,
-                    evidenceIds = listOf(directEstimate.evidenceId)
+                    evidenceIds = directEstimate.evidenceIds
                 )
             }
         }
@@ -550,9 +578,69 @@ internal object BCoachV2LoadCandidateResolver {
         )
     }
 
+    private fun retargetLoad(
+        seed: BCoachV2LoadInstruction.ExactLoad,
+        plannedReps: Int,
+        allowedReps: IntRange?,
+        step: Double,
+        setIndex: Int,
+        restSeconds: Int,
+        model: BCoachV2LoadModelSnapshot?,
+        direct: DirectHistoryEstimate?
+    ): RetargetedLoad? {
+        val capacity = seed.capacityKg ?: return null
+        val curve = model?.takeIf { seed.loadSource == BCoachLoadSource.PERSONAL_MODEL }?.curve
+        val low = if (curve != null) checkNotNull(model).capacityLow else direct?.lowCapacityKg ?: capacity
+        val seedError = abs((seed.expectedRir ?: return null) - seed.targetRir)
+        if (!seedError.isFinite() || plannedReps !in 1..20) return null
+
+        fun fresh(capacityKg: Double, weight: Double, reps: Int): Double =
+            if (curve == null) predictedRirEpley(capacityKg, weight, reps)
+            else predictedRir(curve, capacityKg, weight, reps)
+
+        fun loadFor(capacityKg: Double, reps: Int, freshRir: Double): Double? =
+            if (curve == null) capacityKg / (1.0 + (reps + freshRir) / 30.0)
+            else curve.evaluate(reps + freshRir).relativeLoad?.let { capacityKg * it }
+
+        fun safe(weight: Double, reps: Int): Boolean =
+            workingRir(fresh(low, weight, reps), setIndex, reps, weight / low, restSeconds) >= 0.0
+
+        val seedSafe = safe(seed.kg, plannedReps)
+        if (seedSafe && seedError <= TARGET_RIR_TOLERANCE) return null
+        val repOptions = allowedReps?.takeIf { plannedReps in it } ?: plannedReps..plannedReps
+        val order = compareBy<RetargetedLoad> {
+            abs(checkNotNull(it.instruction.expectedRir) - seed.targetRir) > TARGET_RIR_TOLERANCE
+        }.thenBy {
+            if (abs(checkNotNull(it.instruction.expectedRir) - seed.targetRir) <= TARGET_RIR_TOLERANCE)
+                abs(it.reps - plannedReps) else 0
+        }.thenBy { abs(checkNotNull(it.instruction.expectedRir) - seed.targetRir) }
+            .thenBy { abs(it.reps - plannedReps) }
+            .thenBy { it.instruction.kg }
+
+        val candidates = repOptions.asSequence().flatMap { reps ->
+            val fatigue = fatigueRir(setIndex, reps, seed.kg / capacity, restSeconds)
+            val ideal = loadFor(capacity, reps, seed.targetRir + fatigue)
+            val conservative = loadFor(low, reps, fatigue)
+            val below = ideal?.let { floorToStep(it, step) }
+            sequenceOf(seed.kg, below, below?.plus(step), conservative?.let { floorToStep(it, step) })
+                .filterNotNull().filter { it > 0.0 }.distinct().mapNotNull { weight ->
+                    if (!safe(weight, reps)) return@mapNotNull null
+                    val freshRir = fresh(capacity, weight, reps)
+                    val expected = workingRir(freshRir, setIndex, reps, weight / capacity, restSeconds)
+                    if (!expected.isFinite()) return@mapNotNull null
+                    RetargetedLoad(reps, seed.copy(kg = weight, freshRir = freshRir, expectedRir = expected))
+                }
+        }
+        val best = candidates.minWithOrNull(order) ?: return null
+        return best.takeIf {
+            !seedSafe || abs(checkNotNull(it.instruction.expectedRir) - seed.targetRir) + 1e-9 < seedError
+        }
+    }
+
     private fun instructionMetrics(
         instruction: BCoachV2LoadInstruction,
         model: BCoachV2LoadModelSnapshot?,
+        direct: DirectHistoryEstimate?,
         reps: Int,
         setIndex: Int,
         restSeconds: Int,
@@ -590,7 +678,9 @@ internal object BCoachV2LoadCandidateResolver {
                 BCoachV2Scenario.LOW_STRESS -> checkNotNull(model).capacityHigh
                 BCoachV2Scenario.BASE -> model.capacityBase
                 BCoachV2Scenario.HIGH_STRESS -> model.capacityLow
-            } else capacity
+            } else if (scenario == BCoachV2Scenario.HIGH_STRESS &&
+                source == BCoachLoadSource.DIRECT_HISTORY_ESTIMATE
+            ) direct?.lowCapacityKg ?: capacity else capacity
             val intensity = (load / scenarioCapacity).coerceIn(0.0, 1.5)
             scenarioRir.getValue(scenario)[setId] =
                 workingRir(rir(scenarioCapacity), setIndex, reps, intensity, restSeconds)
@@ -598,54 +688,114 @@ internal object BCoachV2LoadCandidateResolver {
         }
     }
 
-    private fun directHistoryEstimate(
-        stableKey: String,
+    private fun hasResistanceObservation(row: V22HistoryRow): Boolean =
+        row.weightKg?.let { it.isFinite() && it in 0.1..1_000.0 } == true &&
+            row.reps?.let { it.isFinite() && it in 1.0..20.0 } == true
+
+    private fun loadEvidence(
+        key: String,
         rows: List<V22HistoryRow>,
         request: V22GenerationRequest,
+        storedModel: BCoachV2LoadModelSnapshot?,
         rirPolicy: RpeRirPolicy?
-    ): DirectHistoryEstimate? = rows.distinctBy { row ->
-        listOf(row.date, row.setIndex, row.weightKg, row.reps, row.rpe)
-    }.mapNotNull { row ->
-        val reps = row.reps ?: return@mapNotNull null
-        val weight = row.weightKg ?: return@mapNotNull null
-        if (weight !in 0.1..1_000.0 || reps !in 1.0..20.0) return@mapNotNull null
-        val resolvedRir = row.rpe?.let { rirPolicy?.resolve(it)?.expectedRir }
-        val capacity = if (resolvedRir == null && reps == 1.0) weight else
-            epleyEstimatedOneRepMax(weight, reps, resolvedRir ?: 0.0) ?: return@mapNotNull null
-        val stale = row.date < request.asOf.minusDays(55)
-        DirectHistoryEstimate(
-            capacityKg = capacity,
-            sourceDate = row.date.toString(),
-            evidenceId = "$stableKey:${row.date}:${row.setIndex}",
-            hasRpeEvidence = resolvedRir != null,
-            sourceVersion = if (resolvedRir != null) "DIRECT_HISTORY_EPLEY:${rirPolicy?.version}"
-                else if (reps == 1.0) "DIRECT_HISTORY_SINGLE_REP_COMPLETED_LOWER_BOUND"
-                else "DIRECT_HISTORY_EPLEY_COMPLETED_REPS_LOWER_BOUND",
-            stale = stale
+    ): LoadEvidence {
+        val available = rows.filter { it.date <= request.asOf }
+        val recent = available.filter { it.date >= request.asOf.minusDays(RECENT_HISTORY_DAYS) }
+        val curveEstimate = storedModel?.let { recentHistoryEstimate(key, recent, it.curve, rirPolicy) }
+        val direct = recentHistoryEstimate(key, recent, null, rirPolicy)
+            ?: completedHistoryEstimate(key, recent.ifEmpty { available }, request.asOf)
+        val model = when {
+            storedModel == null -> null
+            curveEstimate != null -> {
+                val factor = curveEstimate.capacityKg / storedModel.capacityBase
+                storedModel.copy(
+                    tier = "RECENT_HISTORY_CURVE",
+                    capacityLow = minOf(curveEstimate.lowCapacityKg, storedModel.capacityLow * factor),
+                    capacityBase = curveEstimate.capacityKg,
+                    capacityHigh = storedModel.capacityHigh * factor,
+                    sourceVersion = curveEstimate.sourceVersion + "|" + storedModel.sourceVersion,
+                    evidenceIds = curveEstimate.evidenceIds + storedModel.evidenceIds,
+                    stale = false
+                )
+            }
+            direct?.hasRpeEvidence == true -> null
+            // A directly completed single is a measured lower bound on capacity.
+            direct != null && !direct.stale && !direct.hasRpeEvidence &&
+                direct.sourceVersion == "DIRECT_HISTORY_SINGLE_REP_COMPLETED_LOWER_BOUND" &&
+                direct.capacityKg > storedModel.capacityBase && storedModel.tier != "CONFIRMED_LIFT_CURVE" -> {
+                val factor = direct.capacityKg / storedModel.capacityBase
+                storedModel.copy(
+                    capacityLow = storedModel.capacityLow * factor,
+                    capacityBase = direct.capacityKg,
+                    capacityHigh = storedModel.capacityHigh * factor,
+                    sourceVersion = storedModel.sourceVersion + "|" + direct.sourceVersion,
+                    evidenceIds = storedModel.evidenceIds + direct.evidenceIds
+                )
+            }
+            else -> storedModel
+        }
+        return LoadEvidence(model, direct, recent)
+    }
+
+    private fun recentHistoryEstimate(
+        key: String,
+        rows: List<V22HistoryRow>,
+        curve: ResolvedRepetitionCurve?,
+        policy: RpeRirPolicy?
+    ): DirectHistoryEstimate? {
+        if (policy == null) return null
+        fun capacity(weight: Double, reps: Double, rir: Double): Double? =
+            if (curve == null) epleyEstimatedOneRepMax(weight, reps, rir)
+            else curve.evaluate(reps + rir).relativeLoad?.takeIf { it > 0.0 }?.let { weight / it }
+
+        val anchors = rows.groupBy(V22HistoryRow::date).entries.sortedByDescending { it.key }
+            .asSequence().mapNotNull { (day, sets) ->
+                val heaviest = sets.maxOf { checkNotNull(it.weightKg) }
+                // Sample one early working set per day so warm-ups and long sessions cannot dominate.
+                sets.sortedBy(V22HistoryRow::setIndex).firstNotNullOfOrNull { row ->
+                    val weight = checkNotNull(row.weightKg)
+                    val reps = checkNotNull(row.reps)
+                    if (weight < heaviest * 0.95) return@firstNotNullOfOrNull null
+                    val distribution = row.rpe?.let(policy::resolve) ?: return@firstNotNullOfOrNull null
+                    val center = capacity(weight, reps, distribution.expectedRir) ?: return@firstNotNullOfOrNull null
+                    val low = capacity(weight, reps, distribution.probabilities.minOf { it.rir }.toDouble())
+                        ?: return@firstNotNullOfOrNull null
+                    Triple(center, low, "$key:$day:${row.setIndex}")
+                }
+            }.take(CALIBRATION_SESSIONS).toList()
+        if (anchors.isEmpty()) return null
+        return DirectHistoryEstimate(
+            capacityKg = median(anchors.map { it.first }),
+            evidenceIds = anchors.map { it.third },
+            hasRpeEvidence = true,
+            sourceVersion = "RECENT_HISTORY_${if (curve == null) "EPLEY" else "CURVE"}:${policy.version}",
+            stale = false,
+            lowCapacityKg = median(anchors.map { it.second })
         )
-    }.maxWithOrNull(compareBy<DirectHistoryEstimate> { it.capacityKg }.thenBy { it.sourceDate })
+    }
+
+    private fun completedHistoryEstimate(
+        key: String,
+        rows: List<V22HistoryRow>,
+        asOf: java.time.LocalDate
+    ): DirectHistoryEstimate? = rows.map { row ->
+        val reps = checkNotNull(row.reps)
+        val weight = checkNotNull(row.weightKg)
+        DirectHistoryEstimate(
+            capacityKg = if (reps == 1.0) weight else checkNotNull(epleyEstimatedOneRepMax(weight, reps, 0.0)),
+            evidenceIds = listOf("$key:${row.date}:${row.setIndex}"),
+            hasRpeEvidence = false,
+            sourceVersion = if (reps == 1.0) "DIRECT_HISTORY_SINGLE_REP_COMPLETED_LOWER_BOUND"
+                else "DIRECT_HISTORY_EPLEY_COMPLETED_REPS_LOWER_BOUND",
+            stale = row.date < asOf.minusDays(RECENT_HISTORY_DAYS)
+        ) to row.date
+    }.maxWithOrNull(compareBy<Pair<DirectHistoryEstimate, java.time.LocalDate>> { it.first.capacityKg }
+        .thenBy { it.second })?.first
 
     private fun directEvidenceStatus(estimate: DirectHistoryEstimate): BCoachEvidenceStatus = when {
         estimate.stale -> BCoachEvidenceStatus.STALE
         estimate.hasRpeEvidence -> BCoachEvidenceStatus.OBSERVED
         else -> BCoachEvidenceStatus.POLICY_ASSUMED
-    }
-
-    private fun referenceModel(
-        model: BCoachV2LoadModelSnapshot?,
-        direct: DirectHistoryEstimate?
-    ): BCoachV2LoadModelSnapshot? {
-        if (model == null || model.tier == "CONFIRMED_LIFT_CURVE" || direct == null ||
-            direct.capacityKg <= model.capacityBase) return model
-        val scale = direct.capacityKg / model.capacityBase
-        return model.copy(
-            capacityLow = model.capacityLow * scale,
-            capacityBase = direct.capacityKg,
-            capacityHigh = model.capacityHigh * scale,
-            sourceVersion = "${model.sourceVersion}|HIGHEST_VALID_DIRECT_HISTORY:${direct.sourceVersion}",
-            evidenceIds = (model.evidenceIds + direct.evidenceId).distinct(),
-            stale = model.stale && direct.stale
-        )
     }
 
     internal fun referenceCapacityByStableKey(
@@ -654,21 +804,12 @@ internal object BCoachV2LoadCandidateResolver {
         modelSnapshots: Map<String, BCoachV2LoadModelSnapshot> = emptyMap(),
         rirPolicy: RpeRirPolicy? = null
     ): Map<String, Double> {
-        val historyAtCutoff = history.filter { !it.date.isAfter(request.asOf) }
-        return (historyAtCutoff.map(V22HistoryRow::stableKey) + modelSnapshots.keys)
-            .distinct().sorted().mapNotNull { stableKey ->
-                val direct = directHistoryEstimate(
-                    stableKey,
-                    historyAtCutoff.filter { it.stableKey == stableKey },
-                    request,
-                    rirPolicy
-                )
-                val effectiveModel = referenceModel(modelSnapshots[stableKey], direct)
-                val capacity = effectiveModel?.takeIf { !it.stale }?.capacityBase
-                    ?: direct?.capacityKg
-                stableKey to (capacity?.takeIf { it.isFinite() && it > 0.0 }
-                    ?: return@mapNotNull null)
-            }.toMap()
+        val historyByKey = history.filter(::hasResistanceObservation).groupBy(V22HistoryRow::stableKey)
+        return (historyByKey.keys + modelSnapshots.keys).sorted().mapNotNull { key ->
+            val (model, direct) = loadEvidence(key, historyByKey[key].orEmpty(), request, modelSnapshots[key], rirPolicy)
+            val capacity = model?.takeUnless { it.stale }?.capacityBase ?: direct?.capacityKg
+            key to (capacity?.takeIf { it.isFinite() && it > 0.0 } ?: return@mapNotNull null)
+        }.toMap()
     }
 
     internal fun isSetUserFixed(set: ProgramSetPrescription, itemWeightSource: String): Boolean =
@@ -711,10 +852,12 @@ internal object BCoachV2LoadCandidateResolver {
             (later / first).takeIf { it.isFinite() && it in 0.70..1.05 }
         }
         if (ratios.size < 2) return null
-        val sorted = ratios.sorted()
-        val median = if (sorted.size % 2 == 1) sorted[sorted.size / 2]
-            else (sorted[sorted.size / 2 - 1] + sorted[sorted.size / 2]) / 2.0
-        return median.coerceAtMost(1.0)
+        return median(ratios).coerceAtMost(1.0)
+    }
+
+    private fun median(values: List<Double>): Double {
+        val sorted = values.sorted()
+        return (sorted[(sorted.size - 1) / 2] + sorted[sorted.size / 2]) / 2.0
     }
 
     private fun floorToStep(value: Double, step: Double): Double =
@@ -758,12 +901,14 @@ internal object BCoachV2LoadCandidateResolver {
     ): Double {
         if (!freshRir.isFinite()) return freshRir
         if (setIndex <= 1) return freshRir
+        return (freshRir - fatigueRir(setIndex, reps, relativeIntensity, restSeconds)).coerceIn(-1.0, 20.0)
+    }
+
+    private fun fatigueRir(setIndex: Int, reps: Int, relativeIntensity: Double, restSeconds: Int): Double {
         val restFactor = (90.0 / restSeconds.coerceAtLeast(30)).coerceIn(0.6, 1.4)
         val perPriorSet = (0.20 + 0.015 * reps.coerceIn(1, 30) +
             0.30 * relativeIntensity.coerceIn(0.0, 1.2)) * restFactor
-        val fatigue = ((setIndex - 1) * perPriorSet)
-            .coerceIn(0.0, BCoachV2Policy.WORKING_RIR_MAX_FATIGUE)
-        return (freshRir - fatigue).coerceIn(-1.0, 20.0)
+        return ((setIndex - 1) * perPriorSet).coerceIn(0.0, BCoachV2Policy.WORKING_RIR_MAX_FATIGUE)
     }
 
     internal fun localCapacity(logMean: Double, logVariance: Double): Triple<Double, Double, Double> {
