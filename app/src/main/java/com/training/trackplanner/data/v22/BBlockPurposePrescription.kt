@@ -132,6 +132,13 @@ internal object BBlockPurposePrescription {
         return item.copy(reps = aligned.map { it.reps }.distinct().singleOrNull() ?: 0, setPrescriptions = aligned)
     }
 
+    fun retargetRepRange(item: ProgramSkeletonItem, block: BBlockGoal, exercise: Exercise?, main: Boolean): IntRange? {
+        val role = item.selectionRole.substringBefore('|').uppercase()
+        if (listOf("PEAK", "SPORT", "CORE", "TEST").any(role::contains)) return null
+        val purpose = if (!main && "HYPERTROPHY" in role) BBlockGoal.HYPERTROPHY else purpose(block, main, exercise)
+        return repRange(purpose, main)
+    }
+
     private val resistanceRepMetrics = setOf("LOAD_REPS", "MACHINE_LOAD_REPS", "ESTIMATED_1RM", "VOLUME_LOAD",
         "REPS_AT_LOAD", "LOAD_REPS_OR_REPS", "LOAD_REPS_OR_TIME")
 

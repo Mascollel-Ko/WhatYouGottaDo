@@ -49,6 +49,54 @@ import java.time.LocalDate
 class BCoachMultiobjectiveProductionTest {
     private val squat = exercise("barbell_back_squat", "BARBELL")
 
+
+    @Test fun `recent squat work sets calibrate the model without promoting an old peak`() {
+        val request = request().copy(bShadowPlateOneSideKg = 0.75)
+        val row = history().single()
+        val recent = listOf(
+            row.copy(date = request.asOf.minusDays(7), weightKg = 140.0),
+            row.copy(date = request.asOf.minusDays(1), weightKg = 141.5)
+        )
+        val old = row.copy(date = request.asOf.minusDays(61), weightKg = 220.0)
+        val posterior = modelSnapshot().copy(capacityLow = 160.0, capacityBase = 180.0, capacityHigh = 200.0)
+        val exercises = mapOf(squat.stableKey to squat)
+        val models = mapOf(squat.stableKey to posterior)
+        val policy = RpeRirPolicy.fromCsv(rpePolicyCsv())
+        val plan = withTargetRpe(skeleton(3, reps = 5), 7.0)
+        fun resolve(rows: List<V22HistoryRow>) = BCoachV2LoadCandidateResolver.resolve(
+            plan, request, rows, exercises, models, exercises.keys, policy
+        )
+        val result = resolve(recent + old)
+        assertEquals(resolve(recent), result)
+        val first = result.instructionsBySetId.values.first() as BCoachV2LoadInstruction.ExactLoad
+        val capacity = 140.75 / requireNotNull(posterior.curve.evaluate(7.0).relativeLoad)
+        assertEquals(capacity, requireNotNull(first.capacityKg), 1e-9)
+        assertTrue(first.sourceVersion.startsWith("RECENT_HISTORY_CURVE:"))
+        assertTrue(first.kg <= 141.5)
+        assertEquals(capacity, BCoachV2LoadCandidateResolver.referenceCapacityByStableKey(
+            request, recent + old, models, policy
+        ).getValue(squat.stableKey), 1e-9)
+    }
+
+    @Test fun `coarse stack retargets both reps and load without lowering follow up sets a whole step`() {
+        val cable = exercise("face_pull", "CABLE", metric = "MACHINE_LOAD_REPS")
+        val request = request().copy(bShadowMachineIncrementKg = 5.0)
+        val recent = listOf(history().single().copy(stableKey = cable.stableKey, reps = 13.0, weightKg = 25.0))
+        val base = skeleton(2, key = cable.stableKey, reps = 10)
+        val plan = withTargetRpe(base.copy(items = base.items.map {
+            it.copy(selectionRole = "UPPER_BACK_ACCESSORY|B12_FOCUS_CORE")
+        }), 7.0)
+        val result = BCoachV2LoadCandidateResolver.resolve(
+            plan, request, recent, mapOf(cable.stableKey to cable), rirPolicy = RpeRirPolicy.fromCsv(rpePolicyCsv())
+        )
+        val sets = result.skeleton.items.single().setPrescriptions
+        assertEquals(listOf(25.0, 25.0), sets.map { it.weightKg })
+        assertTrue(sets.any { it.reps != 10 })
+        assertTrue(sets.all { it.reps in 8..15 && kotlin.math.abs(requireNotNull(it.expectedRir) - 3.0) <= 1.0 })
+        assertTrue(sets.all { it.evidenceVersion?.startsWith("RECENT_HISTORY_EPLEY:") == true })
+        assertEquals(sets.map { it.expectedRir }, result.baseRirBySetId.values.toList())
+    }
+
     @Test fun `T01 linked execution evidence remains source-program scoped`() {
         val first = BCoachMultiobjectiveProduction.linkedEvidenceFingerprint("program-a", "app-1", 3, 2)
         val second = BCoachMultiobjectiveProduction.linkedEvidenceFingerprint("program-b", "app-1", 3, 2)
@@ -280,7 +328,8 @@ class BCoachMultiobjectiveProductionTest {
         val result = modeledResolution()
         val load = (result.instructionsByLocalId.values.single() as BCoachV2LoadInstruction.ExactLoad).kg
         assertTrue(load < model.capacityBase)
-        assertTrue(BCoachV2LoadCandidateResolver.predictedRir(model.curve, model.capacityLow, load, 5) >= 0.0)
+        val set = result.skeleton.items.single().setPrescriptions.first()
+        assertTrue(BCoachV2LoadCandidateResolver.predictedRir(model.curve, model.capacityLow, load, set.reps) >= 0.0)
     }
 
     @Test fun `T20 nine and eleven effective sets both remain inside eight to twelve Need`() {
@@ -700,7 +749,7 @@ class BCoachMultiobjectiveProductionTest {
         )
         val exact = result.instructionsBySetId.values.single() as BCoachV2LoadInstruction.ExactLoad
         assertTrue(BCoachV2LoadCandidateResolver.predictedRir(
-            posterior.curve, posterior.capacityLow, exact.kg, 6
+            posterior.curve, posterior.capacityLow, exact.kg, result.skeleton.items.single().setPrescriptions.single().reps
         ) >= 0.0)
     }
 
