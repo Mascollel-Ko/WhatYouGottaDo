@@ -74,6 +74,46 @@ class ProgramEditScopeUiTest {
         }
     }
 
+    @Test fun longExerciseListCanReachLastRowAndReturnToFirst() {
+        val fixture = PostGenerationFixture
+        val row = fixture.row("press", 1, id = "first")
+        val plan = fixture.plan((1..20).map { index ->
+            row.copy(localId = "long-row-$index", orderIndex = index,
+                exerciseName = "운동 $index")
+        }, horizon = 1)
+        compose.setContent { TrainingTrackPlannerTheme {
+            ProgramSkeletonPreview(plan, emptyList(), emptyMap()) {}
+        } }
+        val list = compose.onNodeWithTag("program-draft-preview-list")
+        list.performScrollToNode(hasTestTag("program-draft-row-w1_long-row-20"))
+        compose.onNodeWithTag("program-draft-row-w1_long-row-20").assertIsDisplayed()
+        list.performScrollToNode(hasText("+ 운동 추가"))
+        compose.onNodeWithText("+ 운동 추가").assertIsDisplayed()
+        list.performScrollToNode(hasTestTag("program-draft-row-w1_long-row-1"))
+        compose.onNodeWithTag("program-draft-row-w1_long-row-1").assertIsDisplayed()
+    }
+
+    @Test fun longSetEditorCanReachRestAndAppendSetAtLargeFont() {
+        val fixture = PostGenerationFixture
+        val original = fixture.row("press", 1, id = "long-sets")
+        val first = com.training.trackplanner.data.ProgramSetPrescriptionResolver.resolve(original).first()
+        val item = original.copy(setCount = 12,
+            setPrescriptions = (1..12).map { first.copy(setIndex = it) })
+        var saved: com.training.trackplanner.data.ProgramSkeletonItem? = null
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 1.3f)) {
+                TrainingTrackPlannerTheme { ProgramDraftItemDialog(item, {}, { saved = it }) }
+            }
+        }
+        compose.onNodeWithTag("program-item-edit-scroll").assert(hasScrollAction())
+        compose.onNodeWithTag("program-item-rest").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("program-item-add-set").performScrollTo().performClick()
+        compose.onNodeWithTag("program-item-rest").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("저장").performClick()
+        compose.runOnIdle { assertEquals(13, requireNotNull(saved).setCount) }
+    }
+
     @Test fun divergentDraftDisablesAllWeeksWithoutMutation() {
         var calls=0
         compose.setContent { TrainingTrackPlannerTheme { ProgramEditScopeControl(ProgramEditScope.INDIVIDUAL_WEEK,false) { calls++ } } }
@@ -99,6 +139,7 @@ class ProgramEditScopeUiTest {
         compose.onNodeWithText("주별 수정 ✓").assertIsDisplayed()
         compose.onNodeWithTag("scope-all").performClick()
         compose.onNodeWithText("이 모드는 지금부터 수정하는 항목만 모든 주에 반영합니다.", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("program-draft-preview-list").performScrollToNode(hasTestTag("program-draft-row-w1_press"))
         compose.onAllNodesWithText("수정")[0].performClick()
         assertEquals(PROGRAM_ALL_WEEKS_MISMATCH_MESSAGE,ShadowToast.getTextOfLatestToast())
     }

@@ -5,6 +5,18 @@ import org.junit.Test
 import java.io.File
 
 class ProgramDraftUiContractTest {
+    @Test fun generatedEditorUsesOneLazyListAndFixedFooter() {
+        val screen = File("src/main/java/com/training/trackplanner/PlanScreen.kt").readText()
+        val preview = File("src/main/java/com/training/trackplanner/PlanGeneratedPreview.kt").readText()
+        val legacy = File("src/main/java/com/training/trackplanner/LegacyAutoPreview.kt").readText()
+        assertTrue(screen.contains("rememberProgramSkeletonPreviewContent("))
+        assertTrue(screen.contains("previewContent?.invoke(this)"))
+        assertTrue(screen.contains("program-editor-footer"))
+        assertTrue(preview.contains("items(dayItems, key ="))
+        assertTrue(preview.contains("verticalScroll(rememberScrollState()).imePadding()"))
+        assertTrue(legacy.contains("verticalScroll(rememberScrollState()).imePadding()"))
+    }
+
     @Test fun programListHasDraftResumeAndManualSaveAndThreeSecondDebouncedAutosave() {
         val screen = File("src/main/java/com/training/trackplanner/PlanScreen.kt").readText()
         assertTrue(screen.contains("임시저장한 곳에서 계속하기"))

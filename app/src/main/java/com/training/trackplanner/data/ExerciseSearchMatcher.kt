@@ -7,7 +7,33 @@ import java.util.Locale
  * Whitespace is ignored for a contiguous match; otherwise all whitespace-
  * delimited terms must occur somewhere in the candidate, in any order.
  */
+enum class ExerciseSearchMode { NAME, EXACT, ALL }
+
 object ExerciseSearchMatcher {
+    /** Rank only names, not metadata. Exact ignores whitespace/case, not extra words. */
+    fun nameRank(names: Collection<String>, query: String): Int {
+        val q = compact(query)
+        if (q.isEmpty()) return 0
+        val normalized = names.map(::compact)
+        return when {
+            normalized.any { it == q } -> 0
+            normalized.any { it.startsWith(q) } -> 1
+            names.any { matches(it, query) } -> 2
+            else -> 3
+        }
+    }
+
+    fun matchesMode(names: Collection<String>, query: String, mode: ExerciseSearchMode,
+        metadataMatches: () -> Boolean): Boolean {
+        if (compact(query).isEmpty()) return true
+        val rank = nameRank(names, query)
+        return when (mode) {
+            ExerciseSearchMode.NAME -> rank < 3
+            ExerciseSearchMode.EXACT -> rank == 0
+            ExerciseSearchMode.ALL -> rank < 3 || metadataMatches()
+        }
+    }
+
     private fun compact(value: String): String =
         value.lowercase(Locale.ROOT).filterNot(Char::isWhitespace)
 

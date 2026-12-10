@@ -145,16 +145,38 @@ internal fun ExerciseAdvancedFilterPanel(
     val catalogue = remember(context) { MetadataDisplayCatalogue.from(context) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var openFacet by remember { mutableStateOf<ExerciseFilterFacet?>(null) }
-    val options = remember(exercises, muscleMetadataByKey, runtimeMetadataByKey) {
-        val fields = ExerciseFilterFacet.entries.associateWith { linkedSetOf<String>() }
-        exercises.forEach { exercise ->
-            val values = exerciseFacetValues(
-                exercise, muscleMetadataByKey[exercise.stableKey],
-                runtimeMetadataByKey[exercise.stableKey]
-            )
-            values.forEach { (facet, codes) -> fields.getValue(facet).addAll(codes) }
+    // Compute per-option prospective counts under the other selected facets.
+    // Keep selected values visible even if the current query no longer has them.
+    val options = remember(exercises, muscleMetadataByKey, runtimeMetadataByKey, selected, expanded) {
+        if (!expanded) emptyMap() else {
+            val facets = exercises.associate { exercise ->
+                exercise.stableKey to exerciseFacetValues(exercise,
+                    muscleMetadataByKey[exercise.stableKey], runtimeMetadataByKey[exercise.stableKey])
+            }
+            ExerciseFilterFacet.entries.associateWith { facet ->
+                val counts = mutableMapOf<String, Int>()
+                val other = ExerciseAdvancedSelection(selected.values - facet)
+                exercises.forEach { exercise ->
+                    val muscle = muscleMetadataByKey[exercise.stableKey]
+                    val runtime = runtimeMetadataByKey[exercise.stableKey]
+                    if (other.matches(exercise, muscle, runtime)) {
+                        facets[exercise.stableKey]?.get(facet).orEmpty().forEach { code ->
+                            // Only the muscle/role pair needs same-relation revalidation.
+                            val coupled = (facet == ExerciseFilterFacet.MUSCLE &&
+                                ExerciseFilterFacet.MUSCLE_ROLE in other.values) ||
+                                (facet == ExerciseFilterFacet.MUSCLE_ROLE &&
+                                    ExerciseFilterFacet.MUSCLE in other.values)
+                            if (!coupled || ExerciseAdvancedSelection(other.values + (facet to setOf(code)))
+                                    .matches(exercise, muscle, runtime)) {
+                                counts[code] = (counts[code] ?: 0) + 1
+                            }
+                        }
+                    }
+                }
+                selected.values[facet].orEmpty().forEach { counts.putIfAbsent(it, 0) }
+                counts.toMap()
+            }
         }
-        fields.mapValues { (_, codes) -> codes.sorted() }
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         OutlinedButton(
@@ -169,8 +191,8 @@ internal fun ExerciseAdvancedFilterPanel(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 ExerciseFilterFacet.entries.forEach { facet ->
-                    val candidates = options[facet].orEmpty().filter { code ->
-                        if (facet != ExerciseFilterFacet.SUBCATEGORY) true else {
+                    val candidates = options[facet].orEmpty().keys.sorted().filter { code ->
+                        if (code in selected.values[facet].orEmpty() || facet != ExerciseFilterFacet.SUBCATEGORY) true else {
                             val categories = selected.values[ExerciseFilterFacet.CATEGORY].orEmpty()
                             categories.isEmpty() || ExerciseSubcategory.entries.any {
                                 it.name == code && it.broadCategory in categories
@@ -192,7 +214,7 @@ internal fun ExerciseAdvancedFilterPanel(
                                     val checked = code in selected.values[facet].orEmpty()
                                     DropdownMenuItem(
                                         text = {
-                                            Text("${if (checked) "✓ " else ""}${filterLabel(facet, code, catalogue)}")
+                                            Text("${if (checked) "✓ " else ""}${filterLabel(facet, code, catalogue)} (${options[facet]?.get(code) ?: 0})")
                                         },
                                         onClick = { onSelectedChange(selected.toggle(facet, code)) }
                                     )

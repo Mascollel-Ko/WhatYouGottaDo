@@ -14,10 +14,14 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import android.content.Context
@@ -430,6 +434,31 @@ class MetadataPresentationUiTest {
         compose.runOnIdle { requireNotNull(completeSave)(Result.success("custom_test")) }
         compose.onNodeWithText("운동 목록").assertIsDisplayed()
         compose.onNodeWithText("사용자 운동 추가").assertDoesNotExist()
+    }
+
+    @Test
+    fun sharedPickerSupportsNameExactAndRefinementWithoutMetadataOnlyNameMatches() {
+        val squat = Exercise(stableKey = "fixture_squat", name = "바벨 스쿼트",
+            category = "근력운동", equipment = "BARBELL", movementPattern = "SQUAT", isCustom = true)
+        val press = Exercise(stableKey = "fixture_leg_press", name = "레그 프레스",
+            category = "근력운동", equipment = "MACHINE", movementPattern = "SQUAT", isCustom = true)
+        val front = squat.copy(stableKey = "fixture_front", name = "프론트 스쿼트")
+        sizedContent { ExercisePickerDialog(listOf(squat, press, front), {}, {}) }
+        compose.onNodeWithTag("exercise-search-query").performTextInput("스쿼트")
+        compose.onNodeWithTag("exercise-picker-results").performScrollToNode(hasText("검색 결과 2개 / 2개"))
+        compose.onNodeWithTag("exercise-picker-results").performScrollToIndex(0)
+        compose.onNodeWithTag("exercise-search-query").performTextClearance()
+        compose.onNodeWithTag("exercise-search-query").performTextInput("SQUAT")
+        compose.onNodeWithTag("exercise-search-mode-ALL").performClick()
+        compose.onNodeWithTag("exercise-picker-results").performScrollToNode(hasText("검색 결과 3개 / 3개"))
+        compose.onNodeWithTag("exercise-picker-results").performScrollToIndex(0)
+        compose.onNodeWithTag("exercise-search-query").performTextClearance()
+        compose.onNodeWithTag("exercise-search-query").performTextInput("바벨 스쿼트")
+        compose.onNodeWithTag("exercise-search-mode-EXACT").performClick()
+        compose.onNodeWithTag("exercise-picker-results").performScrollToNode(hasText("검색 결과 1개 / 1개"))
+        compose.onNodeWithTag("exercise-picker-results").performScrollToIndex(0)
+        compose.onNodeWithTag("exercise-search-refine").performScrollTo().performTextInput("MACHINE")
+        compose.onNodeWithTag("exercise-picker-results").performScrollToNode(hasText("검색 결과 0개 / 0개"))
     }
 
     private fun sizedContent(content: @androidx.compose.runtime.Composable () -> Unit) {
