@@ -24,9 +24,8 @@ internal data class InsightMetric(
     val weekly: Boolean = false,
     val compact: Boolean = true
 ) {
-    fun descriptor(): JsonObject = insightObject(
-        "displayName" to name, "definition" to definition, "unit" to unit,
-        "valueType" to "number", "interpretation" to interpretation, "aggregationMethod" to aggregation,
+    fun sharedDefinition(): JsonObject = insightObject(
+        "unit" to unit, "interpretation" to interpretation, "aggregationMethod" to aggregation,
         "dataSource" to source, "limitations" to limitations, "protocolVersion" to protocol, "evidenceType" to evidence
     )
 }
@@ -38,16 +37,17 @@ internal fun insightMetrics(
     dailySets: Map<LocalDate, Int>,
     firstObserved: LocalDate?
 ): Map<String, InsightMetric> = buildMap {
-    fun addTraining(id: String, name: String, observations: Map<LocalDate, Int>) {
-        put(id, InsightMetric(name, "Count of eligible confirmed workout observations", "count",
+    fun addTraining(id: String, name: String, observations: Map<LocalDate, Int>, definition: String) {
+        put(id, InsightMetric(name, definition, "count",
             "Higher means more recorded training", "Sum across dates with records", "WorkoutDao.entriesWithSetsUntil",
-            "Unrecorded days may be rest or missing records", "AI-INSIGHT-DATA-CONTRACT/1.0.0",
+            "Unrecorded days may be rest or missing records", "AI-INSIGHT-DATA-CONTRACT/2.0.0",
             "OBSERVATION", observations.mapValues { it.value.toDouble() }))
     }
-    addTraining("workoutDays", "Recorded workout days", dailyWorkouts.mapValues { 1 })
-    addTraining("completedSets", "Confirmed sets", dailySets)
+    addTraining("workoutDays", "Recorded workout days", dailyWorkouts.mapValues { 1 }, "Distinct dates with eligible confirmed work")
+    addTraining("completedSets", "Confirmed sets", dailySets, "Count of eligible confirmed sets including timed work")
     val trend = input.trend
-    if (request.includes(AiInsightDomain.STRENGTH)) {
+    val strengthDetail = request.includes(AiInsightDomain.STRENGTH)
+    run {
         val performanceMetrics = listOf(TrendMetricId.STRENGTH_PERFORMANCE, TrendMetricId.STRENGTH_INTENSITY,
             TrendMetricId.STRENGTH_VOLUME, TrendMetricId.STRENGTH_EFFICIENCY)
         val coreMetrics = listOf(TrendMetricId.CORE_TOTAL_STIMULUS_WEEKLY,
@@ -56,7 +56,11 @@ internal fun insightMetrics(
             listOf(it.dailyMetric, it.threeDayMetric, it.sevenDayMetric)
         }
         val hasStrengthEvidence = trend.strengthWeeks.any { it.effectiveSets > 0 }
-        ((if (hasStrengthEvidence) performanceMetrics else emptyList()) + coreMetrics + muscleMetrics).forEach { id ->
+        val relevantMetrics = buildList {
+            if (hasStrengthEvidence) addAll(if (strengthDetail) performanceMetrics else performanceMetrics.take(1))
+            if (strengthDetail) addAll(coreMetrics + muscleMetrics)
+        }
+        relevantMetrics.forEach { id ->
             val desc = AnalysisMetricRegistry.descriptor(id) ?: return@forEach
             val observations = trend.metricSeries[id].orEmpty().associate { it.weekStart to it.value?.finite() }
             if (observations.values.none { it != null }) return@forEach
@@ -67,7 +71,7 @@ internal fun insightMetrics(
                 "PerformanceTrendSummary.metricSeries", if (muscle || core)
                     "Modeled training stimulus, not muscle mass or a count of hard sets"
                 else "An app index, not directly tested maximum strength",
-                if (muscle) "STRENGTH-VOLUME/1.7.0" else "AI-INSIGHT-DATA-CONTRACT/1.0.0",
+                if (muscle) "STRENGTH-VOLUME/1.7.0" else "AI-INSIGHT-DATA-CONTRACT/2.0.0",
                 "PRODUCT_MODEL", observations, weekly = true,
                 compact = id in setOf(TrendMetricId.STRENGTH_PERFORMANCE, TrendMetricId.CORE_TOTAL_STIMULUS_WEEKLY,
                     TrendMetricId.MUSCLE_QUADS_LOAD_DAILY, TrendMetricId.MUSCLE_BACK_LATS_LOAD_DAILY)))
@@ -92,7 +96,7 @@ internal fun insightMetrics(
                 "STRENGTH-PROXY-PERFORMANCE/3.2.0", "MODEL_ESTIMATE", history))
         }
     }
-    if (request.includes(AiInsightDomain.BADMINTON)) {
+    run {
         val practice = trend.badmintonPracticeDailyLoads
         put("badmintonMinutes", InsightMetric("Recorded badminton practice", "Confirmed practice duration", "min",
             "Higher means more recorded time", "Sum of app daily practice duration", "BadmintonPracticeLoadCalculator.dailyLoads",
@@ -102,6 +106,8 @@ internal fun insightMetrics(
             "Higher means greater recorded practice load", "Sum of app daily practice load", "BadmintonPracticeLoadCalculator.dailyLoads",
             "Missing RPE uses factor 1.0; exposure is not measured playing ability",
             "BADMINTON-VOLUME/1.4.0", "PRODUCT_MODEL", practice.associate { it.date to it.practiceLoad.finite() }))
+    }
+    if (request.includes(AiInsightDomain.BADMINTON)) {
         val objectives = trend.badmintonObjectiveDailyStimulus
         val approved = BadmintonObjective.entries.map { it.name }.toSet()
         objectives.flatMap { it.objectiveStimulus.keys }.distinct().sorted().filter { it in approved }.forEach { key ->
@@ -119,7 +125,7 @@ internal fun insightMetrics(
             if (values.isEmpty()) continue
             put(id.name, InsightMetric(desc.displayName, desc.description, desc.unit ?: "index", "Higher means a higher observed value",
                 "Existing weekly summary of recorded attempts", "SmashSpeedMetricSeriesBuilder", "Depends on measurement and sample size",
-                "AI-INSIGHT-DATA-CONTRACT/1.0.0", "OBSERVATION", values, weekly = true, compact = false))
+                "AI-INSIGHT-DATA-CONTRACT/2.0.0", "OBSERVATION", values, weekly = true, compact = false))
         }
     }
     if (request.includes(AiInsightDomain.FATIGUE)) {
