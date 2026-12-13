@@ -15,6 +15,7 @@ import com.training.trackplanner.analysis.trends.TrendDataPoint
 import com.training.trackplanner.analysis.trends.TrendMetricId
 import com.training.trackplanner.analysis.trends.WeeklyAnalysisAggregator
 import com.training.trackplanner.analysis.trends.WeeklyAnalysisWindow
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 internal class PerformanceTrendSummaryService(
@@ -36,8 +37,10 @@ internal class PerformanceTrendSummaryService(
     private val canonicalMuscleRoles: CanonicalMuscleRoleResolver? = null,
     private val userOverrideDao: ExerciseMetadataUserOverrideDao? = null
 ) {
-    suspend fun build(window: WeeklyAnalysisWindow = WeeklyAnalysisWindow.DASHBOARD): PerformanceTrendSummary {
-        val today = SystemAnalysisDateProvider().today()
+    suspend fun build(
+        window: WeeklyAnalysisWindow = WeeklyAnalysisWindow.DASHBOARD,
+        today: LocalDate = SystemAnalysisDateProvider().today()
+    ): PerformanceTrendSummary {
         val todayString = today.format(DateTimeFormatter.ISO_LOCAL_DATE)
         val exercises = exerciseDao.allExercises()
         val effectiveMuscleRoles = canonicalMuscleRoles?.withUserOverrides(userOverrideDao?.all().orEmpty())

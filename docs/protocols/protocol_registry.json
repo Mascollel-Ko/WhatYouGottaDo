@@ -1,6 +1,6 @@
 {
-  "registryVersion": "1.5.2",
-  "lastUpdated": "2026-10-07",
+  "registryVersion": "1.6.0",
+  "lastUpdated": "2026-12-13",
   "families": [
     {
       "familyId": "OFI",
@@ -55,6 +55,12 @@
       "titleKo": "제품 UI 표시",
       "descriptionKo": "조용한 표면 계층, 내비게이션, locale 선택과 한국어/영어 표시 계약",
       "indexDocument": "presentation/QUIET_UI_PRESENTATION.md"
+    },
+    {
+      "familyId": "AI_INSIGHT",
+      "titleKo": "AI 평가용 데이터",
+      "descriptionKo": "로컬 분석 요약과 외부 전달 후보 계약",
+      "indexDocument": "insight/AI_INSIGHT_DATA_CONTRACT.md"
     }
   ],
   "protocols": [
@@ -1497,7 +1503,7 @@
         "app/src/test/java/com/training/trackplanner/data/ProgramEffortPersistenceTest.kt",
         "app/src/main/java/com/training/trackplanner/data/personalized/StimulusRealizationPrescriptionInputs.kt",
         "app/src/main/java/com/training/trackplanner/data/personalized/StimulusExperimentalReadiness.kt",
-      "app/src/main/java/com/training/trackplanner/data/personalized/MaterialDemandPriorityOrdering.kt",
+        "app/src/main/java/com/training/trackplanner/data/personalized/MaterialDemandPriorityOrdering.kt",
         "docs/c10_allocator_provenance_audit.md",
         "app/src/main/java/com/training/trackplanner/data/ProgramLoadState.kt",
         "app/src/main/java/com/training/trackplanner/data/personalized/ColdStartStrengthCalibration.kt",
@@ -2372,6 +2378,44 @@
       "supersedes": [
         "The v0.5.0.26 missing-per-row English approval gate for the pinned baseline."
       ],
+      "publicSummaryAvailable": true
+    },
+    {
+      "protocolId": "AI-INSIGHT-DATA-CONTRACT",
+      "familyId": "AI_INSIGHT",
+      "titleKo": "AI Insight 데이터 요약 계약",
+      "titleEn": "AI Insight Data Contract",
+      "currentVersion": "1.0.0",
+      "status": "ACTIVE",
+      "implementationStatus": "PARTIALLY_IMPLEMENTED",
+      "evidenceProfile": [
+        "PRODUCT_POLICY",
+        "ENGINEERING_HEURISTIC"
+      ],
+      "canonicalDocument": "insight/AI_INSIGHT_DATA_CONTRACT.md",
+      "implementedFromAppVersion": "v0.5.1.5",
+      "lastAuditedCommit": "275a3c9dcc58dbe2b0b3047be4a5883477a2d448",
+      "sourceAnchors": [
+        "app/src/main/java/com/training/trackplanner/data/TrainingRepository.kt",
+        "app/src/main/java/com/training/trackplanner/analysis/insight/AiInsightSnapshot.kt",
+        "app/src/main/java/com/training/trackplanner/analysis/insight/AiInsightSummary.kt",
+        "app/src/main/java/com/training/trackplanner/analysis/insight/AiInsightMetrics.kt"
+      ],
+      "testAnchors": [
+        "app/src/test/java/com/training/trackplanner/analysis/insight/AiInsightRepositoryTest.kt"
+      ],
+      "authorityAssets": [
+        "app/src/main/assets/strength_performance/strength_target_registry_v1.csv",
+        "app/src/main/assets/strength_performance/strength_proxy_loadings_v1.csv"
+      ],
+      "supportingDocuments": [
+        "docs/protocols/insight/ANALYSIS_AUTHORITY_INVENTORY.md"
+      ],
+      "knownGaps": [
+        "일부 과거 계획 상태와 조직별 정렬 추세를 복원하지 않음",
+        "체크인 수치의 출처 구분과 상세 목표 우선순위가 기본 계약에 없음"
+      ],
+      "supersedes": [],
       "publicSummaryAvailable": true
     }
   ]
