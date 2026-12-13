@@ -687,13 +687,14 @@ class TrainingRepository internal constructor(
                 exercises = exerciseKeys.associateWith { key ->
                     val approvedName = knownExercises[key]?.takeUnless(Exercise::isCustom)
                         ?.let { canonicalMetadataRepository.identity(key)?.exerciseName }
-                    val semantics = strengthPerformanceRegistry.directTarget(key)?.loadSemantics
+                    val target = strengthPerformanceRegistry.directTarget(key)
+                    val semantics = target?.loadSemantics
                         ?: strengthPerformanceRegistry.proxyLoadings(key).map { it.loadSemantics }.distinct().singleOrNull()
                     val lookup = muscleRoles?.lookup(key, isCustom = knownExercises[key]?.isCustom == true)
                     fun roles(role: CanonicalMuscleRole): List<String> =
                         lookup?.forRole(role).orEmpty().map { it.muscleCode }.distinct().sorted()
                     AiInsightExercise(approvedName, semantics, roles(CanonicalMuscleRole.PRIMARY),
-                        roles(CanonicalMuscleRole.SECONDARY))
+                        roles(CanonicalMuscleRole.SECONDARY), canonicalStrengthTarget = target != null)
                 },
                 trend = performanceTrendSummaryService.build(today = request.endDate),
                 fatigue = if (request.includes(AiInsightDomain.FATIGUE)) {

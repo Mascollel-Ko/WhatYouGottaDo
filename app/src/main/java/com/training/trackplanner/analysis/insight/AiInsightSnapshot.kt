@@ -28,12 +28,12 @@ internal enum class AiInsightLevel(
     val weeks: Int,
     val dailyDays: Int,
     val exercises: Int,
-    val sessions: Int,
+    val sessionsPerExercise: Int,
     val setsPerSession: Int
 ) {
-    COMPACT(16_000, 8, 0, 4, 4, 4),
-    STANDARD(48_000, 16, 14, 8, 12, 8),
-    EXTENDED(160_000, 53, 28, 16, 24, 16)
+    COMPACT(16_000, 12, 0, 5, 3, 5),
+    STANDARD(48_000, 16, 14, 8, 4, 8),
+    EXTENDED(160_000, 53, 28, 16, 5, 16)
 }
 
 internal class AiInsightRequest(
@@ -61,7 +61,8 @@ internal data class AiInsightExercise(
     val approvedName: String?,
     val loadSemantics: StrengthLoadSemantics?,
     val primaryMuscles: List<String> = emptyList(),
-    val secondaryMuscles: List<String> = emptyList()
+    val secondaryMuscles: List<String> = emptyList(),
+    val canonicalStrengthTarget: Boolean = false
 )
 
 internal data class AiInsightInput(
@@ -78,7 +79,28 @@ internal data class AiInsightInput(
     val programs: List<TrainingProgram>
 )
 
-internal data class AiInsightPayload(val json: String, val utf8Bytes: Int, val estimatedTokens: Int)
+internal data class AiInsightPayload(
+    val json: String,
+    val utf8Bytes: Int,
+    val estimatedTokens: Int,
+    val payloadFingerprint: String
+)
+
+internal sealed interface AiInsightProjection {
+    data class Ready(val payload: AiInsightPayload) : AiInsightProjection
+    data class NeedsMoreRoom(
+        val reason: Reason,
+        val byteLimit: Int,
+        val minimumProjectionBytes: Int
+    ) : AiInsightProjection
+
+    enum class Reason { HIGHER_DETAIL_OR_NARROWER_SCOPE, REQUIRED_EVIDENCE_EXCEEDS_LIMIT }
+}
+
+internal enum class AiInsightCompactExperiment(val byteLimit: Int) {
+    B_24KB(24_000),
+    C_32KB(32_000)
+}
 internal data class AiInsightLocalObservation(val date: LocalDate, val sleepHours: Double?, val bodyWeightKg: Double?,
     val perceivedFatigue: Int?, val lowerBodyFatigue: Int?)
 
@@ -87,21 +109,32 @@ internal class AiInsightSnapshot private constructor(
     val localObservations: List<AiInsightLocalObservation>,
     private val summary: AiInsightSummary
 ) {
-    fun payload(level: AiInsightLevel): AiInsightPayload {
-        var lastSize = 0
-        for (reduction in 0..6) {
-            val json = summary.project(level, reduction).toString()
+    fun project(level: AiInsightLevel): AiInsightProjection = project(level, level.maxBytes)
+
+    fun compactExperiment(candidate: AiInsightCompactExperiment): AiInsightProjection =
+        project(AiInsightLevel.COMPACT, candidate.byteLimit)
+
+    internal fun project(level: AiInsightLevel, byteLimit: Int): AiInsightProjection {
+        require(byteLimit > 0)
+        var smallest = Int.MAX_VALUE
+        for (stage in InsightDetail.entries) {
+            val json = summary.project(level, stage).toString()
             val bytes = json.toByteArray(Charsets.UTF_8).size
-            lastSize = bytes
-            if (bytes <= level.maxBytes) return AiInsightPayload(json, bytes, (bytes + 3) / 4)
+            smallest = minOf(smallest, bytes)
+            if (bytes <= byteLimit) {
+                val payload = AiInsightPayload(json, bytes, (bytes + 3) / 4, insightSha256(json))
+                return AiInsightProjection.Ready(payload)
+            }
         }
-        error("AI insight $level minimum payload reached $lastSize bytes (limit ${level.maxBytes})")
+        val reason = if (level == AiInsightLevel.EXTENDED) AiInsightProjection.Reason.REQUIRED_EVIDENCE_EXCEEDS_LIMIT
+        else AiInsightProjection.Reason.HIGHER_DETAIL_OR_NARROWER_SCOPE
+        return AiInsightProjection.NeedsMoreRoom(reason, byteLimit, smallest)
     }
 
     companion object {
-        const val SCHEMA_VERSION = "1.0.0"
-        const val ENGINE_VERSION = "1.0.0"
-        const val METRIC_VERSION = "1.0.0"
+        const val SCHEMA_VERSION = "2.0.0"
+        const val ENGINE_VERSION = "1.1.0"
+        const val METRIC_VERSION = "1.1.0"
 
         fun build(request: AiInsightRequest, input: AiInsightInput): AiInsightSnapshot {
             val summary = AiInsightSummary(request, input)
@@ -128,6 +161,10 @@ internal fun insightObject(vararg fields: Pair<String, Any?>): JsonObject = Json
     for ((name, value) in fields) if (value != null) add(name, insightValue(value))
 }
 
+internal fun insightArray(values: List<*>): JsonArray = JsonArray().apply {
+    values.forEach { add(insightValue(it)) }
+}
+
 private fun insightValue(value: Any?): com.google.gson.JsonElement = when (value) {
     null -> JsonNull.INSTANCE
     is com.google.gson.JsonElement -> value
@@ -138,7 +175,7 @@ private fun insightValue(value: Any?): com.google.gson.JsonElement = when (value
         .stripTrailingZeros()) else JsonNull.INSTANCE
     is Int -> JsonPrimitive(value)
     is Long -> JsonPrimitive(value)
-    is List<*> -> JsonArray().also { a -> value.forEach { a.add(insightValue(it)) } }
+    is List<*> -> insightArray(value)
     else -> error("Unsupported insight value")
 }
 
