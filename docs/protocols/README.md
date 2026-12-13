@@ -26,6 +26,7 @@ Protocol version과 application version은 독립적입니다. protocol `1.0.0`�
 | `DATA_PORTABILITY` | 백업과 복원 | legacy 호환성과 authoritative program snapshot | [열기](data_portability/BACKUP_AND_RESTORE.md) |
 | `COMMUNITY` | 커뮤니티 공유 | 인증된 공개 프로그램·주간 요약·친구 활동 공유 계약 | [열기](community/COMMUNITY_SHARING.md) |
 | `UI_PRESENTATION` | 제품 UI 표시 | 조용한 표면 계층, 내비게이션, locale 선택과 한국어/영어 표시 계약 | [열기](presentation/QUIET_UI_PRESENTATION.md) |
+| `AI_INSIGHT` | AI 평가용 데이터 | 로컬 분석 요약과 외부 전달 후보 계약 | [열기](insight/AI_INSIGHT_DATA_CONTRACT.md) |
 
 ## Protocol status
 
@@ -67,6 +68,7 @@ Protocol version과 application version은 독립적입니다. protocol `1.0.0`�
 | `DATA_PORTABILITY` | `DATA-METADATA-ANALYSIS-CONTRACT` | 메타데이터 분석 계약 | `2.9.0` | `ACTIVE` | `PARTIALLY_IMPLEMENTED` | PRODUCT_POLICY, ENGINEERING_HEURISTIC | `v0.5.0.16` shadow baseline; canonical core/objective cutover `v0.5.0.33`; explicit semantic-authority closeout `v0.5.0.37`; physical-quality shadow; weekly/exposure-week and prescription-aware target history; frequency-aware shadow comparison `2.7.0`; hardened regional diagnosis and experimental A/B target authority `2.9.0` | `532d2343cafd9e54924dc52350c6e108893b4b07` | [문서](data_portability/METADATA_ANALYSIS_CONTRACT_PHASE_0_1.md) |
 | `UI_PRESENTATION` | `UI-QUIET-PRESENTATION` | 조용한 UI 표시 원칙 | `1.5.0` | `ACTIVE` | `IMPLEMENTED` | USER_APPROVED_POLICY, PRODUCT_POLICY | `v0.5.0.0`; metadata/program results `v0.5.0.14`; fieldKey metadata routing `v0.5.0.26`; localized surfaces `v0.5.0.27`; adaptive controls/axes `v0.5.0.30` | `45fc91f` | [문서](presentation/QUIET_UI_PRESENTATION.md) |
 | `UI_PRESENTATION` | `UI-LOCALIZATION` | 한국어/영어 localization 계약 | `1.4.0` | `ACTIVE` | `IMPLEMENTED` | USER_APPROVED_POLICY, PRODUCT_POLICY | `v0.5.0.27`; correctness hardening `v0.5.0.28`; runtime composition `v0.5.0.30`; persistent-strength identity hardening `v0.5.1` | `f1c993929a2a0712c2cab899264f113af6d7d050` | [문서](presentation/LOCALIZATION.md) |
+| `AI_INSIGHT` | `AI-INSIGHT-DATA-CONTRACT` | AI Insight 데이터 요약 계약 | `1.0.0` | `ACTIVE` | `PARTIALLY_IMPLEMENTED` | PRODUCT_POLICY, ENGINEERING_HEURISTIC | `v0.5.1.5` | `275a3c9d` | [문서](insight/AI_INSIGHT_DATA_CONTRACT.md) |
 
 메타데이터의 physical-quality relation은 운동의 **stimulus capability**를
 표현하며 실제 처방으로 발생한 **realized training stimulus**와 다릅니다.

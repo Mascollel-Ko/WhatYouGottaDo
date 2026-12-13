@@ -1,0 +1,1052 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI Insight external-safe projection v1",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "summaryEngineVersion": {
+      "type": "string"
+    },
+    "metricDefinitionVersion": {
+      "type": "string"
+    },
+    "cutoff": {
+      "type": "string",
+      "format": "date"
+    },
+    "level": {
+      "enum": [
+        "COMPACT",
+        "STANDARD",
+        "EXTENDED"
+      ]
+    },
+    "scope": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "TRAINING",
+          "STRENGTH",
+          "BADMINTON",
+          "FATIGUE",
+          "TISSUE",
+          "PLAN"
+        ]
+      }
+    },
+    "privacyPolicy": {
+      "const": "EXTERNAL_DEFAULT_V1"
+    },
+    "context": {
+      "type": "object",
+      "properties": {
+        "firstWorkoutDate": {
+          "type": "string",
+          "format": "date"
+        },
+        "lastWorkoutDate": {
+          "type": "string",
+          "format": "date"
+        },
+        "declaredPrimaryGoal": {
+          "type": "string"
+        },
+        "currentCutoffDayComplete": {
+          "type": "boolean"
+        },
+        "coverageMeaning": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "currentCutoffDayComplete",
+        "coverageMeaning"
+      ],
+      "additionalProperties": false
+    },
+    "periods": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "enum": [
+              7,
+              28,
+              84,
+              365
+            ]
+          },
+          "current": {
+            "$ref": "#/$defs/window"
+          },
+          "previous": {
+            "$ref": "#/$defs/window"
+          },
+          "comparison": {
+            "type": "object",
+            "properties": {
+              "quality": {
+                "enum": [
+                  "AVAILABLE",
+                  "NO_RECORD",
+                  "NOT_APPLICABLE",
+                  "INSUFFICIENT_DATA",
+                  "MODEL_UNAVAILABLE",
+                  "INSUFFICIENT_BASELINE",
+                  "CALCULATION_FAILED",
+                  "INCOMPLETE_PERIOD",
+                  "ZERO_BASELINE"
+                ]
+              },
+              "completedSets": {
+                "$ref": "#/$defs/delta"
+              },
+              "workoutDays": {
+                "$ref": "#/$defs/delta"
+              },
+              "badmintonMinutes": {
+                "$ref": "#/$defs/delta"
+              }
+            },
+            "required": [
+              "quality"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "days",
+          "current",
+          "previous",
+          "comparison"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "metricDictionary": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9_]+$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/descriptor"
+      }
+    },
+    "metricQuality": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9_]+$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/quality"
+      }
+    },
+    "weekly": {
+      "$ref": "#/$defs/series"
+    },
+    "daily": {
+      "$ref": "#/$defs/series"
+    },
+    "personalBaseline": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "string",
+          "format": "date"
+        },
+        "end": {
+          "type": "string",
+          "format": "date"
+        },
+        "method": {
+          "type": "string"
+        },
+        "metrics": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9_]+$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/stats"
+          }
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "method",
+        "metrics"
+      ],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "exercises": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/exercise"
+          }
+        },
+        "sessions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/session"
+          }
+        }
+      },
+      "required": [
+        "exercises",
+        "sessions"
+      ],
+      "additionalProperties": false
+    },
+    "strengthEstimates": {
+      "type": "object",
+      "properties": {
+        "lifecycle": {
+          "type": "string"
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/strengthTarget"
+          }
+        }
+      },
+      "required": [
+        "targets"
+      ],
+      "additionalProperties": false
+    },
+    "badminton": {
+      "type": "object",
+      "properties": {
+        "types28d": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "n": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "recordedDays": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "minutes": {
+                "type": "number"
+              },
+              "setRpe": {
+                "$ref": "#/$defs/stats"
+              }
+            },
+            "required": [
+              "type",
+              "n",
+              "recordedDays",
+              "setRpe"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "types28d"
+      ],
+      "additionalProperties": false
+    },
+    "ofi28d": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9_]+$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/stats"
+      }
+    },
+    "tissue": {
+      "type": "object",
+      "properties": {
+        "quality": {
+          "enum": [
+            "AVAILABLE",
+            "NO_RECORD",
+            "NOT_APPLICABLE",
+            "INSUFFICIENT_DATA",
+            "MODEL_UNAVAILABLE",
+            "INSUFFICIENT_BASELINE",
+            "CALCULATION_FAILED",
+            "INCOMPLETE_PERIOD",
+            "ZERO_BASELINE"
+          ]
+        },
+        "referenceTime": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tissueItem"
+          }
+        },
+        "interpretation": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "quality",
+        "referenceTime",
+        "items",
+        "interpretation"
+      ],
+      "additionalProperties": false
+    },
+    "plan": {
+      "type": "object",
+      "properties": {
+        "basis": {
+          "type": "string"
+        },
+        "quality": {
+          "enum": [
+            "AVAILABLE",
+            "NO_RECORD",
+            "NOT_APPLICABLE",
+            "INSUFFICIENT_DATA",
+            "MODEL_UNAVAILABLE",
+            "INSUFFICIENT_BASELINE",
+            "CALCULATION_FAILED",
+            "INCOMPLETE_PERIOD",
+            "ZERO_BASELINE"
+          ]
+        },
+        "templateGoals": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "examples": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/planExample"
+          }
+        },
+        "appliedProgramCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "currentlyLinkedWorkoutDays": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "linkedConfirmedWorkoutDays": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "linkedConfirmedSets": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "knownOriginalSets": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "currentPlannedSets": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "originalPrescriptionMissingEntries": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "acceptedProgressionCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "manualOverrides": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "changedTargetSets": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "basis",
+        "quality",
+        "templateGoals",
+        "examples",
+        "appliedProgramCount",
+        "currentlyLinkedWorkoutDays",
+        "linkedConfirmedWorkoutDays",
+        "linkedConfirmedSets",
+        "knownOriginalSets",
+        "currentPlannedSets",
+        "originalPrescriptionMissingEntries",
+        "acceptedProgressionCount",
+        "manualOverrides",
+        "changedTargetSets"
+      ],
+      "additionalProperties": false
+    },
+    "omissions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "summaryEngineVersion",
+    "metricDefinitionVersion",
+    "cutoff",
+    "level",
+    "scope",
+    "privacyPolicy",
+    "context",
+    "periods",
+    "metricDictionary",
+    "metricQuality",
+    "weekly",
+    "personalBaseline",
+    "evidence",
+    "omissions"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "descriptor": {
+      "type": "object",
+      "properties": {
+        "displayName": {
+          "type": "string"
+        },
+        "definition": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "valueType": {
+          "type": "string"
+        },
+        "interpretation": {
+          "type": "string"
+        },
+        "aggregationMethod": {
+          "type": "string"
+        },
+        "dataSource": {
+          "type": "string"
+        },
+        "limitations": {
+          "type": "string"
+        },
+        "protocolVersion": {
+          "type": "string"
+        },
+        "evidenceType": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "displayName",
+        "definition",
+        "unit",
+        "valueType",
+        "interpretation",
+        "aggregationMethod",
+        "dataSource",
+        "limitations",
+        "protocolVersion",
+        "evidenceType"
+      ],
+      "additionalProperties": false
+    },
+    "quality": {
+      "type": "object",
+      "properties": {
+        "quality": {
+          "enum": [
+            "AVAILABLE",
+            "NO_RECORD",
+            "NOT_APPLICABLE",
+            "INSUFFICIENT_DATA",
+            "MODEL_UNAVAILABLE",
+            "INSUFFICIENT_BASELINE",
+            "CALCULATION_FAILED",
+            "INCOMPLETE_PERIOD",
+            "ZERO_BASELINE"
+          ]
+        },
+        "observations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "firstObservation": {
+          "type": "string",
+          "format": "date"
+        },
+        "lastObservation": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "required": [
+        "quality",
+        "observations"
+      ],
+      "additionalProperties": false
+    },
+    "stats": {
+      "type": "object",
+      "properties": {
+        "quality": {
+          "enum": [
+            "AVAILABLE",
+            "NO_RECORD",
+            "NOT_APPLICABLE",
+            "INSUFFICIENT_DATA",
+            "MODEL_UNAVAILABLE",
+            "INSUFFICIENT_BASELINE",
+            "CALCULATION_FAILED",
+            "INCOMPLETE_PERIOD",
+            "ZERO_BASELINE"
+          ]
+        },
+        "n": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mean": {
+          "type": "number"
+        },
+        "median": {
+          "type": "number"
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "recentWeekPercentile": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "n",
+        "quality"
+      ],
+      "additionalProperties": false
+    },
+    "window": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "string",
+          "format": "date"
+        },
+        "end": {
+          "type": "string",
+          "format": "date"
+        },
+        "observableDays": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "workoutDays": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unrecordedOrRestDays": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outsideObservedHistoryDays": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "quality": {
+          "enum": [
+            "AVAILABLE",
+            "NO_RECORD",
+            "NOT_APPLICABLE",
+            "INSUFFICIENT_DATA",
+            "MODEL_UNAVAILABLE",
+            "INSUFFICIENT_BASELINE",
+            "CALCULATION_FAILED",
+            "INCOMPLETE_PERIOD",
+            "ZERO_BASELINE"
+          ]
+        },
+        "completedSets": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "badmintonMinutes": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "observableDays",
+        "workoutDays",
+        "unrecordedOrRestDays",
+        "outsideObservedHistoryDays",
+        "complete",
+        "quality",
+        "completedSets"
+      ],
+      "additionalProperties": false
+    },
+    "delta": {
+      "type": "object",
+      "properties": {
+        "quality": {
+          "enum": [
+            "AVAILABLE",
+            "NO_RECORD",
+            "NOT_APPLICABLE",
+            "INSUFFICIENT_DATA",
+            "MODEL_UNAVAILABLE",
+            "INSUFFICIENT_BASELINE",
+            "CALCULATION_FAILED",
+            "INCOMPLETE_PERIOD",
+            "ZERO_BASELINE"
+          ]
+        },
+        "absolute": {
+          "type": "number"
+        },
+        "percent": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "quality"
+      ],
+      "additionalProperties": false
+    },
+    "series": {
+      "type": "object",
+      "properties": {
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string",
+                "format": "date"
+              },
+              "end": {
+                "type": "string",
+                "format": "date"
+              },
+              "complete": {
+                "type": "boolean"
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "start",
+              "end",
+              "complete",
+              "values"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "columns",
+        "rows"
+      ],
+      "additionalProperties": false
+    },
+    "work": {
+      "type": "object",
+      "properties": {
+        "reps": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "recordedKg": {
+          "type": "number"
+        },
+        "secondaryKg": {
+          "type": "number"
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rpe": {
+          "type": "number"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "session": {
+      "type": "object",
+      "properties": {
+        "exercise": {
+          "type": "string"
+        },
+        "date": {
+          "type": "string",
+          "format": "date"
+        },
+        "selectionReasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "setCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "setsOmitted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/work"
+          }
+        }
+      },
+      "required": [
+        "exercise",
+        "date",
+        "selectionReasons",
+        "setCount",
+        "setsOmitted",
+        "sets"
+      ],
+      "additionalProperties": false
+    },
+    "exercise": {
+      "type": "object",
+      "properties": {
+        "exercise": {
+          "type": "string"
+        },
+        "approvedName": {
+          "type": "string"
+        },
+        "loadBasis": {
+          "type": "string"
+        },
+        "lastDate": {
+          "type": "string",
+          "format": "date"
+        },
+        "recordedSessions28d": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "recordedDays28d": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "firstSetsAtSameRecordedLoad": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "comparableChange": {
+          "type": "object",
+          "properties": {
+            "quality": {
+              "enum": [
+                "AVAILABLE",
+                "NO_RECORD",
+                "NOT_APPLICABLE",
+                "INSUFFICIENT_DATA",
+                "MODEL_UNAVAILABLE",
+                "INSUFFICIENT_BASELINE",
+                "CALCULATION_FAILED",
+                "INCOMPLETE_PERIOD",
+                "ZERO_BASELINE"
+              ]
+            },
+            "recordedKg": {
+              "type": "number"
+            },
+            "latest": {
+              "type": "string",
+              "format": "date"
+            },
+            "earlier": {
+              "type": "string",
+              "format": "date"
+            },
+            "repsDelta": {
+              "type": "integer"
+            },
+            "sameRepsRpeDelta": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "quality"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "exercise",
+        "loadBasis",
+        "lastDate",
+        "recordedSessions28d",
+        "recordedDays28d",
+        "firstSetsAtSameRecordedLoad",
+        "comparableChange"
+      ],
+      "additionalProperties": false
+    },
+    "strengthTarget": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "string"
+        },
+        "loadBasis": {
+          "type": "string"
+        },
+        "quality": {
+          "enum": [
+            "AVAILABLE",
+            "NO_RECORD",
+            "NOT_APPLICABLE",
+            "INSUFFICIENT_DATA",
+            "MODEL_UNAVAILABLE",
+            "INSUFFICIENT_BASELINE",
+            "CALCULATION_FAILED",
+            "INCOMPLETE_PERIOD",
+            "ZERO_BASELINE"
+          ]
+        },
+        "n": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "latestDate": {
+          "type": "string",
+          "format": "date"
+        },
+        "medianKg": {
+          "type": "number"
+        },
+        "low80Kg": {
+          "type": "number"
+        },
+        "high80Kg": {
+          "type": "number"
+        },
+        "modelVersion": {
+          "type": "string"
+        },
+        "curveVersion": {
+          "type": "string"
+        },
+        "directMeasuredMaxKg": {
+          "type": "number"
+        },
+        "measuredDate": {
+          "type": "string",
+          "format": "date"
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "days": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "n": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "quality": {
+                "enum": [
+                  "AVAILABLE",
+                  "NO_RECORD",
+                  "NOT_APPLICABLE",
+                  "INSUFFICIENT_DATA",
+                  "MODEL_UNAVAILABLE",
+                  "INSUFFICIENT_BASELINE",
+                  "CALCULATION_FAILED",
+                  "INCOMPLETE_PERIOD",
+                  "ZERO_BASELINE"
+                ]
+              },
+              "firstDate": {
+                "type": "string",
+                "format": "date"
+              },
+              "absoluteKg": {
+                "type": "number"
+              },
+              "percent": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "days",
+              "n",
+              "quality"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "measurements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string",
+                "format": "date"
+              },
+              "medianKg": {
+                "type": "number"
+              },
+              "low80Kg": {
+                "type": "number"
+              },
+              "high80Kg": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "date",
+              "medianKg"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "target",
+        "loadBasis",
+        "quality",
+        "n",
+        "changes"
+      ],
+      "additionalProperties": false
+    },
+    "tissueItem": {
+      "type": "object",
+      "properties": {
+        "unit": {
+          "type": "string"
+        },
+        "residualLower": {
+          "type": "number"
+        },
+        "residualUpper": {
+          "type": "number"
+        },
+        "relativeBandPosition": {
+          "type": "number"
+        },
+        "baseline": {
+          "type": "string"
+        },
+        "historicalResidual": {
+          "$ref": "#/$defs/stats"
+        },
+        "exerciseExamples": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "unit",
+        "baseline",
+        "historicalResidual",
+        "exerciseExamples"
+      ],
+      "additionalProperties": false
+    },
+    "planExample": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "format": "date"
+        },
+        "exercise": {
+          "type": "string"
+        },
+        "approvedName": {
+          "type": "string"
+        },
+        "loadBasis": {
+          "type": "string"
+        },
+        "targetReps": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "targetKg": {
+          "type": "number"
+        },
+        "targetMinimumRpe": {
+          "type": "number"
+        },
+        "actual": {
+          "$ref": "#/$defs/work"
+        }
+      },
+      "required": [
+        "date",
+        "exercise",
+        "loadBasis"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

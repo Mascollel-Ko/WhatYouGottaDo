@@ -36,8 +36,11 @@ internal class ConnectiveTissueAnalysisService(
     private val curves = TissueRecoveryCurveRepository(catalog.curves)
     private val priorRegistry = TissuePriorRegistryLoader.fromAssets(context)
 
-    suspend fun build(nowEpochMillis: Long = System.currentTimeMillis()): TissueCurrentState =
-        calculate(capture(Instant.ofEpochMilli(nowEpochMillis).atZone(zoneId).toLocalDate()), nowEpochMillis)
+    suspend fun build(
+        nowEpochMillis: Long = System.currentTimeMillis(),
+        referenceZone: ZoneId = zoneId
+    ): TissueCurrentState =
+        calculate(capture(Instant.ofEpochMilli(nowEpochMillis).atZone(referenceZone).toLocalDate()), nowEpochMillis, referenceZone)
 
     suspend fun planProjection(cutoff: LocalDate): com.training.trackplanner.data.personalized.PlanWeekTissueProjection {
         val input = capture(cutoff)
@@ -150,33 +153,33 @@ internal class ConnectiveTissueAnalysisService(
         TissueWorkoutRecord.from(record, exercise, bodyWeightKg)
     }
 
-    private fun calculate(input: Input, nowEpochMillis: Long, projected: List<WorkoutEntryWithSets> = emptyList(),
+    private fun calculate(input: Input, nowEpochMillis: Long, referenceZone: ZoneId, projected: List<WorkoutEntryWithSets> = emptyList(),
         exposureObserver: ((List<com.training.trackplanner.analysis.tissue.TissueExposureEvent>) -> Unit)? = null): TissueCurrentState {
-        val now = Instant.ofEpochMilli(nowEpochMillis).atZone(zoneId)
+        val now = Instant.ofEpochMilli(nowEpochMillis).atZone(referenceZone)
         val today = now.toLocalDate()
         val profile = input.profile
         val dailyMetrics = input.metrics
         val checkIns = input.checkIns
         val records = recordsFrom(input, input.history)
-        val ledger = TissueRcvEventLedgerBuilder(catalog, zoneId).build(records)
+        val ledger = TissueRcvEventLedgerBuilder(catalog, referenceZone).build(records)
         // Projected rows affect exposures, never personal calibration evidence or persisted history.
         val exposureLedger = if (projected.isEmpty()) ledger else
-            TissueRcvEventLedgerBuilder(catalog, zoneId).build(records + recordsFrom(input, projected))
+            TissueRcvEventLedgerBuilder(catalog, referenceZone).build(records + recordsFrom(input, projected))
         exposureObserver?.invoke(exposureLedger.events)
-        val residualCalculator = TissueResidualCalculator(curves, zoneId)
+        val residualCalculator = TissueResidualCalculator(curves, referenceZone)
         val currentResiduals = exposureLedger.events.mapNotNull { residualCalculator.calculate(it, nowEpochMillis) }
-        val confirmedWorkoutDates = records.map(::recordLocalDate).toSet()
+        val confirmedWorkoutDates = records.map { recordLocalDate(it, referenceZone) }.toSet()
         val checkInDates = checkIns.mapNotNull { runCatching { LocalDate.parse(it.date) }.getOrNull() }.toSet()
         val anchorDate = TissueCalibrationAnchorPolicy.latestConfirmationDate(confirmedWorkoutDates, checkInDates)
         val exposureDatesByUnit = ledger.events.filter { it.initialExposure > 0.0 }.groupBy {
             it.key.loadUnitStableKey
-        }.mapValues { (_, events) -> events.mapNotNull(::eventLocalDate).toSet() }
+        }.mapValues { (_, events) -> events.mapNotNull { eventLocalDate(it, referenceZone) }.toSet() }
         val weights = TissuePerUnitWeightPolicy.calculateAll(
             anchorDate = anchorDate,
             confirmedWorkoutDates = confirmedWorkoutDates,
             unitExposureDates = catalog.loadUnits.keys.associateWith { exposureDatesByUnit[it].orEmpty() }
         )
-        val sampler = TissueHistoricalResidualSampler(residualCalculator, zoneId)
+        val sampler = TissueHistoricalResidualSampler(residualCalculator, referenceZone)
         val historyByUnit = weights.mapValues { (stableKey, weight) ->
             sampler.sampleUnit(stableKey, ledger.events, weight.history, now.hour)
         }
@@ -239,11 +242,11 @@ internal class ConnectiveTissueAnalysisService(
         }.toMap()
     }
 
-    private fun recordLocalDate(record: TissueWorkoutRecord): LocalDate =
-        record.entry.performedAt?.let { Instant.ofEpochMilli(it).atZone(zoneId).toLocalDate() } ?: record.date
+    private fun recordLocalDate(record: TissueWorkoutRecord, referenceZone: ZoneId = zoneId): LocalDate =
+        record.entry.performedAt?.let { Instant.ofEpochMilli(it).atZone(referenceZone).toLocalDate() } ?: record.date
 
-    private fun eventLocalDate(event: com.training.trackplanner.analysis.tissue.TissueExposureEvent): LocalDate? =
-        event.performedTime.earliestEpochMillis?.let { Instant.ofEpochMilli(it).atZone(zoneId).toLocalDate() }
+    private fun eventLocalDate(event: com.training.trackplanner.analysis.tissue.TissueExposureEvent, referenceZone: ZoneId = zoneId): LocalDate? =
+        event.performedTime.earliestEpochMillis?.let { Instant.ofEpochMilli(it).atZone(referenceZone).toLocalDate() }
 }
 
 internal data class TissueSymptomOverridePlan(

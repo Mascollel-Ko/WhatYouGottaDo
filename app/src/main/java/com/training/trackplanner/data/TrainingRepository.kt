@@ -9,6 +9,11 @@ import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.util.Log
 import androidx.room.withTransaction
+import com.training.trackplanner.analysis.insight.AiInsightDomain
+import com.training.trackplanner.analysis.insight.AiInsightExercise
+import com.training.trackplanner.analysis.insight.AiInsightInput
+import com.training.trackplanner.analysis.insight.AiInsightSnapshot
+import com.training.trackplanner.analysis.insight.AiInsightRequest
 import com.training.trackplanner.analysis.coach.CoachingSignalsSummary
 import com.training.trackplanner.analysis.core.SystemAnalysisDateProvider
 import com.training.trackplanner.analysis.fatigue.DailyFatigueResult
@@ -663,6 +668,50 @@ class TrainingRepository internal constructor(
 
     suspend fun homeTodaySummary(todayStatus: PhaseAwareTodayStatus? = null): HomeTodaySummaryState =
         homeSummaryService.build(todayStatus)
+
+    /** On-demand capture of the same authorities used by the analysis screens. */
+    internal suspend fun aiInsightSnapshot(
+        request: AiInsightRequest
+    ): AiInsightSnapshot = withContext(Dispatchers.IO) {
+        val progression = db.programProgressionDao()
+        val cutoff = request.endDate.toString()
+        val input = db.withTransaction {
+            val workouts = workoutDao.entriesWithSetsUntil(cutoff)
+            val knownExercises = exerciseDao.allExercises().associateBy(Exercise::stableKey)
+            val exerciseKeys = workouts.map { it.entry.exerciseStableKey }.distinct()
+            val muscleRoles = if (request.includes(AiInsightDomain.STRENGTH)) {
+                canonicalMetadataRepository.muscleRoleResolver().withUserOverrides(db.exerciseMetadataUserOverrideDao().all())
+            } else null
+            AiInsightInput(
+                workouts = workouts,
+                exercises = exerciseKeys.associateWith { key ->
+                    val approvedName = knownExercises[key]?.takeUnless(Exercise::isCustom)
+                        ?.let { canonicalMetadataRepository.identity(key)?.exerciseName }
+                    val semantics = strengthPerformanceRegistry.directTarget(key)?.loadSemantics
+                        ?: strengthPerformanceRegistry.proxyLoadings(key).map { it.loadSemantics }.distinct().singleOrNull()
+                    val lookup = muscleRoles?.lookup(key, isCustom = knownExercises[key]?.isCustom == true)
+                    fun roles(role: CanonicalMuscleRole): List<String> =
+                        lookup?.forRole(role).orEmpty().map { it.muscleCode }.distinct().sorted()
+                    AiInsightExercise(approvedName, semantics, roles(CanonicalMuscleRole.PRIMARY),
+                        roles(CanonicalMuscleRole.SECONDARY))
+                },
+                trend = performanceTrendSummaryService.build(today = request.endDate),
+                fatigue = if (request.includes(AiInsightDomain.FATIGUE)) {
+                    analysisSummaryService.fatigueAnalysisHistory(today = request.endDate)
+                } else emptyList(),
+                tissue = if (request.includes(AiInsightDomain.TISSUE)) {
+                    connectiveTissueAnalysisService.build(request.referenceTime.toEpochMilli(), request.zone)
+                } else null,
+                goal = initialUserProfileDao.profile()?.primaryGoal?.takeIf { it in primaryGoalKeys && it != "MIXED" },
+                checkIns = dailyCheckInDao.between(request.endDate.minusDays(364).toString(), cutoff),
+                links = progression.links(),
+                prescriptions = progression.prescriptions(),
+                suggestions = progression.suggestions(),
+                programs = db.programDao().allPrograms()
+            )
+        }
+        AiInsightSnapshot.build(request, input)
+    }
 
     suspend fun fatigueAnalysisHistory(days: Int = 28 * 7): List<DailyFatigueResult> =
         withContext(Dispatchers.IO) {

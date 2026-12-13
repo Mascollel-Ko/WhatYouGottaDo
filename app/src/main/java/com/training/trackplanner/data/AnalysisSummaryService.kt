@@ -21,8 +21,10 @@ internal class AnalysisSummaryService(
     private val strengthPerformanceRegistry: StrengthPerformanceRegistry,
     private val appMetaDao: AppMetaDao
 ) {
-    suspend fun fatigueAnalysisHistory(days: Int = 28 * 7): List<DailyFatigueResult> {
-        val today = SystemAnalysisDateProvider().today()
+    suspend fun fatigueAnalysisHistory(
+        days: Int = 28 * 7,
+        today: LocalDate = SystemAnalysisDateProvider().today()
+    ): List<DailyFatigueResult> {
         val todayString = today.format(DateTimeFormatter.ISO_LOCAL_DATE)
         val exercises = exerciseDao.allExercises()
         return DailyFatigueCalculator(
