@@ -98,9 +98,9 @@ internal fun insightMetrics(
             "Higher means more recorded time", "Sum of app daily practice duration", "BadmintonPracticeLoadCalculator.dailyLoads",
             "Practice and lessons are exposure; match outcome is not measured", "BADMINTON-VOLUME/1.4.0",
             "OBSERVATION", practice.associate { it.date to it.durationMinutes.finite() }))
-        put("badmintonLoad", InsightMetric("Badminton practice load", "Practice minutes weighted by recorded RPE", "min × RPE",
+        put("badmintonLoad", InsightMetric("Badminton practice load", "Practice minutes multiplied by the app RPE-band factor", "weighted minutes",
             "Higher means greater recorded practice load", "Sum of app daily practice load", "BadmintonPracticeLoadCalculator.dailyLoads",
-            "Incomplete RPE can reduce coverage; training load is not measured playing ability",
+            "Missing RPE uses factor 1.0; exposure is not measured playing ability",
             "BADMINTON-VOLUME/1.4.0", "PRODUCT_MODEL", practice.associate { it.date to it.practiceLoad.finite() }))
         val objectives = trend.badmintonObjectiveDailyStimulus
         val approved = BadmintonObjective.entries.map { it.name }.toSet()

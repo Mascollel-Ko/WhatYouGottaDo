@@ -31,6 +31,7 @@ FIXTURES = {
 }
 LEVELS = {"COMPACT": 16_000, "STANDARD": 48_000, "EXTENDED": 160_000}
 QUALITY = {
+    "AVAILABLE": "사용 가능",
     "NO_RECORD": "기록 없음",
     "INSUFFICIENT_BASELINE": "비교 기준 부족",
     "INSUFFICIENT_DATA": "근거 부족",
@@ -134,7 +135,7 @@ def periods_table(snapshot):
 
 def weekly_table(snapshot):
     labels = {"workoutDays": "운동일", "completedSets": "확정 세트", "badmintonMinutes": "배드민턴 분",
-              "badmintonLoad": "RPE 가중 분", "squatEstimated1Rm": "스쿼트 추정 kg", "ofi": "OFI 평균",
+              "badmintonLoad": "RPE 구간 가중 분", "squatEstimated1Rm": "스쿼트 추정 kg", "ofi": "OFI 평균",
               "MUSCLE_QUADS_LOAD_DAILY": "대퇴사두 자극"}
     weekly = snapshot["weekly"]
     metrics = [metric for metric in labels if metric in weekly["columns"]]
@@ -219,6 +220,7 @@ def render(samples, measurements, catalog):
         "### 주간 변화와 날짜 정렬",
         weekly_table(mixed),
         "### 수행 근거와 추정 근력",
+        "스쿼트 표에는 실측 최대와 posterior 추정치를 각각 표시했다. 벤치프레스 추정에는 간접 근거가 반영될 수 있으며, 실제 1RM이 확인되는 조건은 실측 열에서 판단한다.",
         strength_tables(mixed),
         "### 스포츠, 피로, 조직과 과거 개인 기준",
         context_tables(mixed),
