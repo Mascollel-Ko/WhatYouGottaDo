@@ -6,11 +6,11 @@ import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.graphics.Movie
 import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.SystemClock
 import android.view.View
-import android.widget.ImageView
 import androidx.annotation.RequiresApi
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.compose.foundation.layout.Arrangement
@@ -254,25 +254,23 @@ internal fun AiCoachLoading(stage: AiCoachStage, onCancel: () -> Unit) {
 
 @Composable
 private fun AiCoachAnimation(modifier: Modifier) {
-    when {
-        !ValueAnimator.areAnimatorsEnabled() -> AndroidView(factory = { context ->
-            AppCompatImageView(context).apply {
-                setImageResource(R.raw.ai_coach_gorilla_loading)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-            }
-        }, modifier = modifier)
-        Build.VERSION.SDK_INT >= 28 -> AiCoachAnimatedDrawable(modifier)
-        else -> AndroidView(factory = ::LegacyAiCoachGif, modifier = modifier)
+    val animate = ValueAnimator.areAnimatorsEnabled()
+    if (Build.VERSION.SDK_INT >= 28) {
+        AiCoachAnimatedDrawable(modifier, animate)
+    } else {
+        AndroidView(factory = { context -> LegacyAiCoachGif(context, animate) }, modifier = modifier)
     }
 }
 
 @RequiresApi(28)
 @Composable
-private fun AiCoachAnimatedDrawable(modifier: Modifier) {
+private fun AiCoachAnimatedDrawable(modifier: Modifier, animate: Boolean) {
     val resources = LocalContext.current.resources
-    val gif by produceState<Drawable?>(null, resources) {
+    val gif by produceState<Drawable?>(null, resources, animate) {
         value = withContext(Dispatchers.IO) {
-            ImageDecoder.decodeDrawable(ImageDecoder.createSource(resources, R.raw.ai_coach_gorilla_loading))
+            val source = ImageDecoder.createSource(resources, R.raw.ai_coach_gorilla_loading)
+            if (animate) ImageDecoder.decodeDrawable(source)
+            else BitmapDrawable(resources, ImageDecoder.decodeBitmap(source))
         }
     }
     AndroidView(factory = ::AiCoachGifImageView, modifier = modifier, update = { view ->
@@ -307,7 +305,7 @@ private class AiCoachGifImageView(context: Context) : AppCompatImageView(context
 }
 
 @Suppress("DEPRECATION")
-private class LegacyAiCoachGif(context: Context) : View(context) {
+private class LegacyAiCoachGif(context: Context, private val animate: Boolean) : View(context) {
     private val gif = resources.openRawResource(R.raw.ai_coach_gorilla_loading).use { Movie.decodeStream(it) }
     private val start = SystemClock.uptimeMillis()
 
@@ -318,14 +316,14 @@ private class LegacyAiCoachGif(context: Context) : View(context) {
         super.onDraw(canvas)
         val movie = gif ?: return
         val duration = movie.duration().coerceAtLeast(1)
-        movie.setTime(((SystemClock.uptimeMillis() - start) % duration).toInt())
+        movie.setTime(if (animate) ((SystemClock.uptimeMillis() - start) % duration).toInt() else 0)
         val factor = minOf(width.toFloat() / movie.width(), height.toFloat() / movie.height())
         val save = canvas.save()
         canvas.translate((width - movie.width() * factor) / 2, (height - movie.height() * factor) / 2)
         canvas.scale(factor, factor)
         movie.draw(canvas, 0f, 0f)
         canvas.restoreToCount(save)
-        if (isShown) postInvalidateOnAnimation()
+        if (animate && isShown) postInvalidateOnAnimation()
     }
 }
 

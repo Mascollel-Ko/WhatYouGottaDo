@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ai_coach_title">AI 코치의 한마디</string>
-    <string name="ai_coach_body">최근 운동 기록을 바탕으로 현재 훈련의 효과와 앞으로의 운동 방향을 평가받아 보세요.</string>
+    <string name="ai_coach_body">운동 기록을 바탕으로 훈련을 평가하고 다음 방향을 제안합니다.</string>
     <string name="ai_coach_request">AI 운동 평가받기</string>
-    <string name="ai_coach_disclosure">외부 AI 서비스가 생성하는 참고용 운동 평가입니다.</string>
+    <string name="ai_coach_disclosure">외부 AI가 제공하는 참고용 코칭입니다.</string>
     <string name="ai_coach_connected">OpenRouter 계정 연결됨</string>
     <string name="ai_coach_disconnected">OpenRouter 계정 연결 필요</string>
     <string name="ai_coach_remaining">오늘 %1$d회 남음</string>
