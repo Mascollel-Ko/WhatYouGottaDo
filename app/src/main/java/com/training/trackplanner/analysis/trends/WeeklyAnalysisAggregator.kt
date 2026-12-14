@@ -7,7 +7,8 @@ import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 
 class WeeklyAnalysisAggregator(
-    private val window: WeeklyAnalysisWindow = WeeklyAnalysisWindow.DASHBOARD
+    private val window: WeeklyAnalysisWindow = WeeklyAnalysisWindow.DASHBOARD,
+    private val maximumWeeks: Int = Int.MAX_VALUE
 ) {
     fun aggregate(
         today: LocalDate,
@@ -40,8 +41,9 @@ class WeeklyAnalysisAggregator(
                 ?.coerceAtLeast(1)
                 ?: 1
         }
-        val startWeek = currentWeekStart.minusWeeks((weekCount - 1).toLong())
-        val weeks = (0 until weekCount).map { offset ->
+        val retainedWeeks = weekCount.coerceAtMost(maximumWeeks)
+        val startWeek = currentWeekStart.minusWeeks((retainedWeeks - 1).toLong())
+        val weeks = (0 until retainedWeeks).map { offset ->
             val weekStart = startWeek.plusWeeks(offset.toLong())
             val weekEnd = weekStart.plusDays(6)
             WeeklyTrainingData(

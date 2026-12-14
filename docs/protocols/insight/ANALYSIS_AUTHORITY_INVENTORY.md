@@ -1,6 +1,6 @@
 # AI Insight Phase 1 분석 정본 목록
 
-이 목록은 Phase 1.1 시작 main `7469785c`의 화면 진입점과 정본 계산 및 저장 경로를 기준으로 작성했다. `AiInsightRepositoryTest`가 만드는 `runtime-metrics.tsv`는 `AnalysisMetricRegistry.descriptors`의 전체 식별자, 표시명, 정의, 단위 및 분류를 보완한다. 아래 표에는 그 registry 밖의 모델과 제품 기능도 포함했다. 미래 평가에 대한 가치는 활용 가능한 시간 정렬·근거의 범위를 뜻한다.
+이 목록은 Phase 1.2 시작 main `e5e8d71c`의 화면 진입점과 정본 계산 및 저장 경로를 기준으로 작성했다. `AiInsightRepositoryTest`가 만드는 `runtime-metrics.tsv`는 `AnalysisMetricRegistry.descriptors`의 전체 식별자, 표시명, 정의, 단위 및 분류를 보완한다. 아래 표에는 그 registry 밖의 모델과 제품 기능도 포함했다. 미래 평가에 대한 가치는 활용 가능한 시간 정렬·근거의 범위를 뜻한다.
 
 | 현재 분석 및 정본 진입점 | 입력 → 출력, 단위와 방향 | 시간·비교·개인화·실패 조건 | v1 요약 |
 |---|---|---|---|
@@ -19,3 +19,5 @@
 | [Bayesian Lab](../../../app/src/main/java/com/training/trackplanner/analysis/lab/StrictBayesianLabModels.kt) | 선택된 run의 입력과 모델 진단 → 추정·요약·불확실성/실패·수렴 상태 | 실험 모델, 같은 run 및 입력 시계열 내 해석. 근거 부족, 실패, 미수렴 상태에서 결과 신뢰 제한 | 실험 결과 및 선택 run 저장소를 읽지 않는다. 정본 숫자 오인 방지 |
 
 같은 앱 버전에서 화면용 기간 또는 과거 종료일을 바꾸면 경계에 포함된 데이터가 달라진다. 주간 근력 차트가 동일 주의 여러 추정치를 집계하는 방식과 Insight의 주말 마지막 posterior 관측은 목적이 다르므로 표시가 달라질 수 있다. `metricDictionary`의 집계 방식을 기준으로 읽는다.
+
+Phase 1.2에서 AI용 근력 지수는 최대 65주의 입력으로 다시 계산해 53주까지 같은 정규화 구간을 사용한다. Dashboard 8·12주 지수와 같은 축으로 연결하지 않는다. OFI 및 비근력 정본의 기간은 기존 경로를 따른다.

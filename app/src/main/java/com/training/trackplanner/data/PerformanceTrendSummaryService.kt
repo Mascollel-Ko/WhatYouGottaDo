@@ -15,6 +15,7 @@ import com.training.trackplanner.analysis.trends.TrendDataPoint
 import com.training.trackplanner.analysis.trends.TrendMetricId
 import com.training.trackplanner.analysis.trends.WeeklyAnalysisAggregator
 import com.training.trackplanner.analysis.trends.WeeklyAnalysisWindow
+import com.training.trackplanner.analysis.trends.StrengthPerformanceIndexCalculator
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -39,13 +40,18 @@ internal class PerformanceTrendSummaryService(
 ) {
     suspend fun build(
         window: WeeklyAnalysisWindow = WeeklyAnalysisWindow.DASHBOARD,
-        today: LocalDate = SystemAnalysisDateProvider().today()
+        today: LocalDate = SystemAnalysisDateProvider().today(),
+        insightStrengthWeeks: Int? = null
     ): PerformanceTrendSummary {
         val todayString = today.format(DateTimeFormatter.ISO_LOCAL_DATE)
         val exercises = exerciseDao.allExercises()
         val effectiveMuscleRoles = canonicalMuscleRoles?.withUserOverrides(userOverrideDao?.all().orEmpty())
         val dailyMetrics = dailyMetricDao.metricsUntil(todayString)
-        val entries = workoutDao.entriesWithSetsUntil(todayString)
+        val datedEntries = workoutDao.entriesWithSetsUntil(todayString)
+        val entries = if (insightStrengthWeeks == null) datedEntries else datedEntries.mapNotNull { entry ->
+            val actual = entry.sets.filter(WorkoutSet::isAnalysisEligibleCompletedSet)
+            entry.copy(sets = actual).takeIf { actual.isNotEmpty() }
+        }
         val runtimeMetadataCatalog = resolvedRuntimeMetadataCatalog(exercises)
         val base = PerformanceTrendEngine(
             runtimeMetadataCatalog = runtimeMetadataCatalog,
@@ -157,7 +163,14 @@ internal class PerformanceTrendSummaryService(
             proxyTransfers = revisionProxyHistory
         )
         val persistentStrengthMetricSeries = persistentStrengthPosteriorMetricSeries(persistentStrengthSummary)
+        val strengthWeeks = if (insightStrengthWeeks == null) base.strengthWeeks else {
+            val weeks = WeeklyAnalysisAggregator(WeeklyAnalysisWindow.FULL_HISTORY, insightStrengthWeeks)
+                .aggregate(today, entries, dailyMetrics)
+            StrengthPerformanceIndexCalculator(runtimeMetadataCatalog, effectiveMuscleRoles)
+                .calculate(weeks, exercises.associateBy(Exercise::stableKey), dailyMetrics)
+        }
         return base.copy(
+            strengthWeeks = strengthWeeks,
             metricSeries = base.metricSeries + checkInSeries + smashSpeedSeries +
                 strengthAndMuscleSeries + coreStimulusSeries + persistentStrengthMetricSeries,
             persistentStrengthPerformanceSummary = persistentStrengthSummary

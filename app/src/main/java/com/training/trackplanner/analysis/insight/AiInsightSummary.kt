@@ -26,6 +26,7 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
     }
 
     private val end = request.endDate
+    private val comparisonEnd = if (request.cutoffDayComplete) end else end.minusDays(1)
     private val start28 = end.minusDays(27)
     private val baselineEnd = start28.minusDays(1)
     private val baselineStart = baselineEnd.minusDays(364)
@@ -66,7 +67,7 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
                 "Distinct days with a confirmed exercise mapped to this muscle role", "days",
                 "Higher means more days with recorded exposure in this role", "Distinct days per period and role",
                 "CanonicalMuscleRoleResolver.lookup", "Primary and secondary days may overlap; zero inferred days are omitted",
-                "AI-INSIGHT-DATA-CONTRACT/2.0.0", "PRODUCT_MAPPED_OBSERVATION", days.associateWith { 1.0 }, compact = false)
+                "AI-INSIGHT-DATA-CONTRACT/3.0.0", "PRODUCT_MAPPED_OBSERVATION", days.associateWith { 1.0 }, compact = false)
         }.toMap()
     }
     private val periodColumns = listOf("start", "end", "observableDays", "workoutDays",
@@ -76,27 +77,37 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
     private val strengthChangeColumns = listOf("days", "n", "quality", "firstDate", "absoluteKg", "percent")
 
     private val windows = listOf(7, 28, 84, 365).map { days ->
-        val start = end.minusDays(days.toLong() - 1)
-        val previousEnd = start.minusDays(1)
-        val previousStart = previousEnd.minusDays(days.toLong() - 1)
-        val current = window(start, end)
-        val previous = window(previousStart, previousEnd)
-        val comparable = firstObserved?.let { it <= previousStart } == true && request.cutoffDayComplete
+        fun adjacentWindows(finish: LocalDate): Pair<JsonObject, JsonObject> {
+            val start = finish.minusDays(days.toLong() - 1)
+            return window(start, finish) to window(start.minusDays(days.toLong()), start.minusDays(1))
+        }
+        val (current, previous) = adjacentWindows(end)
+        val (closedCurrent, closedPrevious) = if (comparisonEnd == end) current to previous else adjacentWindows(comparisonEnd)
+        val comparable = closedPrevious.get("observableDays").asInt == days
+        fun recordedValue(row: JsonObject, metric: String): Double? =
+            row.get(metric)?.asDouble?.takeIf { metric == "badmintonMinutes" || row.get("workoutDays").asInt > 0 }
+        fun delta(metric: String): List<Any?>? = if (!comparable) null
+            else insightDelta(recordedValue(closedCurrent, metric), recordedValue(closedPrevious, metric))
         insightObject("days" to days, "current" to periodColumns.map { current.get(it) },
             "previous" to periodColumns.map { previous.get(it) },
-            "comparison" to if (!comparable) insightObject("quality" to if (request.cutoffDayComplete)
-                "INSUFFICIENT_BASELINE" else "INCOMPLETE_PERIOD")
-            else insightObject("quality" to "AVAILABLE",
-                "completedSets" to difference(current, previous, "completedSets"),
-                "workoutDays" to difference(current, previous, "workoutDays"),
-                "badmintonMinutes" to difference(current, previous, "badmintonMinutes")))
+            "comparison" to insightObject(
+                "quality" to when {
+                    !comparable -> "INSUFFICIENT_BASELINE"
+                    closedCurrent.get("workoutDays").asInt == 0 || closedPrevious.get("workoutDays").asInt == 0 -> "NO_RECORD"
+                    else -> "AVAILABLE"
+                },
+                "current" to if (comparisonEnd != end) periodColumns.map { closedCurrent.get(it) } else null,
+                "previous" to if (comparisonEnd != end) periodColumns.map { closedPrevious.get(it) } else null,
+                "completedSets" to delta("completedSets"), "workoutDays" to delta("workoutDays"),
+                "badmintonMinutes" to delta("badmintonMinutes")))
     }
 
     private fun relevant(row: Recorded): Boolean =
         request.includes(AiInsightDomain.TRAINING) || request.includes(AiInsightDomain.FATIGUE) ||
             request.includes(AiInsightDomain.TISSUE) ||
             (request.includes(AiInsightDomain.STRENGTH) && isStrength(row)) ||
-            (request.includes(AiInsightDomain.BADMINTON) && row.key in BadmintonPracticeCatalog.stableKeys) ||
+            (request.includes(AiInsightDomain.BADMINTON) &&
+                (row.key in BadmintonPracticeCatalog.stableKeys || input.exercises[row.key]?.canonicalBadmintonDrill == true || isStrength(row))) ||
             (request.includes(AiInsightDomain.PLAN) && row.workout.entry.id in linkedIds)
 
     private fun isStrength(row: Recorded): Boolean =
@@ -108,14 +119,14 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
             aggregation: String, limitations: String, values: Map<LocalDate, Double>
         ) {
             put(id, InsightMetric(name, definition, unit, "Higher means a greater recorded value", aggregation,
-                "Confirmed WorkoutSet and current ProgramWorkoutLink", limitations, "AI-INSIGHT-DATA-CONTRACT/2.0.0",
+                "Confirmed WorkoutSet and current ProgramWorkoutLink", limitations, "AI-INSIGHT-DATA-CONTRACT/3.0.0",
                 "OBSERVATION", values))
         }
         val strengthDays = allRecorded.filter(::isStrength).groupBy(Recorded::date)
         add("strengthDays", "Days with strength or functional exercise", "Distinct days with eligible confirmed work", "days",
             "Sum of recorded days", "Unknown rest and missing dates are omitted", strengthDays.mapValues { 1.0 })
         add("strengthFirstSetRpe", "Recorded strength first-set RPE", "Mean of valid first-set ratings on a date", "RPE 1–10",
-            "Mean of dated means", "Different exercises and prescriptions contribute; missing ratings are omitted",
+            "Mean of dated means", "Exercise mix can move this average without any within-exercise change. Set RPE or session fallback.",
             strengthDays.mapNotNull { (day, entries) ->
                 val ratings = entries.mapNotNull { recordedWork(it, it.sets.first()).rpe }
                 ratings.takeIf { it.isNotEmpty() }?.let { day to it.average() }
@@ -125,7 +136,7 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
             add("linkedConfirmedSets", "Confirmed sets on currently linked dates", "Count of eligible confirmed sets", "sets",
                 "Sum by dated linked entry", "Uses current links; a moved or absent slot is not inferred as missed",
                 linkedDays.mapValues { (_, rows) -> rows.sumOf { it.sets.size }.toDouble() })
-            add("linkedPlannedSets", "Current planned sets on linked dates", "Count of stored current planned set indices", "sets",
+            if (!request.cutoffDayComplete) add("linkedPlannedSets", "Current planned sets on linked dates", "Count of stored current planned set indices", "sets",
                 "Sum by dated linked entry", "Dates without prescription evidence are omitted",
                 linkedDays.mapNotNull { (day, rows) ->
                     val prescriptions = rows.map { prescriptionsByEntry[it.workout.entry.id].orEmpty() }
@@ -149,14 +160,6 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
             "badmintonMinutes" to practice.takeIf { it.isNotEmpty() }?.sum()?.finite())
     }
 
-    private fun difference(current: JsonObject, previous: JsonObject, metric: String): List<Any?> {
-        val a = current.get(metric)?.asDouble
-        val b = previous.get(metric)?.asDouble
-        return if (a == null || b == null) listOf(null, null, "NO_RECORD") else
-            listOf((a - b).finite(), b.takeIf { it > 0.0 }?.let { ((a - it) / it * 100.0).finite() },
-                if (b > 0.0) "AVAILABLE" else "ZERO_BASELINE")
-    }
-
     private fun LocalDate.monday(): LocalDate = with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
     private val sumMetrics = setOf("workoutDays", "completedSets", "badmintonMinutes", "badmintonLoad",
@@ -173,11 +176,16 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
         }
     }
 
+    // Direct measurements, such as smash attempts, may precede the first workout.
+    private val firstSeriesEvidence = (metrics.values.mapNotNull { metric ->
+        metric.observations.filterValues { it != null }.keys.minOrNull()
+    } + listOfNotNull(firstObserved)).minOrNull()
+
     private fun series(ids: List<String>, count: Int, weekly: Boolean): JsonObject {
         val newest = if (weekly) end.monday() else end
         val grain = if (weekly) 7L else 1L
         val actualStarts = (count - 1 downTo 0).map { newest.minusDays(it * grain) }
-            .dropWhile { firstObserved == null || it < if (weekly) firstObserved.monday() else firstObserved }
+            .dropWhile { firstSeriesEvidence == null || it < if (weekly) firstSeriesEvidence.monday() else firstSeriesEvidence }
         val finish = newest.plusDays(grain - 1)
         val values = JsonObject()
         if (actualStarts.isNotEmpty()) {
@@ -241,17 +249,22 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
             null -> "RECORDED_KG_UNSPECIFIED"
         }
 
-    private data class Work(val reps: Int, val kg: Double?, val secondaryKg: Double?, val seconds: Int?, val rpe: Double?)
+    private enum class RpeSource { SET, SESSION }
+    private data class Work(
+        val reps: Int, val kg: Double?, val secondaryKg: Double?, val seconds: Int?, val rpe: Double?, val rpeSource: RpeSource?
+    )
 
     private fun recordedWork(row: Recorded, set: WorkoutSet): Work = Work(
         set.reps, set.weightKg.finite()?.takeIf { set.loadState == ProgramLoadState.REAL_ZERO_LOAD ||
             it > 0.0 || it == 0.0 && loadBasis(row.key).startsWith("BODYWEIGHT_") },
         set.secondaryWeightKg?.finite(), set.seconds.takeIf { it > 0 },
-        (set.rpe ?: row.workout.entry.rpe)?.finite()?.takeIf { it in 1.0..10.0 }
+        (set.rpe ?: row.workout.entry.rpe)?.finite()?.takeIf { it in 1.0..10.0 },
+        if (set.rpe != null) RpeSource.SET else if (row.workout.entry.rpe != null) RpeSource.SESSION else null
     )
 
     private fun Work.toJson() = insightObject("reps" to reps.takeIf { seconds == null || it > 0 }, "recordedKg" to kg,
-        "secondaryKg" to secondaryKg, "seconds" to seconds, "rpe" to rpe)
+        "secondaryKg" to secondaryKg, "seconds" to seconds, "rpe" to rpe,
+        "rpeSource" to rpe?.let { rpeSource?.name })
 
     private fun selectedExercises(limit: Int): List<Pair<String, List<Recorded>>> {
         val sportGoal = input.goal == "BADMINTON_PERFORMANCE"
@@ -267,6 +280,13 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
                 .thenByDescending { (_, rows) -> rows.size }
                 .thenBy { it.key }
         )
+        if (request.focuses(AiInsightDomain.BADMINTON)) {
+            val practice = candidates.firstOrNull { it.key in BadmintonPracticeCatalog.stableKeys }
+            val supporting = candidates.firstOrNull { input.exercises[it.key]?.canonicalBadmintonDrill == true }
+            val lift = candidates.firstOrNull { input.exercises[it.key]?.canonicalStrengthTarget == true }
+            return (listOfNotNull(practice, supporting, lift) + candidates).distinctBy { it.key }.take(limit)
+                .map { it.key to it.value }
+        }
         val chosen = candidates.take(limit).toMutableList()
         if (limit >= 3 && chosen.none { it.key in BadmintonPracticeCatalog.stableKeys } &&
             (request.includes(AiInsightDomain.BADMINTON) || request.includes(AiInsightDomain.TRAINING))) {
@@ -281,24 +301,22 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
     private data class FirstSet(val row: Recorded, val work: Work)
     private data class SessionPair(val earlier: FirstSet, val later: FirstSet)
 
-    private fun matchedPair(rows: List<Recorded>): SessionPair? {
-        val firstSets = rows.mapNotNull { row ->
-            val work = recordedWork(row, row.sets.first())
-            if (work.kg == null || work.seconds != null || work.reps <= 0) null else FirstSet(row, work)
-        }
-        val earlierByLoad = mutableMapOf<Pair<Double?, Double?>, FirstSet>()
-        val sameDay = mutableMapOf<Pair<Double?, Double?>, FirstSet>()
-        var date: LocalDate? = null
+    private data class ComparisonLoad(val kg: Double, val secondaryKg: Double?, val reps: Int?, val rpeSource: RpeSource?)
+
+    private fun matchedPair(rows: List<Recorded>, sameRepsRpe: Boolean = false): SessionPair? {
+        val prior = mutableMapOf<ComparisonLoad, FirstSet>()
         var match: SessionPair? = null
-        for (later in firstSets) {
-            if (date != later.row.date) {
-                earlierByLoad.putAll(sameDay)
-                sameDay.clear()
-                date = later.row.date
+        for (day in rows.groupBy(Recorded::date).values) {
+            val firstSets = day.mapNotNull { row ->
+                val work = recordedWork(row, row.sets.first())
+                val kg = work.kg ?: return@mapNotNull null
+                if (work.seconds != null || work.reps <= 0 || sameRepsRpe && work.rpe == null) return@mapNotNull null
+                val key = ComparisonLoad(kg, work.secondaryKg, work.reps.takeIf { sameRepsRpe },
+                    work.rpeSource.takeIf { sameRepsRpe })
+                key to FirstSet(row, work)
             }
-            val load = later.work.kg to later.work.secondaryKg
-            earlierByLoad[load]?.let { match = SessionPair(it, later) }
-            sameDay[load] = later
+            for ((key, later) in firstSets) prior[key]?.let { match = SessionPair(it, later) }
+            prior.putAll(firstSets)
         }
         return match
     }
@@ -315,6 +333,7 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
             val basis = loadBasis(key)
             val loadComparable = basis in setOf("EXTERNAL_LOAD", "IMPLEMENT_TOTAL_LOAD", "MACHINE_STACK_LOAD")
             val pair = if (loadComparable) matchedPair(rows) else null
+            val rpePair = if (loadComparable) matchedPair(rows, sameRepsRpe = true) else null
             val latest = rows.last()
             val priorContext = rows.lastOrNull { it.date < latest.date }
             val candidates = buildList {
@@ -323,7 +342,13 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
                     add(it.later.row to "MATCHED_LOAD_LATER")
                     add(it.earlier.row to "MATCHED_LOAD_EARLIER")
                 } ?: priorContext?.let { add(it to "EARLIER_CONTEXT") }
-                if (optionalSessions > 0 && request.includes(AiInsightDomain.PLAN)) {
+                rpePair?.let {
+                    add(it.later.row to "MATCHED_RPE_LATER")
+                    add(it.earlier.row to "MATCHED_RPE_EARLIER")
+                }
+            }
+            val optional = buildList {
+                if (optionalSessions > 0 && request.includes(AiInsightDomain.PLAN) && !request.cutoffDayComplete) {
                     rows.lastOrNull(::hasPlanDifference)?.let { add(it to "PLAN_ACTUAL_DIFFERENCE") }
                 }
                 if (optionalSessions > 0 && loadComparable) {
@@ -334,15 +359,15 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
                 }
                 if (optionalSessions > 1) add(rows.first() to "LONGER_TERM_REFERENCE")
             }
-            val protected = if (pair != null && pair.later.row != latest) 3 else 2
-            val sessions = candidates.groupBy { it.first.workout.entry.id }.values.take(protected + optionalSessions)
+            val protected = candidates.map { it.first.workout.entry.id }.distinct().size
+            val sessions = (candidates + optional).groupBy { it.first.workout.entry.id }.values.take(protected + optionalSessions)
                 .map { matches ->
                     val row = matches.first().first
                     insightObject("date" to row.date, "reasons" to matches.map { it.second }, "setCount" to row.sets.size,
                         "sets" to row.sets.take(setsPerSession).map {
                             val work = recordedWork(row, it)
                             listOf(work.reps.takeIf { n -> work.seconds == null || n > 0 }, work.kg,
-                                work.secondaryKg, work.seconds, work.rpe)
+                                work.secondaryKg, work.seconds, work.rpe, work.rpe?.let { work.rpeSource?.name })
                         })
                 }
             val howComparable = when {
@@ -351,24 +376,27 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
                 rows.map { it.date }.distinct().size < 2 -> "SINGLE_RECORDED_DAY"
                 else -> "NO_MATCHING_FIRST_SET_LOAD"
             }
-            val latestRpe = pair?.later?.work?.rpe
-            val earlierRpe = pair?.earlier?.work?.rpe
             insightObject("exercise" to aliases.getValue(key), "approvedName" to exerciseName(key), "loadBasis" to basis,
                 "recordedSessions28d" to rows.count { it.date >= start28 },
                 "recordedDays28d" to rows.filter { it.date >= start28 }.map { it.date }.distinct().size,
                 "comparison" to insightObject("quality" to howComparable, "recordedKg" to pair?.later?.work?.kg,
                     "latest" to pair?.later?.row?.date, "earlier" to pair?.earlier?.row?.date,
                     "repsDelta" to pair?.let { it.later.work.reps - it.earlier.work.reps },
-                    "sameRepsRpeDelta" to if (pair != null && pair.later.work.reps == pair.earlier.work.reps &&
-                        latestRpe != null && earlierRpe != null) latestRpe - earlierRpe else null),
+                    "rpeMatch" to rpePair?.let {
+                        insightObject("earlier" to it.earlier.row.date, "latest" to it.later.row.date,
+                            "recordedKg" to it.later.work.kg, "reps" to it.later.work.reps,
+                            "source" to it.later.work.rpeSource?.name,
+                            "delta" to (checkNotNull(it.later.work.rpe) - checkNotNull(it.earlier.work.rpe)))
+                    }),
                 "sessions" to sessions)
         }
-        return insightObject("setColumns" to listOf("reps", "recordedKg", "secondaryKg", "seconds", "rpe"),
+        return insightObject("setColumns" to listOf("reps", "recordedKg", "secondaryKg", "seconds", "rpe", "rpeSource"),
             "exercises" to exercises)
     }
 
     private fun strengthEstimates(seriesLimit: Int): JsonObject? {
-        if (!request.includes(AiInsightDomain.STRENGTH) && !request.includes(AiInsightDomain.BADMINTON)) return null
+        if (!request.includes(AiInsightDomain.STRENGTH) && !request.includes(AiInsightDomain.BADMINTON) &&
+            !request.includes(AiInsightDomain.FATIGUE)) return null
         val model = input.trend.persistentStrengthPerformanceSummary
         val unavailable = linkedMapOf<String, MutableList<String>>()
         val estimates = model?.targets.orEmpty().sortedBy { it.targetKey }.mapNotNull { target ->
@@ -404,7 +432,9 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
                         start?.sessionDate, if (comparable) checkNotNull(b) - checkNotNull(a) else null,
                         if (comparable && checkNotNull(a) > 0.0) (checkNotNull(b) / a - 1.0) * 100.0 else null)
                 },
-                "measurements" to if (seriesLimit > 0) valid.takeLast(seriesLimit).map {
+                "measurements" to if (seriesLimit > 0) valid.filter {
+                    it.modelVersion == latest?.modelVersion && it.curveVersion == latest?.curveVersion
+                }.takeLast(seriesLimit).map {
                     insightObject("date" to it.sessionDate, "medianKg" to it.posteriorMedianKg?.finite(),
                         "low80Kg" to it.posteriorLow80Kg?.finite(), "high80Kg" to it.posteriorHigh80Kg?.finite())
                 } else null)
@@ -434,11 +464,18 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
         val rows = input.tissue?.loadUnits.orEmpty().filter { it.relevantForProvenance && it.symptomOverride.name == "NONE" }
             .sortedWith(compareByDescending<com.training.trackplanner.analysis.tissue.TissueDimensionState> {
                 it.relativeBandPosition ?: Double.NEGATIVE_INFINITY
-            }.thenBy { it.loadUnitCode }).take(limit)
+            }.thenBy { it.loadUnitCode })
         return insightObject("quality" to if (rows.isNotEmpty()) "AVAILABLE" else "MODEL_UNAVAILABLE",
             "referenceTime" to request.referenceTime.toString(),
             "interpretation" to "Residual bounds are modeled exposure for the same tissue unit. Relative band is a rank position, not a percentile, injury risk or recovery time.",
-            "items" to rows.map { row -> insightObject("unit" to row.loadUnitCode,
+            "currentColumns" to if (request.focuses(AiInsightDomain.TISSUE))
+                listOf("unit", "residualLower", "residualUpper", "relativeBandPosition", "baseline") else null,
+            "current" to if (request.focuses(AiInsightDomain.TISSUE)) rows.map {
+                listOf(it.loadUnitCode, it.rawResidual.lower.finite(), it.rawResidual.upper.finite(),
+                    it.relativeBandPosition?.finite(), it.baselineProvenance.name)
+            } else null,
+            "availableUnits" to rows.size,
+            "items" to rows.take(limit).map { row -> insightObject("unit" to row.loadUnitCode,
                 "residualLower" to row.rawResidual.lower.finite(), "residualUpper" to row.rawResidual.upper.finite(),
                 "relativeBandPosition" to row.relativeBandPosition?.finite(), "baseline" to row.baselineProvenance.name,
                 "historicalResidual" to stats(row.recentResidualHistory),
@@ -450,7 +487,9 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
         val recent = dated.filter { it.date >= start28 && it.workout.entry.id in linkedIds }
         val byId = recent.associateBy { it.workout.entry.id }
         val original = input.prescriptions.filter { it.entryId in byId && it.originalExists }
-        val current = input.prescriptions.filter { it.entryId in byId && it.plannedSetIndex != null }
+        val current = if (request.cutoffDayComplete) emptyList() else
+            input.prescriptions.filter { it.entryId in byId && it.plannedSetIndex != null }
+        val detailRows = if (request.cutoffDayComplete) original else current
         val proposals = input.suggestions.filter { it.targetEntryId in byId &&
             it.resolvedAt?.let { time -> time <= request.referenceTime.toEpochMilli() } == true }
         val applications = input.links.filter { it.entryId in byId }
@@ -459,34 +498,44 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
         val goals = input.programs.filter { it.stableKey in programKeys && it.updatedAt <= request.referenceTime.toEpochMilli() }
             .mapNotNull { p -> ProgramGoal.entries.firstOrNull { it.name == p.goal }?.name }.distinct().sorted()
         return insightObject("basis" to "Current linked entry dates; deleted and displaced slots are not counted as missed",
-            "quality" to if (current.isEmpty()) "INSUFFICIENT_BASELINE" else "AVAILABLE",
+            "prescriptionBasis" to if (request.cutoffDayComplete) "ORIGINAL_APPLICATION_ONLY" else "CURRENT_CAPTURE",
+            "quality" to if (detailRows.isEmpty()) "INSUFFICIENT_BASELINE" else "AVAILABLE",
             "appliedProgramCount" to applications.map { it.applicationId }.distinct().size,
             "templateGoals" to goals, "currentlyLinkedWorkoutDays" to recent.map { it.date }.distinct().size,
             "linkedConfirmedWorkoutDays" to recent.filter { it.sets.isNotEmpty() }.map { it.date }.distinct().size,
             "linkedConfirmedSets" to recent.sumOf { it.sets.size },
-            "knownOriginalSets" to original.size, "currentPlannedSets" to current.size,
+            "knownOriginalSets" to original.size, "currentPlannedSets" to current.size.takeUnless { request.cutoffDayComplete },
             "originalPrescriptionMissingEntries" to (recent.size - original.map { it.entryId }.toSet().size),
             "acceptedProgressionCount" to proposals.count { it.resolution == ProgressionResolution.ACCEPTED },
             "manualOverrides" to proposals.count { it.resolution == ProgressionResolution.MANUAL_OVERRIDE },
             "changedTargetSets" to current.count { it.originalExists && (it.plannedKg != it.originalKg ||
-                it.plannedReps != it.originalReps || it.plannedTargetRpeMin != it.originalTargetRpeMin) },
-            "examples" to current.sortedWith(compareByDescending<com.training.trackplanner.data.ProgramPrescriptionSet> {
+                it.plannedReps != it.originalReps || it.plannedTargetRpeMin != it.originalTargetRpeMin) }.takeUnless { request.cutoffDayComplete },
+            "examples" to detailRows.sortedWith(compareByDescending<com.training.trackplanner.data.ProgramPrescriptionSet> {
                 byId.getValue(it.entryId).date
             }.thenBy { it.entryId }.thenBy { it.setIndex }).take(detailLimit).map { planned ->
                 val row = byId.getValue(planned.entryId)
-                val done = row.sets.firstOrNull { it.setIndex == planned.plannedSetIndex }
+                val done = if (request.cutoffDayComplete) null
+                    else row.sets.firstOrNull { it.setIndex == planned.plannedSetIndex }
+                val originalLoad = planned.originalKg.finite()?.takeIf {
+                    planned.originalExists && planned.originalLoadState in setOf(ProgramLoadState.EXPLICIT_LOAD, ProgramLoadState.REAL_ZERO_LOAD)
+                }
                 insightObject("date" to row.date, "exercise" to aliases.getValue(row.key),
                     "approvedName" to exerciseName(row.key), "loadBasis" to loadBasis(row.key),
-                    "targetReps" to planned.plannedReps.takeIf { it > 0 },
-                    "targetKg" to planned.plannedKg.finite()?.takeIf { planned.plannedLoadState == ProgramLoadState.EXPLICIT_LOAD ||
-                        planned.plannedLoadState == ProgramLoadState.REAL_ZERO_LOAD },
-                    "targetMinimumRpe" to planned.plannedTargetRpeMin?.finite(),
+                    "originalReps" to planned.originalReps.takeIf { planned.originalExists && it > 0 },
+                    "originalKg" to originalLoad,
+                    "originalSeconds" to planned.originalSeconds.takeIf { planned.originalExists && it > 0 },
+                    "originalTargetMinimumRpe" to planned.originalTargetRpeMin?.finite()?.takeIf { planned.originalExists },
+                    "targetReps" to planned.plannedReps.takeIf { !request.cutoffDayComplete && it > 0 },
+                    "targetSeconds" to planned.plannedSeconds.takeIf { !request.cutoffDayComplete && it > 0 },
+                    "targetKg" to planned.plannedKg.finite()?.takeIf { !request.cutoffDayComplete &&
+                        planned.plannedLoadState in setOf(ProgramLoadState.EXPLICIT_LOAD, ProgramLoadState.REAL_ZERO_LOAD) },
+                    "targetMinimumRpe" to planned.plannedTargetRpeMin?.finite()?.takeIf { !request.cutoffDayComplete },
                     "actual" to done?.let { recordedWork(row, it).toJson() })
             })
     }
 
     fun fingerprint(): String = insightSha256(buildString {
-        append("ai-insight-source-v2").append('|').append(end).append('|').append(request.domains.sorted()).append('|')
+        append("ai-insight-source-v3").append('|').append(end).append('|').append(request.domains.sorted()).append('|')
         append(input.goal).append('|').append(firstObserved).append('|').append(latest).append('|').append(request.cutoffDayComplete)
         allRecorded.forEach { row ->
             appendLine()
@@ -494,7 +543,7 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
             row.sets.forEach { set -> append('|').append(recordedWork(row, set)) }
         }
         for ((id, metric) in metrics) appendLine(id + "=" + metric.observations.toSortedMap())
-        if (request.includes(AiInsightDomain.STRENGTH)) appendLine(strengthEstimates(0)?.toString())
+        appendLine(strengthEstimates(0)?.toString())
         if (request.includes(AiInsightDomain.TISSUE)) appendLine(tissue(Int.MAX_VALUE)?.apply { remove("referenceTime") }?.toString())
         if (request.includes(AiInsightDomain.PLAN)) appendLine(plan(Int.MAX_VALUE)?.toString())
     })
@@ -510,6 +559,28 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
         else -> "other"
     }
 
+    private val completeWeekEnd = comparisonEnd.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
+    private val muscleExposure = metrics.mapNotNull { (id, metric) ->
+        if (!id.startsWith("MUSCLE_") || !id.endsWith("_LOAD_DAILY")) return@mapNotNull null
+        summarizeExposure(id, metric.observations, completeWeekEnd.minusDays(27), completeWeekEnd)
+    }.filter { it.recent != null || it.previous != null }
+
+    private fun exposureSummary(): JsonObject? {
+        val roleAndSport = metrics.mapNotNull { (id, metric) ->
+            if (!id.startsWith("muscleDays_") && !id.startsWith("badmintonObjective_")) return@mapNotNull null
+            summarizeExposure(id, metric.observations, comparisonEnd.minusDays(27), comparisonEnd)
+        }.filter { it.recent != null || it.previous != null }
+        val values = muscleExposure + roleAndSport
+        if (values.isEmpty()) return null
+        return insightObject(
+            "muscleEnd" to completeWeekEnd.takeIf { muscleExposure.isNotEmpty() },
+            "days" to 28,
+            "units" to "MUSCLE modeled stimulus; muscleDays canonical role-day count; badmintonObjective modeled stimulus",
+            "columns" to listOf("id", "recent", "previous", "change", "recentObservations", "previousObservations"),
+            "rows" to values.map { listOf(it.id, it.recent, it.previous, it.change, it.recentObservations, it.previousObservations) }
+        )
+    }
+
     fun project(level: AiInsightLevel, detail: InsightDetail): JsonObject {
         val includeOptional = detail <= InsightDetail.LESS_DETAIL
         val full = detail == InsightDetail.FULL
@@ -517,19 +588,33 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
         val observed = metrics.filterValues { metric -> metric.observations.any { (date, value) ->
             value != null && date >= recentWeekStart && date <= end
         } }
+        val detailedMuscles = prioritizeMuscleSeries(muscleExposure)
+            .filter { it in observed }.take(if (full) 4 else 2).toSet()
         val selected = observed.filter { (id, metric) ->
+            val objective = id.startsWith("badmintonObjective_")
+            val strengthIndex = id.startsWith("STRENGTH_")
             when {
-                !includeOptional -> metric.compact
-                level == AiInsightLevel.COMPACT -> metric.compact || full &&
-                    (id.endsWith("_LOAD_DAILY") || id.startsWith("badmintonObjective_"))
+                metric.compact || id in detailedMuscles -> true
+                objective && request.focuses(AiInsightDomain.BADMINTON) -> true
+                strengthIndex && includeOptional -> true
+                !includeOptional -> false
+                level == AiInsightLevel.COMPACT -> full && objective
                 level == AiInsightLevel.STANDARD -> !id.endsWith("_3D") && !id.endsWith("_7D")
                 else -> true
             }
         }
         val ids = selected.keys.toList()
-        val weeks = if (detail == InsightDetail.MINIMUM) minOf(level.weeks, 8) else level.weeks
+        val minimumWeeks = minOf(level.weeks, 8)
+        val recentMinimum = end.monday().minusWeeks(minimumWeeks.toLong() - 1)
+        val wouldLoseCore = selected.any { (id, metric) ->
+            (metric.compact || id in detailedMuscles) &&
+                metric.observations.none { (date, value) -> date >= recentMinimum && value != null }
+        }
+        val weeks = if (detail == InsightDetail.MINIMUM && !wouldLoseCore) minimumWeeks else level.weeks
         val weekly = series(ids, weeks, weekly = true)
         val dailyIds = ids.filter { !metrics.getValue(it).weekly && (it in sumMetrics || it.startsWith("ofi")) }
+        val dailyDays = if (request.focuses(AiInsightDomain.FATIGUE)) maxOf(7, level.dailyDays.takeIf { full } ?: 0)
+            else level.dailyDays.takeIf { full } ?: 0
         val optionalSessions = when {
             full -> level.sessionsPerExercise - 2
             includeOptional -> 1
@@ -548,6 +633,11 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
             "eligibleExercises" to byExercise.size,
             "representedExercises" to evidence.getAsJsonArray("exercises").size(),
             "datedStrengthIntervalsIncluded" to (level != AiInsightLevel.COMPACT && full),
+            "olderOnlySeries" to metrics.count { (id, metric) -> id !in observed && metric.observations.values.any { it != null } },
+            "weeklyObservationsRemoved" to ids.sumOf { id ->
+                val metric = metrics.getValue(id)
+                (weeks until level.weeks).count { weekValue(id, metric, end.monday().minusWeeks(it.toLong())) != null }
+            },
             "datedTissueTrend" to "UNAVAILABLE_FROM_PRODUCTION",
             "detail" to detail.name
         )
@@ -557,12 +647,18 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
                 if (values.isNotEmpty()) add(id, stats(values))
             }
         }
-        val badmintonPresent = observed.containsKey("badmintonMinutes") || observed.keys.any { it.startsWith("badmintonObjective_") }
+        val badmintonPresent = observed.containsKey("badmintonMinutes") ||
+            observed.keys.any { it.startsWith("badmintonObjective_") || it.startsWith("SMASH_") }
         val planPresent = dated.any { it.date >= start28 && it.workout.entry.id in linkedIds }
-        val tissueData = tissue(if (!includeOptional) 1 else if (level == AiInsightLevel.COMPACT) 3 else 8)
+        val tissueData = tissue(when {
+            request.focuses(AiInsightDomain.TISSUE) -> if (full) 6 else 2
+            !includeOptional -> 1
+            level == AiInsightLevel.COMPACT -> 3
+            else -> 8
+        })
         val availability = insightObject(
             "badminton" to if (badmintonPresent) "AVAILABLE" else "NO_RECORD",
-            "fatigue" to if (!request.includes(AiInsightDomain.FATIGUE)) "NOT_REQUESTED"
+            "fatigue" to if (!request.includes(AiInsightDomain.FATIGUE) && !request.includes(AiInsightDomain.BADMINTON)) "NOT_REQUESTED"
                 else if (ofiSummary.size() == 0) "NO_RECORD" else "AVAILABLE",
             "tissue" to (tissueData?.get("quality")?.asString ?: "NOT_REQUESTED"),
             "plan" to if (!request.includes(AiInsightDomain.PLAN)) "NOT_REQUESTED"
@@ -574,13 +670,22 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
             "level" to level.name, "scope" to request.domains.sorted().map { it.name }, "privacyPolicy" to "EXTERNAL_DEFAULT_V1",
             "context" to insightObject("firstWorkoutDate" to firstObserved, "lastWorkoutDate" to latest,
                 "declaredPrimaryGoal" to input.goal, "currentCutoffDayComplete" to request.cutoffDayComplete,
+                "strengthIndexInputStart" to input.trend.strengthWeeks.firstOrNull()?.weekStart
+                    ?.takeIf { selected.keys.any { key -> key.startsWith("STRENGTH_") } },
                 "coverageMeaning" to "Coverage starts at first confirmed record. Blank dates may be rest or missing.",
                 "seriesMeaning" to "Start plus stepDays per slot. Null means missing value. The last slot may be partial."),
-            "periods" to insightObject("columns" to periodColumns, "deltaColumns" to deltaColumns, "windows" to windows),
+            "periods" to insightObject("columns" to periodColumns, "deltaColumns" to deltaColumns,
+                "comparisonEnd" to comparisonEnd, "windows" to windows),
+            "exposure" to exposureSummary(),
             "metricDictionary" to insightMetricDictionary(selected.toList()),
             "metricQuality" to metricQuality(ids),
             "weekly" to weekly,
-            "daily" to if (level.dailyDays > 0 && full && dailyIds.isNotEmpty()) series(dailyIds, level.dailyDays, weekly = false) else null,
+            "daily" to if (dailyDays > 0 && dailyIds.isNotEmpty()) series(dailyIds, dailyDays, weekly = false) else null,
+            "ofiAtCutoff" to JsonObject().apply {
+                for (id in ids.filter { it.startsWith("ofi") }) {
+                    metrics.getValue(id).observations[end]?.let { addProperty(id, it) }
+                }
+            }.takeIf { it.size() > 0 },
             "personalBaseline" to personalBaseline(ids.filter { it in sumMetrics || it == "ofi" ||
                 includeOptional && it.endsWith("_LOAD_DAILY") }),
             "evidence" to evidence,
@@ -589,7 +694,7 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
             "badminton" to if (badmintonPresent) badminton() else null,
             "ofi28d" to ofiSummary.takeUnless { it.size() == 0 },
             "tissue" to tissueData?.takeIf { it.getAsJsonArray("items").size() > 0 },
-            "plan" to if (planPresent) plan(if (full) level.exercises else 0) else null,
+            "plan" to if (planPresent) plan(if (full) level.exercises else if (request.focuses(AiInsightDomain.PLAN)) 2 else 0) else null,
             "omissions" to omissions
         )
     }
