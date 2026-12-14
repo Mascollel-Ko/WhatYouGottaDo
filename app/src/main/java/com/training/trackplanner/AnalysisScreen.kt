@@ -12,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.training.trackplanner.analysis.coach.AiCoachEntry
 
 private enum class AnalysisDestination(val title: String, val body: String) {
     FATIGUE("오늘 컨디션 및 피로도 분석", "현재 피로 상태와 피로 축별 주요 기여 운동을 봅니다."),
@@ -50,6 +51,7 @@ internal fun AnalysisScreen(viewModel: TrainingViewModel) {
             )
         }
         if (destination == null) {
+            item { AiCoachEntry(viewModel.aiCoach) }
             item {
                 AnalysisHubContent(
                     stats = stats,

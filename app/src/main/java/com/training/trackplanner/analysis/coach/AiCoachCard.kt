@@ -1,0 +1,351 @@
+package com.training.trackplanner.analysis.coach
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.ImageDecoder
+import android.graphics.Movie
+import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.os.Build
+import android.os.SystemClock
+import android.view.View
+import androidx.annotation.RequiresApi
+import androidx.appcompat.widget.AppCompatImageView
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.training.trackplanner.R
+import com.training.trackplanner.analysis.insight.AiInsightDomain
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+
+@Composable
+internal fun AiCoachEntry(controller: AiCoachController) {
+    val state by controller.state.collectAsState()
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val korean = locale.language != "en"
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner, controller) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) controller.refresh() }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    AiCoachCard(state, { controller.request(korean) }, controller::select, controller::disconnect,
+        controller::withdrawConsent, controller::deleteResult, { openWeb(context, "https://openrouter.ai/settings/keys") },
+        controller::cancel)
+
+    when (state.stage) {
+        AiCoachStage.AccountConnectionRequired -> AlertDialog(
+            onDismissRequest = controller::cancel,
+            title = { Text(stringResource(R.string.ai_coach_connect)) },
+            text = { Text(stringResource(R.string.ai_coach_connect_body)) },
+            confirmButton = {
+                TextButton(onClick = { controller.connect(korean) { openWeb(context, it) } }) {
+                    Text(stringResource(R.string.ai_coach_connect))
+                }
+            },
+            dismissButton = { TextButton(onClick = controller::cancel) { Text(stringResource(R.string.ai_coach_cancel)) } }
+        )
+        AiCoachStage.ConsentRequired -> AlertDialog(
+            onDismissRequest = controller::cancel,
+            title = { Text(stringResource(R.string.ai_coach_consent_title)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.ai_coach_consent_body))
+                    TextButton(onClick = { openWeb(context, "https://openrouter.ai/privacy") }) {
+                        Text(stringResource(R.string.ai_coach_privacy))
+                    }
+                    TextButton(onClick = { openWeb(context, "https://openrouter.ai/terms") }) {
+                        Text(stringResource(R.string.ai_coach_terms))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { controller.consent(korean) }) { Text(stringResource(R.string.ai_coach_agree)) }
+            },
+            dismissButton = { TextButton(onClick = controller::cancel) { Text(stringResource(R.string.ai_coach_cancel)) } }
+        )
+        AiCoachStage.CollectingData, AiCoachStage.RequestingAi ->
+            AiCoachLoading(state.stage, controller::cancel)
+        else -> Unit
+    }
+}
+
+private fun openWeb(context: Context, address: String) {
+    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(address)))
+}
+
+@Composable
+internal fun AiCoachCard(
+    state: AiCoachState,
+    onRequest: () -> Unit,
+    onDomain: (AiInsightDomain) -> Unit,
+    onDisconnect: () -> Unit,
+    onWithdraw: () -> Unit,
+    onDelete: () -> Unit,
+    onManageKeys: () -> Unit,
+    onCancel: () -> Unit
+) {
+    var chooseDomain by rememberSaveable { mutableStateOf(false) }
+    var accountOptions by rememberSaveable { mutableStateOf(false) }
+    var details by rememberSaveable { mutableStateOf(false) }
+    OutlinedCard(Modifier.fillMaxWidth().testTag("aiCoachCard")) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.ai_coach_title), style = MaterialTheme.typography.titleMedium)
+            if (state.result == null) Text(stringResource(R.string.ai_coach_body))
+            state.result?.let { result ->
+                val date = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
+                    .withLocale(LocalConfiguration.current.locales[0])
+                    .format(Instant.ofEpochMilli(result.timeMillis).atZone(ZoneId.systemDefault()))
+                Text(result.insight, modifier = Modifier.testTag("aiCoachResult")
+                    .semantics { liveRegion = LiveRegionMode.Polite })
+                Text("$date · " + domainLabel(result.domain), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.ai_coach_based_on, result.cutoff), style = MaterialTheme.typography.bodySmall)
+                if (state.stale) Text(stringResource(R.string.ai_coach_stale), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { details = true }) { Text(stringResource(R.string.ai_coach_details)) }
+            }
+            Text(stringResource(R.string.ai_coach_disclosure), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(if (state.connected) R.string.ai_coach_connected else R.string.ai_coach_disconnected),
+                style = MaterialTheme.typography.bodySmall)
+            if (state.ready) Text(stringResource(R.string.ai_coach_remaining, state.remaining),
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("aiCoachRemaining"))
+            val status = when (state.stage) {
+                AiCoachStage.ConnectingAccount -> R.string.ai_coach_connecting
+                AiCoachStage.CheckingAvailability -> R.string.ai_coach_checking
+                AiCoachStage.DailyLimitReached -> R.string.ai_coach_limit
+                AiCoachStage.Cancelled -> R.string.ai_coach_cancelled
+                AiCoachStage.Error -> state.error?.let(::errorLabel)
+                else -> if (state.ready && state.remaining == 0) R.string.ai_coach_limit else null
+            }
+            status?.let { Text(stringResource(it), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+            if (state.stage == AiCoachStage.ConnectingAccount || state.stage == AiCoachStage.CheckingAvailability) {
+                TextButton(onClick = onCancel) { Text(stringResource(R.string.ai_coach_cancel)) }
+            }
+            Button(
+                onClick = onRequest, enabled = state.ready && !state.busy && state.remaining > 0,
+                modifier = Modifier.fillMaxWidth().testTag("aiCoachRequest")
+            ) { Text(stringResource(R.string.ai_coach_request), textAlign = TextAlign.Center) }
+            TextButton(enabled = !state.busy, onClick = { chooseDomain = true }) {
+                Text(stringResource(R.string.ai_coach_scope, domainLabel(state.domain)))
+            }
+            if (state.connected && !state.busy) TextButton(onClick = { accountOptions = true }) {
+                Text(stringResource(R.string.ai_coach_account_options))
+            }
+        }
+    }
+    if (chooseDomain) AlertDialog(
+        onDismissRequest = { chooseDomain = false },
+        title = { Text(stringResource(R.string.ai_coach_scope_title)) },
+        text = {
+            Column {
+                AiInsightDomain.entries.forEach { domain ->
+                    TextButton(onClick = { onDomain(domain); chooseDomain = false }) { Text(domainLabel(domain)) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { chooseDomain = false }) { Text(stringResource(R.string.ai_coach_close)) } }
+    )
+    if (accountOptions) AlertDialog(
+        onDismissRequest = { accountOptions = false },
+        title = { Text(stringResource(R.string.ai_coach_account_options)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.ai_coach_disconnect_body))
+                TextButton(onClick = onManageKeys) { Text(stringResource(R.string.ai_coach_manage_keys)) }
+                TextButton(onClick = { onWithdraw(); accountOptions = false }) {
+                    Text(stringResource(R.string.ai_coach_withdraw))
+                }
+                TextButton(onClick = { onDisconnect(); accountOptions = false }) {
+                    Text(stringResource(R.string.ai_coach_disconnect))
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { accountOptions = false }) { Text(stringResource(R.string.ai_coach_close)) } }
+    )
+    if (details && state.result != null) AlertDialog(
+        onDismissRequest = { details = false },
+        title = { Text(stringResource(R.string.ai_coach_details)) },
+        text = {
+            Column {
+                Text(state.result.model)
+                Text(state.result.provider)
+                Text(state.result.promptVersion)
+                TextButton(onClick = { onDelete(); details = false }) {
+                    Text(stringResource(R.string.ai_coach_delete))
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { details = false }) { Text(stringResource(R.string.ai_coach_close)) } }
+    )
+}
+
+@Composable
+internal fun AiCoachLoading(stage: AiCoachStage, onCancel: () -> Unit) {
+    val collecting = stage == AiCoachStage.CollectingData
+    val title = stringResource(if (collecting) R.string.ai_coach_collecting else R.string.ai_coach_requesting)
+    val description = stringResource(
+        if (collecting) R.string.ai_coach_collecting_body else R.string.ai_coach_requesting_body
+    )
+    val cancel = stringResource(R.string.ai_coach_cancel)
+    Dialog(onDismissRequest = onCancel) {
+        OutlinedCard(Modifier.fillMaxWidth().padding(8.dp).testTag("aiCoachLoading")) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AiCoachAnimation(Modifier.width(106.dp).aspectRatio(418f / 627f).testTag("aiCoachGif"))
+                Column(horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                    Text(if (collecting) "1 / 2" else "2 / 2", style = MaterialTheme.typography.labelMedium)
+                    Text(title, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
+                    Text(description, textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodySmall.copy(lineBreak = LineBreak.Heading))
+                }
+                OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+                    Text(cancel)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiCoachAnimation(modifier: Modifier) {
+    val animate = ValueAnimator.areAnimatorsEnabled()
+    if (Build.VERSION.SDK_INT >= 28) {
+        AiCoachAnimatedDrawable(modifier, animate)
+    } else {
+        AndroidView(factory = { context -> LegacyAiCoachGif(context, animate) }, modifier = modifier)
+    }
+}
+
+@RequiresApi(28)
+@Composable
+private fun AiCoachAnimatedDrawable(modifier: Modifier, animate: Boolean) {
+    val resources = LocalContext.current.resources
+    val gif by produceState<Drawable?>(null, resources, animate) {
+        value = withContext(Dispatchers.IO) {
+            val source = ImageDecoder.createSource(resources, R.raw.ai_coach_gorilla_loading)
+            if (animate) ImageDecoder.decodeDrawable(source)
+            else BitmapDrawable(resources, ImageDecoder.decodeBitmap(source))
+        }
+    }
+    AndroidView(factory = ::AiCoachGifImageView, modifier = modifier, update = { view ->
+        if (view.drawable !== gif) view.show(gif)
+    })
+}
+
+@RequiresApi(28)
+private class AiCoachGifImageView(context: Context) : AppCompatImageView(context) {
+    init {
+        scaleType = ScaleType.FIT_CENTER
+    }
+    fun show(gif: Drawable?) {
+        (drawable as? AnimatedImageDrawable)?.stop()
+        setImageDrawable(gif)
+        if (isAttachedToWindow) startGif()
+    }
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        startGif()
+    }
+    override fun onDetachedFromWindow() {
+        (drawable as? AnimatedImageDrawable)?.stop()
+        super.onDetachedFromWindow()
+    }
+    private fun startGif() {
+        (drawable as? AnimatedImageDrawable)?.apply {
+            repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
+            start()
+        }
+    }
+}
+
+@Suppress("DEPRECATION")
+private class LegacyAiCoachGif(context: Context, private val animate: Boolean) : View(context) {
+    private val gif = resources.openRawResource(R.raw.ai_coach_gorilla_loading).use { Movie.decodeStream(it) }
+    private val start = SystemClock.uptimeMillis()
+
+    init {
+        setLayerType(LAYER_TYPE_SOFTWARE, null)
+    }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val movie = gif ?: return
+        val duration = movie.duration().coerceAtLeast(1)
+        movie.setTime(if (animate) ((SystemClock.uptimeMillis() - start) % duration).toInt() else 0)
+        val factor = minOf(width.toFloat() / movie.width(), height.toFloat() / movie.height())
+        val save = canvas.save()
+        canvas.translate((width - movie.width() * factor) / 2, (height - movie.height() * factor) / 2)
+        canvas.scale(factor, factor)
+        movie.draw(canvas, 0f, 0f)
+        canvas.restoreToCount(save)
+        if (animate && isShown) postInvalidateOnAnimation()
+    }
+}
+
+@Composable
+private fun domainLabel(domain: AiInsightDomain): String = stringResource(when (domain) {
+    AiInsightDomain.TRAINING -> R.string.ai_coach_overall
+    AiInsightDomain.STRENGTH -> R.string.ai_coach_strength
+    AiInsightDomain.BADMINTON -> R.string.ai_coach_badminton
+    AiInsightDomain.FATIGUE -> R.string.ai_coach_fatigue
+    AiInsightDomain.TISSUE -> R.string.ai_coach_tissue
+    AiInsightDomain.PLAN -> R.string.ai_coach_plan
+})
+
+private fun errorLabel(error: AiCoachError): Int = when (error) {
+    AiCoachError.Account -> R.string.ai_coach_error_account
+    AiCoachError.FreeUnavailable -> R.string.ai_coach_error_free
+    AiCoachError.PrivacyUnavailable -> R.string.ai_coach_error_privacy
+    AiCoachError.NoRecords -> R.string.ai_coach_error_records
+    AiCoachError.InputRejected -> R.string.ai_coach_error_input
+    AiCoachError.RateLimit -> R.string.ai_coach_error_rate
+    AiCoachError.Network -> R.string.ai_coach_error_network
+    AiCoachError.Response -> R.string.ai_coach_error_response
+    AiCoachError.Storage -> R.string.ai_coach_error_storage
+    AiCoachError.DailyLimit -> R.string.ai_coach_limit
+}

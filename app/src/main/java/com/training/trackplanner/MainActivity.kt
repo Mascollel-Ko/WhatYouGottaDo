@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.lifecycleScope
 import com.training.trackplanner.data.CloudBackupScheduler
+import com.training.trackplanner.analysis.coach.AiCoachOAuth
 import com.training.trackplanner.data.ExerciseRuntimeMetadataEditorData
 import com.training.trackplanner.localization.localizedUiText
 import com.training.trackplanner.ui.theme.TrainingTrackPlannerTheme
@@ -49,17 +50,20 @@ import kotlinx.coroutines.launch
 class MainActivity : AppCompatActivity() {
     private lateinit var restTimerSessionController: RestTimerSessionController
     private val restTimerTargets = MutableSharedFlow<RestTimerTarget>(replay = 1)
+    private val coachReturns = MutableSharedFlow<Unit>(replay = 1)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         restTimerSessionController = RestTimerSessionController(this)
         handleRestTimerIntent(intent)
+        handleAiCoachReturn(intent)
         setContent {
             TrainingTrackPlannerTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     TrainingTrackPlannerApp(
                         restTimerSessionController = restTimerSessionController,
-                        restTimerTargets = restTimerTargets
+                        restTimerTargets = restTimerTargets,
+                        coachReturns = coachReturns
                     )
                 }
             }
@@ -70,6 +74,7 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleRestTimerIntent(intent)
+        handleAiCoachReturn(intent)
     }
 
     override fun onResume() {
@@ -109,6 +114,12 @@ class MainActivity : AppCompatActivity() {
             restTimerTargets.tryEmit(target)
         }
     }
+
+    private fun handleAiCoachReturn(intent: android.content.Intent?) {
+        if (intent?.action == android.content.Intent.ACTION_VIEW && intent.dataString == AiCoachOAuth.BACK_TO_APP) {
+            coachReturns.tryEmit(Unit)
+        }
+    }
 }
 
 internal enum class AppTab(val label: String, val icon: ImageVector) {
@@ -124,7 +135,8 @@ internal fun TrainingTrackPlannerApp(
     restTimerSessionController: RestTimerSessionController,
     restTimerTargets: SharedFlow<RestTimerTarget>,
     viewModel: TrainingViewModel = viewModel(),
-    communityViewModel: CommunityViewModel = viewModel()
+    communityViewModel: CommunityViewModel = viewModel(),
+    coachReturns: SharedFlow<Unit>? = null
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(AppTab.Home) }
     var infoRoute by rememberSaveable { mutableStateOf<AppInfoRoute?>(null) }
@@ -167,6 +179,14 @@ internal fun TrainingTrackPlannerApp(
             recordTarget = target.copy(navigationRequestId = recordTargetRequestId)
             infoRoute = null
             selectedTab = AppTab.Record
+        }
+    }
+
+    LaunchedEffect(coachReturns) {
+        coachReturns?.collect {
+            infoRoute = null
+            communityRoute = false
+            selectedTab = AppTab.Analysis
         }
     }
 

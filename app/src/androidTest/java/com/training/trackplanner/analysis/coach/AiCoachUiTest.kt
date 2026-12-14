@@ -1,0 +1,162 @@
+package com.training.trackplanner.analysis.coach
+
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.os.LocaleList
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.training.trackplanner.analysis.insight.AiInsightDomain
+import com.training.trackplanner.data.AndroidKeystoreSessionCipher
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.time.Instant
+import java.util.Locale
+
+@RunWith(AndroidJUnit4::class)
+class AiCoachUiTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test fun narrowLayoutAnimationStagesAndResult() {
+        val state = mutableStateOf(AiCoachState(ready = true, connected = true))
+        val english = mutableStateOf(false)
+        compose.setContent {
+            val activity = LocalContext.current
+            val locale = if (english.value) Locale.ENGLISH else Locale.KOREAN
+            val configuration = remember(locale) {
+                Configuration(activity.resources.configuration).apply {
+                    setLocales(LocaleList(locale))
+                    fontScale = 1.3f
+                }
+            }
+            val localized = remember(locale) { activity.createConfigurationContext(configuration) }
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(
+                LocalContext provides localized,
+                LocalConfiguration provides configuration,
+                LocalDensity provides Density(density, 1.3f)
+            ) {
+                MaterialTheme(colorScheme = if (english.value) darkColorScheme() else lightColorScheme()) {
+                    Surface(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+                            Box(Modifier.width(320.dp).verticalScroll(rememberScrollState())) {
+                                AiCoachCard(
+                                    state = state.value, onRequest = {
+                                        state.value = state.value.copy(stage = AiCoachStage.CollectingData)
+                                    }, onDomain = {}, onDisconnect = {}, onWithdraw = {},
+                                    onDelete = {}, onManageKeys = {}, onCancel = {}
+                                )
+                            }
+                        }
+                        if (state.value.stage in setOf(AiCoachStage.CollectingData, AiCoachStage.RequestingAi)) {
+                            AiCoachLoading(state.value.stage) {
+                                state.value = state.value.copy(stage = AiCoachStage.Cancelled)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag("aiCoachRequest").performScrollTo().assertIsDisplayed()
+        snapshot("coach-ko-card").recycle()
+        compose.onNodeWithTag("aiCoachRequest").performClick()
+        compose.onNodeWithTag("aiCoachLoading").assertIsDisplayed()
+        compose.onNodeWithTag("aiCoachGif").assertIsDisplayed()
+        compose.onNodeWithText("데이터를 취합 중입니다.").assertIsDisplayed()
+        settleWindow()
+        val first = snapshot("coach-ko-collecting")
+        var different = false
+        repeat(5) {
+            if (!different) {
+                Thread.sleep(175)
+                val frame = snapshot("coach-ko-gif-next")
+                different = !first.sameAs(frame)
+                frame.recycle()
+            }
+        }
+        first.recycle()
+        assertTrue("The on-screen loading GIF must display another frame", different)
+        compose.runOnIdle {
+            state.value = state.value.copy(stage = AiCoachStage.RequestingAi, remaining = 1)
+            english.value = true
+        }
+        compose.onNodeWithTag("aiCoachLoading").assertIsDisplayed()
+        compose.onNodeWithText("The AI is reviewing your summary.").assertIsDisplayed()
+        settleWindow()
+        snapshot("coach-en-requesting-dark").recycle()
+        compose.runOnIdle {
+            state.value = state.value.copy(stage = AiCoachStage.Completed, result = AiCoachResult(
+                "Your squat performance improved across the recorded sessions. Check whether you can keep " +
+                    "the same effort at the next load before adjusting the rest of the session.",
+                Instant.parse("2026-12-14T14:00:00Z").toEpochMilli(), AiInsightDomain.STRENGTH,
+                "2026-12-14", "sample/coach:free", "Sample", AiCoachPrompt.VERSION, "1.2.0",
+                "sample-result", AiCoachPrompt.VALIDATION, null
+            ))
+        }
+        compose.onNodeWithTag("aiCoachLoading").assertDoesNotExist()
+        compose.onNodeWithTag("aiCoachResult").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("External AI", substring = true, ignoreCase = true).assertExists()
+        settleWindow()
+        snapshot("coach-en-result-dark").recycle()
+    }
+
+    private fun settleWindow() {
+        compose.waitForIdle()
+        Thread.sleep(450)
+    }
+
+    @Test fun deviceKeystoreKeepsTheKeyEncryptedInNoBackupDirectory() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val dir = File(context.noBackupFilesDir, "ai-coach-instrumentation")
+        val cipher = AndroidKeystoreSessionCipher("whatyougottado.ai-coach.instrumentation", "instrumentation")
+        val key = "sk-or-v1-synthetic-emulator-only"
+        val first = AiCoachLocalStore(dir, cipher)
+        try {
+            first.connect(key)
+            val encrypted = dir.resolve("key").readText()
+            assertFalse(encrypted.contains(key))
+            assertEquals(key, AiCoachLocalStore(dir, cipher).key())
+            assertNull(runCatching {
+                AndroidKeystoreSessionCipher("whatyougottado.ai-coach.instrumentation", "wrong-aad").decrypt(encrypted)
+            }.getOrNull())
+        } finally {
+            first.disconnect()
+        }
+    }
+
+    private fun snapshot(name: String): Bitmap {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val image = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        val output = checkNotNull(instrumentation.targetContext.getExternalFilesDir(null)).resolve("$name.png")
+        output.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return image
+    }
+}
