@@ -1,0 +1,68 @@
+{
+  "v2_paired": {
+    "n": 8,
+    "input": 36821,
+    "output": 3876,
+    "reasoning": 1416,
+    "median_ms": 4969.0,
+    "refs_exact": 7,
+    "refs_total": 24,
+    "length_ok": 8,
+    "median_chars": 247.0
+  },
+  "v3_long_paired": {
+    "n": 8,
+    "input": 37761,
+    "output": 3912,
+    "reasoning": 1073,
+    "median_ms": 5031.0,
+    "refs_exact": 9,
+    "refs_total": 24,
+    "length_ok": 8,
+    "median_chars": 275.0
+  },
+  "v3_short": {
+    "n": 2,
+    "input": 8760,
+    "output": 1210,
+    "reasoning": 600,
+    "median_ms": 5625.0,
+    "refs_exact": 3,
+    "refs_total": 6,
+    "length_ok": 2,
+    "median_chars": 216.0
+  },
+  "v3_long_length_cases": {
+    "n": 2,
+    "input": 8760,
+    "output": 914,
+    "reasoning": 250,
+    "median_ms": 4585.5,
+    "refs_exact": 3,
+    "refs_total": 6,
+    "length_ok": 2,
+    "median_chars": 280.5
+  },
+  "v3_long_calibration_cases": {
+    "n": 5,
+    "input": 25870,
+    "output": 2591,
+    "reasoning": 711,
+    "median_ms": 5344,
+    "refs_exact": 3,
+    "refs_total": 15,
+    "length_ok": 5,
+    "median_chars": 275
+  },
+  "v3_calibrated": {
+    "n": 5,
+    "input": 26450,
+    "output": 2875,
+    "reasoning": 1105,
+    "median_ms": 5625,
+    "refs_exact": 4,
+    "refs_total": 15,
+    "length_ok": 5,
+    "median_chars": 268
+  }
+}

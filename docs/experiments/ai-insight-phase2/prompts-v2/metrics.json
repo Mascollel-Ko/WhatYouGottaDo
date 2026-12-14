@@ -1,0 +1,30 @@
+{
+  "v0-control": {
+    "requests": 8,
+    "json_valid": 8,
+    "length_valid": 7,
+    "input_tokens": 41959,
+    "output_tokens": 3612,
+    "reasoning_tokens": 1233,
+    "median_ms": 4593.5,
+    "shortest_chars": 175,
+    "longest_chars": 305,
+    "zero_cost_responses": 8,
+    "reference_fields": 24,
+    "exact_paths": 9
+  },
+  "v2": {
+    "requests": 8,
+    "json_valid": 8,
+    "length_valid": 8,
+    "input_tokens": 36773,
+    "output_tokens": 3939,
+    "reasoning_tokens": 1475,
+    "median_ms": 5047.0,
+    "shortest_chars": 225,
+    "longest_chars": 289,
+    "zero_cost_responses": 8,
+    "reference_fields": 24,
+    "exact_paths": 6
+  }
+}

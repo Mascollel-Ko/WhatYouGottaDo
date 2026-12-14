@@ -1,0 +1,49 @@
+﻿arm	case	ref	fact	strict_path_result
+v0-control	A	periods.windows[7] 및 weekly.values	완료주 확정 세트 4→5개, 둔근·대퇴사두 자극 620→835.25, 근력 지수 104.12→115.61, OFI 40.57→67.57	needs_interpretation
+v0-control	A	evidence.exercises[스쿼트]	2026-12-02 145kg 1회 RPE 10(SET), 2026-11-25 124kg 5회 RPE 7과 동일 중량·반복 매칭 없음	needs_interpretation
+v0-control	A	evidence.exercises[인클라인 덤벨 프레스].comparison.rpeMatch	2026-11-28과 2026-12-05 모두 60kg 5회 RPE 7.5로 변화 없음	needs_interpretation
+v0-control	F	periods.windows[28일] 및 exposure.rows	최근 28일 completedSets 3, workoutDays 3으로 직전 1에서 증가; 둔근·대퇴사두 모델 자극 1275 대 425, PRIMARY 역할일수 3 대 1	needs_interpretation
+v0-control	F	evidence.exercises[스쿼트].sessions	2026-11-12, 11-25, 12-05 모두 85kg 5회 1세트, rpe null	needs_interpretation
+v0-control	F	metricDictionary.groups[1].limitations 및 availability.badminton	근력 지수 100은 중립 대체값일 수 있으며 1RM으로 변환 불가; 배드민턴은 NO_RECORD	needs_interpretation
+v0-control	B	evidence.exercises[0].sessions	2026-11-01 스쿼트 92kg 5회 RPE 8.5 SET, 2026-12-05 92kg 7회 RPE 8.5 SET	exact_path
+v0-control	B	weekly.values	2026-10-26과 2026-11-30만 관측되고 중간 4주는 null이며, 각 주 completedSets는 1세트	exact_path
+v0-control	B	periods.windows[0].comparison	최근 7일 비교 품질은 NO_RECORD, 배드민턴 기록 없음	exact_path
+v0-control	D	periods.windows[7일].comparison	완료 세트 3 vs 2, 운동일 3 vs 2로 +50%; 배드민턴 분은 직전 NO_RECORD로 비교 불가	needs_interpretation
+v0-control	D	evidence.exercises[스쿼트].comparison.rpeMatch	100kg·5회 동일 조건에서 2026-11-22 RPE 8에서 2026-11-29 RPE 7로 -1	needs_interpretation
+v0-control	D	weekly.values.ofi	OFI 주간값 24, 12.71, 33.86; 반응 축 14, 16.86, 43.43, 속도 축 14, 16.86, 37.57	exact_path
+v0-control	J	periods.windows[0].comparison	완료 구간 2026-11-30~12-06과 2026-11-23~11-29 모두 운동일 2일, 확정 세트 2개로 증감 0	exact_path
+v0-control	J	evidence.exercises[0].comparison.rpeMatch	스쿼트 100kg 5회, 2026-12-03과 2026-12-06 모두 SET RPE 7로 delta 0	exact_path
+v0-control	J	ofi28d 및 metricQuality.available.ofi	OFI 15개 관측의 평균·최소·최대 모두 0이며, 관측 범위는 2026-11-23~12-07	needs_interpretation
+v0-control	I	evidence.exercises[exercise-1].comparison.rpeMatch 및 sessions	스쿼트 100kg 5회 RPE 8(11-22)→7(11-29), 105kg 5회 RPE 9(12-06)	needs_interpretation
+v0-control	I	tissue.items[lu_lumbar_disc_endplate]	요추 디스크 종판 잔여 노출 0.32, 과거 평균 0.08·최대 0.28, baseline PRIOR_ONLY	needs_interpretation
+v0-control	I	tissue.interpretation	상대 밴드는 순위가 아닌 모델 추정이며 부상 확률이나 회복 시간을 의미하지 않음	exact_path
+v0-control	K	periods.windows	7·28·84·365일 모두 직전 기간 0일·0세트, comparison quality는 INSUFFICIENT_BASELINE	exact_path
+v0-control	K	evidence.exercises[0].sessions[0]	2026-12-04 스쿼트 1세트, 5회, recordedKg 100, RPE 7(SET)	exact_path
+v0-control	K	weekly.values 및 metricQuality.available	근력·운동량 지표는 2026-11-30 단일 관측, OFI는 2026-12-04~06 3일 관측	needs_interpretation
+v0-control	E	periods.windows 7일·28일 comparison	7일 완료 세트 +1, 배드민턴 시간 +45분; 28일 완료 세트·운동일·배드민턴 시간 변화 0	needs_interpretation
+v0-control	E	evidence.exercises 스쿼트 rpeMatch	2026-11-27과 2026-12-06 모두 105kg 5회, 세트 RPE 7로 동일	needs_interpretation
+v0-control	E	daily.ofi 및 ofiAtCutoff	최근 28일 OFI가 29와 51을 교대했고 cutoff 값은 51인 모델 추정	needs_interpretation
+v2	A	periods.windows[28일]	완료세트 17개(이전 16개), 운동일수 16일 동일, 배드민턴 600분(이전 440분, +160분)	needs_interpretation
+v2	A	strengthEstimates.targets	스쿼트 추정 145.35kg, 28일 +3.37kg·84일 +12.24kg; 벤치 추정 60kg로 28·84일 변화 0kg	exact_path
+v2	A	weekly.values.ofi 및 evidence.exercises[스쿼트]	최근 주 OFI 67.57, 기준일 OFI 86; 2026-12-02 스쿼트 145kg 1회 RPE10 관측	needs_interpretation
+v2	F	periods.windows[28일].comparison	최근 28일 운동일 3일·완료 세트 3세트, 직전 대비 각 +2일·+2세트(+200%)	needs_interpretation
+v2	F	evidence.exercises[스쿼트].sessions	2026-11-12, 11-25, 12-05 모두 85kg×5회 1세트 기록	needs_interpretation
+v2	F	availability.badminton 및 ofi28d.ofi	배드민턴은 NO_RECORD, 최근 28일 OFI 평균·최대값은 0	needs_interpretation
+v2	B	evidence.exercises[스쿼트].sessions	2026-11-01 92kg 5회 RPE 8.5, 2026-12-05 92kg 7회 RPE 8.5, 각 1세트	needs_interpretation
+v2	B	weekly.values	관측 2개 주간에서 STRENGTH_PERFORMANCE 91.94→108.06, STRENGTH_VOLUME 87.5→112.5, STRENGTH_EFFICIENCY 83.33→116.67 (모델 지표)	exact_path
+v2	B	ofi28d.ofi	최근 28일 OFI 평균·최대 0, n=28	exact_path
+v2	D	periods.windows[7일]	현재 2026-11-30~12-06 운동일 3·세트 3·배드민턴 60분, 전주 운동일 2·세트 2·배드민턴 기록 없음	needs_interpretation
+v2	D	evidence.exercises 스쿼트	2026-11-22 100kg×5 RPE 8에서 2026-11-29 100kg×5 RPE 7로 개선, 2026-12-06 105kg×5 RPE 9 기록	needs_interpretation
+v2	D	weekly.values OFI 및 badminton	OFI 24→12.71→33.86, 반응 43.43·속도 37.57로 상승; 배드민턴은 12/03 60분 1회만 관측	needs_interpretation
+v2	J	periods.windows[0].comparison	완료 7일 비교에서 current와 previous 모두 workoutDays 2, completedSets 2로 차이 0	exact_path
+v2	J	evidence.exercises[0].comparison.rpeMatch	스쿼트 2026-12-03과 2026-12-06 모두 100kg, 5회, RPE 7, delta 0	exact_path
+v2	J	ofi28d	OFI 전체와 local·neural·reactive·speed·systemic 모두 n=15, mean 0, max 0	exact_path
+v2	I	periods.windows[0].current/comparison	11/30~12/06 운동일 3일, 완료세트 3개; 전주 대비 각 +1일·+1세트	needs_interpretation
+v2	I	evidence.exercises[스쿼트].sessions	2026-12-06 스쿼트 5회 105kg RPE 9, 기간 최고 중량으로 표시	needs_interpretation
+v2	I	tissue.items[lu_lumbar_disc_endplate]	요추 디스크 잔여 0.32, 상대 위치 3.11, 과거 평균 0.08·최대 0.28, baseline PRIOR_ONLY	needs_interpretation
+v2	K	periods.windows 7일	2026-11-30~12-06 운동 1일·1세트, 이전 기간 0일, comparison 품질 INSUFFICIENT_BASELINE	needs_interpretation
+v2	K	evidence.exercises[0].sessions[0] 및 plan.examples[0]	2026-12-04 스쿼트 확정 1세트 5회 100kg RPE 7, 원래 처방은 5회 95kg	needs_interpretation
+v2	K	metricQuality.available 및 strengthEstimates	근력 지표 관측 1회(2026-11-30), 추정 상태 REBUILDING, 목표·변화 없음	needs_interpretation
+v2	E	periods.windows[28일]	현재 2026-11-09~12-06 완료 세트 42, 배드민턴 630분, 운동일 28; 이전 기간과 변화 0	needs_interpretation
+v2	E	evidence.exercises[exercise-1].comparison	스쿼트 105kg 5회 RPE 7이 2026-11-27과 2026-12-06에 동일하게 기록됨; 기간 최고는 2026-11-10 113kg	needs_interpretation
+v2	E	daily.ofi 및 ofiAtCutoff	최근 28일 OFI 29~51 교대, 기준일 2026-12-06 OFI 51 (모델 지표)	needs_interpretation

@@ -1,0 +1,269 @@
+{
+  "main_sha": "216c85e5a8cfc49fd691807e041fbe524fab0ced",
+  "start_sha": "432fcecad9c5a85fe5d5be5613c465fbf889309f",
+  "config": {
+    "temperature": 0.2,
+    "reasoning": "minimal",
+    "max_output": 4096
+  },
+  "initial_trials": [
+    {
+      "trial": 1,
+      "case": "A",
+      "arm": "v3-short",
+      "level": "16k",
+      "modules": [
+        "overall"
+      ],
+      "model": "meta/muse-ember-1.1:free",
+      "provider_tag": "meta",
+      "payload_file": "mixed-compact.json",
+      "payload_sha": "153d0e539031c83194e58b3eb2cfb8bfe4e201d280d0c045640767e4b34418d1",
+      "prompt_sha": "d1bd4681b947b29c0068370df9ccbb813ba19d7766ded8f026c667b5a43473a9",
+      "prompt_bytes": 1732
+    },
+    {
+      "trial": 2,
+      "case": "A",
+      "arm": "v3-long",
+      "level": "16k",
+      "modules": [
+        "overall"
+      ],
+      "model": "meta/muse-ember-1.1:free",
+      "provider_tag": "meta",
+      "payload_file": "mixed-compact.json",
+      "payload_sha": "153d0e539031c83194e58b3eb2cfb8bfe4e201d280d0c045640767e4b34418d1",
+      "prompt_sha": "a8de5e7ee5539e6da9c6b9558f6308de5da4d6b4f6d95001839cb9a5ef98d6ba",
+      "prompt_bytes": 1732
+    },
+    {
+      "trial": 3,
+      "case": "B",
+      "arm": "v3-long",
+      "level": "16k",
+      "modules": [
+        "strength"
+      ],
+      "model": "meta/muse-ember-1.1:free",
+      "provider_tag": "meta",
+      "payload_file": "matched_progress-compact.json",
+      "payload_sha": "e08b5c4ecf5fb58147eedbee811f23e1c74950ab2b2fb15a6940ba1e861561b4",
+      "prompt_sha": "fdf80ad847839f4e4dcbcfc4a47947191fb03cb0207f34880774d1cc784a3743",
+      "prompt_bytes": 1687
+    },
+    {
+      "trial": 4,
+      "case": "E",
+      "arm": "v3-long",
+      "level": "extended",
+      "modules": [
+        "overall"
+      ],
+      "model": "meta/muse-ember-1.1:free",
+      "provider_tag": "meta",
+      "payload_file": "large_history-extended.json",
+      "payload_sha": "3afd92205e366be8ebef677e6237b1923f7e434a2633efd1165882064a9080a7",
+      "prompt_sha": "a8de5e7ee5539e6da9c6b9558f6308de5da4d6b4f6d95001839cb9a5ef98d6ba",
+      "prompt_bytes": 1732
+    },
+    {
+      "trial": 5,
+      "case": "C",
+      "arm": "v3-long",
+      "level": "16k",
+      "modules": [
+        "strength"
+      ],
+      "model": "meta/muse-ember-1.1:free",
+      "provider_tag": "meta",
+      "payload_file": "declining-compact.json",
+      "payload_sha": "51a606eed08b3c69f42253e1ab5c0f869ef3f77304a0eb48ebc1d8c9a8eb7943",
+      "prompt_sha": "fdf80ad847839f4e4dcbcfc4a47947191fb03cb0207f34880774d1cc784a3743",
+      "prompt_bytes": 1687
+    },
+    {
+      "trial": 6,
+      "case": "C",
+      "arm": "v2",
+      "level": "16k",
+      "modules": [
+        "strength"
+      ],
+      "model": "meta/muse-ember-1.1:free",
+      "provider_tag": "meta",
+      "payload_file": "declining-compact.json",
+      "payload_sha": "51a606eed08b3c69f42253e1ab5c0f869ef3f77304a0eb48ebc1d8c9a8eb7943",
+      "prompt_sha": "81c89fa0e7740f23c6790a617ad25f8259e3e998613b4faf2c4a005afd94d421",
+      "prompt_bytes": 1131
+    },
+    {
+      "trial": 7,
+      "case": "D",
+      "arm": "v3-long",
+      "level": "16k",
+      "modules": [
+        "badminton"
+      ],
+      "model": "meta/muse-ember-1.1:free",
+      "provider_tag": "meta",
+      "payload_file": "scoped/focused_badminton.json",
+      "payload_sha": "2a0e49217842ff3af6ed20db17728e29977aaa727a81488e98699250f10d6da8",
+      "prompt_sha": "989b76961d6fc0d499f09e9a99cc3d0169ee50f27b1947a2311d5f7d7b9ef2b8",
+      "prompt_bytes": 1728
+    },
+    {
+      "trial": 8,
+      "case": "F",
+      "arm": "v3-long",
+      "level": "16k",
+      "modules": [
+        "overall"
+      ],
+      "model": "meta/muse-ember-1.1:free",
+      "provider_tag": "meta",
+      "payload_file": "irregular_missing-compact.json",
+      "payload_sha": "d0ec3eeeb4482e3c82bc9423f46062df0fa0c85524dfb7c0262089755412ae67",
+      "prompt_sha": "a8de5e7ee5539e6da9c6b9558f6308de5da4d6b4f6d95001839cb9a5ef98d6ba",
+      "prompt_bytes": 1732
+    },
+    {
+      "trial": 9,
+      "case": "J",
+      "arm": "v3-long",
+      "level": "16k",
+      "modules": [
+        "fatigue"
+      ],
+      "model": "meta/muse-ember-1.1:free",
+      "provider_tag": "meta",
+      "payload_file": "scoped/today_after.json",
+      "payload_sha": "6553b4da105ba678fc44993ec4fe394df186eb8d739a39f5e5735bd091fddc70",
+      "prompt_sha": "1f480aae00a0ebdfcc607d5de8df72c0b552e5bcca56ea4935374bcc2c2c095d",
+      "prompt_bytes": 1718
+    },
+    {
+      "trial": 10,
+      "case": "K",
+      "arm": "v3-long",
+      "level": "16k",
+      "modules": [
+        "plan"
+      ],
+      "model": "meta/muse-ember-1.1:free",
+      "provider_tag": "meta",
+      "payload_file": "moved_plan-compact.json",
+      "payload_sha": "f7fe2a52022faeec4a0bb4acb6c3291b8e5f337c48bfec1655ee310bc42a3800",
+      "prompt_sha": "d9e3e088f76d9ebd1f65cdd3eeaa805d63375e95ab72df09f18cf9910a1a0004",
+      "prompt_bytes": 1699
+    },
+    {
+      "trial": 11,
+      "case": "G",
+      "arm": "v3-long",
+      "level": "16k",
+      "modules": [
+        "strength",
+        "hypertrophy"
+      ],
+      "model": "meta/muse-ember-1.1:free",
+      "provider_tag": "meta",
+      "payload_file": "dense_multi_domain-compact.json",
+      "payload_sha": "881cf42b57c64ef47d248c075d64e34e79fb1c6a34b8fe0ca5ea9f937679a0bb",
+      "prompt_sha": "5e41a06a80a4430783f8f88f21bdce500f08ac5d88ebc485f1d261b127589141",
+      "prompt_bytes": 1942
+    },
+    {
+      "trial": 12,
+      "case": "F",
+      "arm": "v3-short",
+      "level": "16k",
+      "modules": [
+        "overall"
+      ],
+      "model": "meta/muse-ember-1.1:free",
+      "provider_tag": "meta",
+      "payload_file": "irregular_missing-compact.json",
+      "payload_sha": "d0ec3eeeb4482e3c82bc9423f46062df0fa0c85524dfb7c0262089755412ae67",
+      "prompt_sha": "d1bd4681b947b29c0068370df9ccbb813ba19d7766ded8f026c667b5a43473a9",
+      "prompt_bytes": 1732
+    }
+  ],
+  "calibration_trials": [
+    {
+      "trial": 13,
+      "case": "B",
+      "arm": "v3-calibrated",
+      "level": "16k",
+      "modules": [
+        "strength"
+      ],
+      "model": "meta/muse-ember-1.1:free",
+      "provider_tag": "meta",
+      "payload_file": "matched_progress-compact.json",
+      "payload_sha": "e08b5c4ecf5fb58147eedbee811f23e1c74950ab2b2fb15a6940ba1e861561b4",
+      "prompt_sha": "ea153beda70fee7b09dbb77597446233554b4f11c73d2778e32ad241be21b63b",
+      "prompt_bytes": 2275
+    },
+    {
+      "trial": 14,
+      "case": "C",
+      "arm": "v3-calibrated",
+      "level": "16k",
+      "modules": [
+        "strength"
+      ],
+      "model": "meta/muse-ember-1.1:free",
+      "provider_tag": "meta",
+      "payload_file": "declining-compact.json",
+      "payload_sha": "51a606eed08b3c69f42253e1ab5c0f869ef3f77304a0eb48ebc1d8c9a8eb7943",
+      "prompt_sha": "ea153beda70fee7b09dbb77597446233554b4f11c73d2778e32ad241be21b63b",
+      "prompt_bytes": 2275
+    },
+    {
+      "trial": 15,
+      "case": "D",
+      "arm": "v3-calibrated",
+      "level": "16k",
+      "modules": [
+        "badminton"
+      ],
+      "model": "meta/muse-ember-1.1:free",
+      "provider_tag": "meta",
+      "payload_file": "scoped/focused_badminton.json",
+      "payload_sha": "2a0e49217842ff3af6ed20db17728e29977aaa727a81488e98699250f10d6da8",
+      "prompt_sha": "69cb3bce45ce5ea3a9310c5131ef7dfa4fb49d0aa77f3dd7521d316a5204bf9a",
+      "prompt_bytes": 2316
+    },
+    {
+      "trial": 16,
+      "case": "E",
+      "arm": "v3-calibrated",
+      "level": "extended",
+      "modules": [
+        "overall"
+      ],
+      "model": "meta/muse-ember-1.1:free",
+      "provider_tag": "meta",
+      "payload_file": "large_history-extended.json",
+      "payload_sha": "3afd92205e366be8ebef677e6237b1923f7e434a2633efd1165882064a9080a7",
+      "prompt_sha": "8b1e7c4838cbd85fcc5d13ccacb29f5bcb20948d5d7d5fb4d23d57acb53bf87d",
+      "prompt_bytes": 2320
+    },
+    {
+      "trial": 17,
+      "case": "J",
+      "arm": "v3-calibrated",
+      "level": "16k",
+      "modules": [
+        "fatigue"
+      ],
+      "model": "meta/muse-ember-1.1:free",
+      "provider_tag": "meta",
+      "payload_file": "scoped/today_after.json",
+      "payload_sha": "6553b4da105ba678fc44993ec4fe394df186eb8d739a39f5e5735bd091fddc70",
+      "prompt_sha": "3f5e450f9670b1668e7d9ca69e751692c4a93301d25d67302bc427696c3ac5e4",
+      "prompt_bytes": 2306
+    }
+  ]
+}

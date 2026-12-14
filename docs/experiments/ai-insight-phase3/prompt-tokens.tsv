@@ -1,0 +1,28 @@
+﻿type	name	utf8_bytes	offline_o200k_harmony
+module	badminton	274	71
+module	calibration	586	140
+module	common	799	189
+module	fatigue	264	66
+module	hypertrophy	253	70
+module	output_format	651	174
+module	overall	278	70
+module	plan	245	62
+module	strength	233	66
+module	tissue	211	51
+combined	A v3-short	1732	433
+combined	A v3-long	1732	433
+combined	B v3-long	1687	429
+combined	E v3-long	1732	433
+combined	C v3-long	1687	429
+combined	C v2	1131	293
+combined	D v3-long	1728	434
+combined	F v3-long	1732	433
+combined	J v3-long	1718	429
+combined	K v3-long	1699	425
+combined	G v3-long	1942	499
+combined	F v3-short	1732	433
+combined	B v3-calibrated	2275	569
+combined	C v3-calibrated	2275	569
+combined	D v3-calibrated	2316	574
+combined	E v3-calibrated	2320	573
+combined	J v3-calibrated	2306	569
