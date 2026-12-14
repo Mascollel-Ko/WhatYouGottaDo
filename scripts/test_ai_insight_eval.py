@@ -54,6 +54,8 @@ class RouteTests(unittest.TestCase):
             "zdr": True,
         })
         self.assertEqual(body["reasoning"], {"exclude": True})
+        self.assertEqual(lab.request_body(MODEL, endpoint, "prompt", b"{}", "B", "none")["reasoning"],
+                         {"exclude": True, "effort": "none"})
         self.assertNotIn("models", body)
         self.assertNotIn("tools", body)
 
@@ -130,6 +132,13 @@ class CompletionTests(unittest.TestCase):
                 self.assertEqual(row["status"], expected)
                 self.assertIsNone(row["cost_usd"])
 
+    def test_provider_rate_limit_distinguished_from_account_limit(self):
+        row = lab.completion(429, {"error": {"code": 429, "message": "busy",
+                             "metadata": {"limit_source": "upstream_provider_shared_pool"}}},
+                             MODEL, "A", self.fail)
+        self.assertEqual(row["status"], "provider_rate_limit")
+        self.assertEqual(row["limit_source"], "upstream_provider_shared_pool")
+
 
 class LocalRunTests(unittest.TestCase):
     def setUp(self):
@@ -142,7 +151,8 @@ class LocalRunTests(unittest.TestCase):
         self.manifest = {"schema": "3.0.0", "engine": "1.2.0", "promptVersion": "v0",
                          "cases": {"A": {"inputs": {"16k": self.spec}}}, "models": {"labs": MODEL}}
         self.plan = lab.experiments
-        self.args = SimpleNamespace(stage="screen", model=["labs"], extra_level=[], case=[], fixtures=self.root,
+        self.args = SimpleNamespace(stage="screen", model=["labs"], extra_level=[], case=[],
+                                    reasoning_profile="default", fixtures=self.root,
                                     output=self.root / "output")
         self.ledger = self.args.output / "requests.jsonl"
         plan = patch.object(lab, "experiments", return_value=[("labs", "A", "16k", "A", 0)])
@@ -199,7 +209,7 @@ class LocalRunTests(unittest.TestCase):
 
     def test_screen_budget_and_case_alias(self):
         manifest = lab.read_json(lab.DOCS / "manifest.json")
-        self.assertEqual(len(self.plan("screen", manifest["models"], [])), 15)
+        self.assertEqual(len(self.plan("screen", manifest["screenModels"], [])), 15)
         cases = manifest["cases"]
         self.assertEqual(cases["D"]["inputs"]["16k"], cases["H"]["inputs"]["16k"])
         for case in "ACEG":

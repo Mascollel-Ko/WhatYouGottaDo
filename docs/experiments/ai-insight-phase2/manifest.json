@@ -3,6 +3,7 @@
   "engine": "1.2.0",
   "sourceCommit": "1fa8c4881dd7c6a6f639b9e028c19c263aec9576",
   "promptVersion": "v0",
+  "screenModels": ["muse", "gemma", "flint"],
   "models": {
     "muse": {
       "id": "meta/muse-ember-1.1:free",
@@ -10,6 +11,13 @@
       "tag": "google-vertex/global",
       "provider": "Google",
       "privacy": "safety_retention"
+    },
+    "muse_meta": {
+      "id": "meta/muse-ember-1.1:free",
+      "canonical_slug": "meta/muse-ember-1.1-20261208",
+      "tag": "meta",
+      "provider": "Meta",
+      "privacy": "no_training"
     },
     "gemma": {
       "id": "google/gemma-4-31b-it:free",
@@ -23,6 +31,13 @@
       "canonical_slug": "recursive/flint-v1.1-20261202",
       "tag": "recursive/bf16",
       "provider": "Recursive",
+      "privacy": "no_training"
+    },
+    "gemma26": {
+      "id": "google/gemma-4-26b-a4b-it:free",
+      "canonical_slug": "google/gemma-4-26b-a4b-it-20260403",
+      "tag": "google-ai-studio",
+      "provider": "Google AI Studio",
       "privacy": "no_training"
     }
   },

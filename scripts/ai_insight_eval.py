@@ -158,7 +158,7 @@ def route(model, transport=http):
     return endpoint
 
 
-def request_body(model, endpoint, prompt, raw, form):
+def request_body(model, endpoint, prompt, raw, form, reasoning_profile="default"):
     instructions = prompt + "\n\n" + FORMATS[form]
     # This conservative byte check reserves space even without a provider tokenizer.
     input_limit = min(
@@ -175,9 +175,14 @@ def request_body(model, endpoint, prompt, raw, form):
     }
     if model["privacy"] == "safety_retention":
         provider["zdr"] = True
+    reasoning = {"exclude": True}
+    if reasoning_profile in {"none", "minimal"}:
+        reasoning["effort"] = reasoning_profile
+    elif reasoning_profile == "bounded":
+        reasoning["max_tokens"] = 1024
     return {
         "model": model["id"], "stream": False, "temperature": 0.2,
-        "max_tokens": MAX_OUTPUT, "reasoning": {"exclude": True}, "provider": provider,
+        "max_tokens": MAX_OUTPUT, "reasoning": reasoning, "provider": provider,
         "messages": [{"role": "system", "content": instructions},
                      {"role": "user", "content": raw.decode("utf-8")}],
     }
@@ -215,6 +220,8 @@ def api_failure(status, data):
     message = str(error.get("message", "")).lower()
     if "context length" in message or "maximum context" in message or "context_length" in message:
         return "context_exceeded"
+    if status == 429 and (error.get("metadata") or {}).get("limit_source") == "upstream_provider_shared_pool":
+        return "provider_rate_limit"
     return {
         400: "bad_request", 401: "authentication", 402: "payment", 403: "authentication",
         404: "free_unavailable", 422: "bad_request", 429: "rate_limit",
@@ -225,8 +232,12 @@ def completion(status, data, model, form, lookup):
     if not isinstance(data, dict):
         return {"status": "invalid_response"}
     usage = data.get("usage") or {}
+    error = data.get("error") or {}
+    metadata = error.get("metadata") or {}
     result = {
-        "http": status, "error_code": (data.get("error") or {}).get("code", status if status != 200 else None),
+        "http": status, "error_code": error.get("code", status if status != 200 else None),
+        "limit_source": metadata.get("limit_source"),
+        "error_message": str(error.get("message", ""))[:500] or None,
         "response_model": data.get("model"), "provider": data.get("provider"),
         "generation_id": data.get("id"), "prompt_tokens": usage.get("prompt_tokens"),
         "completion_tokens": usage.get("completion_tokens"),
@@ -312,7 +323,7 @@ def append_record(ledger, record, key):
 
 def run(args, manifest, prompt, transport=http):
     key = load_key()
-    models = args.model or list(manifest["models"])
+    models = args.model or manifest["screenModels"]
     if args.stage != "screen" and not args.model:
         raise Blocked("Choose a screened model explicitly for follow-up stages")
     jobs = experiments(args.stage, list(dict.fromkeys(models)), args.extra_level)
@@ -335,14 +346,18 @@ def run(args, manifest, prompt, transport=http):
             raise Blocked("Previous network attempt has no verified outcome")
         if any(r["status"] in {"cost_unverified", "nonzero_cost", "route_mismatch"} for r in results.values()):
             raise Blocked("Previous experiment has an unresolved cost or routing failure")
-        attempted = {(r["model"], r["sha256"], r["prompt_sha256"], r["format"], r["repeat"]) for r in results.values()}
+        attempted = {(r["model"], r["provider_tag"], r["sha256"], r["prompt_sha256"], r["format"], r["repeat"],
+                      r.get("reasoning_profile", "default")) for r in results.values()}
+        constrained_routes = {(r["model"], r["provider_tag"]) for r in results.values()
+                              if r["status"] == "provider_rate_limit"}
         prompt_sha = hashlib.sha256(prompt.encode()).hexdigest()
         for name, case, level, form, repeat in jobs:
             if len(starts) >= MAX_ATTEMPTS:
                 raise Blocked(f"Experiment reached its {MAX_ATTEMPTS}-attempt budget")
             model = manifest["models"][name]
             spec = manifest["cases"][case]["inputs"][level]
-            identity = (model["id"], spec["sha256"], prompt_sha, form, repeat)
+            route_key = (model["id"], model["tag"])
+            identity = (*route_key, spec["sha256"], prompt_sha, form, repeat, args.reasoning_profile)
             if identity in attempted:
                 continue
             raw, _ = checked_payload(args.fixtures, spec, manifest)
@@ -351,11 +366,15 @@ def run(args, manifest, prompt, transport=http):
                 "model": model["id"], "expected_provider": model["provider"], "provider_tag": model["tag"],
                 "schema": manifest["schema"], "prompt": manifest["promptVersion"],
                 "prompt_sha256": prompt_sha, "sha256": spec["sha256"], "payload_bytes": spec["bytes"],
+                "reasoning_profile": args.reasoning_profile,
             }
+            if route_key in constrained_routes:
+                append_record(ledger, info | {"event": "excluded", "at": utc_now(), "reason": "provider_rate_limit"}, key)
+                continue
             for attempt in range(2):
                 try:
                     endpoint = route(model, transport)
-                    body = request_body(model, endpoint, prompt, raw, form)
+                    body = request_body(model, endpoint, prompt, raw, form, args.reasoning_profile)
                 except Blocked as error:
                     append_record(ledger, info | {"event": "excluded", "at": utc_now(), "reason": str(error)}, key)
                     print(f"{name} {case} {level}: {error}")
@@ -380,6 +399,8 @@ def run(args, manifest, prompt, transport=http):
                 attempted.add(identity)
                 if result["status"] in STOP:
                     raise Blocked(f"Experiment paused after {result['status']}")
+                if result["status"] == "provider_rate_limit":
+                    constrained_routes.add(route_key)
                 if result["status"] != "network_preconnect":
                     break
                 if not attempt:
@@ -403,8 +424,8 @@ def export(output):
     records = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines()] if ledger.exists() else []
     results = [record for record in records if record["event"] == "result"]
     columns = (
-        "attempt_id", "stage", "case", "level", "format", "repeat", "model", "response_model", "expected_provider",
-        "provider", "at", "status", "http", "error_code", "retry", "finish_reason", "prompt_tokens",
+        "attempt_id", "stage", "case", "level", "format", "repeat", "reasoning_profile", "model", "response_model", "expected_provider",
+        "provider", "at", "status", "http", "error_code", "limit_source", "retry", "finish_reason", "prompt_tokens",
         "completion_tokens", "reasoning_tokens", "latency_ms", "cost_usd", "cost_source", "schema", "prompt",
         "insight_chars", "insight_single_paragraph",
     )
@@ -416,7 +437,7 @@ def export(output):
     with (output / "blind-review.jsonl").open("w", encoding="utf-8") as file:
         for row in sorted(results, key=lambda r: hashlib.sha256(r["at"].encode()).hexdigest()):
             if row.get("response") is not None:
-                fields = ("attempt_id", "case", "level", "format", "repeat", "status", "response", "insight")
+                fields = ("attempt_id", "case", "level", "format", "repeat", "reasoning_profile", "status", "response", "insight")
                 file.write(json.dumps({k: row.get(k) for k in fields}, ensure_ascii=False) + "\n")
 
 
@@ -434,6 +455,7 @@ def main():
             command.add_argument("stage", choices=("screen", "depth", "stress", "format", "repeat"))
             command.add_argument("--model", action="append", choices=manifest["models"])
             command.add_argument("--case", action="append", choices=manifest["cases"])
+            command.add_argument("--reasoning-profile", choices=("default", "none", "minimal", "bounded"), default="default")
             command.add_argument("--extra-level", action="append", choices=("24k", "32k"), default=[])
     args = parser.parse_args()
     try:
