@@ -1,0 +1,263 @@
+{
+  "schema": "3.0.0",
+  "engine": "1.2.0",
+  "sourceCommit": "1fa8c4881dd7c6a6f639b9e028c19c263aec9576",
+  "promptVersion": "v0",
+  "screenModels": ["muse", "gemma", "flint"],
+  "models": {
+    "muse": {
+      "id": "meta/muse-ember-1.1:free",
+      "canonical_slug": "meta/muse-ember-1.1-20261208",
+      "tag": "google-vertex/global",
+      "provider": "Google",
+      "privacy": "safety_retention"
+    },
+    "muse_meta": {
+      "id": "meta/muse-ember-1.1:free",
+      "canonical_slug": "meta/muse-ember-1.1-20261208",
+      "tag": "meta",
+      "provider": "Meta",
+      "privacy": "no_training"
+    },
+    "gemma": {
+      "id": "google/gemma-4-31b-it:free",
+      "canonical_slug": "google/gemma-4-31b-it-20260402",
+      "tag": "google-ai-studio",
+      "provider": "Google AI Studio",
+      "privacy": "no_training"
+    },
+    "flint": {
+      "id": "recursive/flint-v1.1:free",
+      "canonical_slug": "recursive/flint-v1.1-20261202",
+      "tag": "recursive/bf16",
+      "provider": "Recursive",
+      "privacy": "no_training"
+    },
+    "gemma26": {
+      "id": "google/gemma-4-26b-a4b-it:free",
+      "canonical_slug": "google/gemma-4-26b-a4b-it-20260403",
+      "tag": "google-ai-studio",
+      "provider": "Google AI Studio",
+      "privacy": "no_training"
+    }
+  },
+  "cases": {
+    "A": {
+      "name": "근력과 배드민턴 병행",
+      "inputs": {
+        "16k": {
+          "file": "mixed-compact.json",
+          "sha256": "153d0e539031c83194e58b3eb2cfb8bfe4e201d280d0c045640767e4b34418d1",
+          "bytes": 14758,
+          "slots": 12
+        },
+        "24k": {
+          "file": "mixed-compact_24kb.json",
+          "sha256": "79cad38b3016c59e5b428dad3bb17474f8074f57a5fbb9f386eb9470091f8b1b",
+          "bytes": 17342,
+          "slots": 12
+        },
+        "32k": {
+          "file": "mixed-compact_32kb.json",
+          "sha256": "79cad38b3016c59e5b428dad3bb17474f8074f57a5fbb9f386eb9470091f8b1b",
+          "bytes": 17342,
+          "slots": 12
+        },
+        "standard": {
+          "file": "mixed-standard.json",
+          "sha256": "efa19b9411f7eecf1c6407949587aba29b2a30c8f2e83a960589fc4713d87a72",
+          "bytes": 25690,
+          "slots": 16
+        },
+        "extended": {
+          "file": "mixed-extended.json",
+          "sha256": "16123dc4e3d46d263d46aba239a50224dc869ddefa9021474c3859438d212d6b",
+          "bytes": 31053,
+          "slots": 20
+        }
+      }
+    },
+    "B": {
+      "name": "동일 중량에서 실제 반복수 증가",
+      "inputs": {
+        "16k": {
+          "file": "matched_progress-compact.json",
+          "sha256": "e08b5c4ecf5fb58147eedbee811f23e1c74950ab2b2fb15a6940ba1e861561b4",
+          "bytes": 10186,
+          "slots": 6
+        }
+      }
+    },
+    "C": {
+      "name": "동일 반복과 기록 RPE에서 중량 감소",
+      "inputs": {
+        "16k": {
+          "file": "declining-compact.json",
+          "sha256": "51a606eed08b3c69f42253e1ab5c0f869ef3f77304a0eb48ebc1d8c9a8eb7943",
+          "bytes": 10807,
+          "slots": 12
+        },
+        "24k": {
+          "file": "declining-compact_24kb.json",
+          "sha256": "51a606eed08b3c69f42253e1ab5c0f869ef3f77304a0eb48ebc1d8c9a8eb7943",
+          "bytes": 10807,
+          "slots": 12
+        },
+        "32k": {
+          "file": "declining-compact_32kb.json",
+          "sha256": "51a606eed08b3c69f42253e1ab5c0f869ef3f77304a0eb48ebc1d8c9a8eb7943",
+          "bytes": 10807,
+          "slots": 12
+        },
+        "standard": {
+          "file": "declining-standard.json",
+          "sha256": "7aab21a669f869b131682c4361cdb4e8c5366a654aea3f9aa472bda14e2ba5d3",
+          "bytes": 14437,
+          "slots": 12
+        },
+        "extended": {
+          "file": "declining-extended.json",
+          "sha256": "ab6640a248a1e16cb755fb6d2b2645a45b6187d5c4f74e39776f3eafa1f5446b",
+          "bytes": 15932,
+          "slots": 12
+        }
+      }
+    },
+    "D": {
+      "name": "배드민턴 목적별 노출과 스매시 실측",
+      "inputs": {
+        "16k": {
+          "file": "scoped/focused_badminton.json",
+          "sha256": "2a0e49217842ff3af6ed20db17728e29977aaa727a81488e98699250f10d6da8",
+          "bytes": 13607,
+          "slots": 3
+        }
+      }
+    },
+    "E": {
+      "name": "53주 원본과 단기 변화",
+      "inputs": {
+        "16k": {
+          "file": "large_history-compact.json",
+          "sha256": "ba9432e7bb8491197322b65f2b737faa3b4d6c00a5530054cb74a8080f14c532",
+          "bytes": 13626,
+          "slots": 12
+        },
+        "24k": {
+          "file": "large_history-compact_24kb.json",
+          "sha256": "ba9432e7bb8491197322b65f2b737faa3b4d6c00a5530054cb74a8080f14c532",
+          "bytes": 13626,
+          "slots": 12
+        },
+        "32k": {
+          "file": "large_history-compact_32kb.json",
+          "sha256": "ba9432e7bb8491197322b65f2b737faa3b4d6c00a5530054cb74a8080f14c532",
+          "bytes": 13626,
+          "slots": 12
+        },
+        "standard": {
+          "file": "large_history-standard.json",
+          "sha256": "8ec02da4ea8aa0b8fbad70caabef48da13b5e942390d5001e50dfc7045585464",
+          "bytes": 18023,
+          "slots": 16
+        },
+        "extended": {
+          "file": "large_history-extended.json",
+          "sha256": "3afd92205e366be8ebef677e6237b1923f7e434a2633efd1165882064a9080a7",
+          "bytes": 24791,
+          "slots": 53
+        }
+      }
+    },
+    "F": {
+      "name": "기록 및 RPE 결측",
+      "inputs": {
+        "16k": {
+          "file": "irregular_missing-compact.json",
+          "sha256": "d0ec3eeeb4482e3c82bc9423f46062df0fa0c85524dfb7c0262089755412ae67",
+          "bytes": 9291,
+          "slots": 12
+        }
+      }
+    },
+    "G": {
+      "name": "근육 역할별 노출 차이",
+      "inputs": {
+        "16k": {
+          "file": "dense_multi_domain-compact.json",
+          "sha256": "881cf42b57c64ef47d248c075d64e34e79fb1c6a34b8fe0ca5ea9f937679a0bb",
+          "bytes": 14934,
+          "slots": 8
+        },
+        "24k": {
+          "file": "dense_multi_domain-compact_24kb.json",
+          "sha256": "a6998b7ea4ba75e1e2efd710747c4e84bbb45745f2f972a892d8d7fe95800998",
+          "bytes": 19447,
+          "slots": 12
+        },
+        "32k": {
+          "file": "dense_multi_domain-compact_32kb.json",
+          "sha256": "a6998b7ea4ba75e1e2efd710747c4e84bbb45745f2f972a892d8d7fe95800998",
+          "bytes": 19447,
+          "slots": 12
+        },
+        "standard": {
+          "file": "dense_multi_domain-standard.json",
+          "sha256": "9148b0df96c05ffd3bd72d3a72e86c87d8881c28fbbd4e7f0e36e27087e076a1",
+          "bytes": 31113,
+          "slots": 16
+        },
+        "extended": {
+          "file": "dense_multi_domain-extended.json",
+          "sha256": "40dc6ce054f179939f259c5b678ee8b80c3e8f44a607d3ecd8961ad90b4b37f9",
+          "bytes": 39092,
+          "slots": 18
+        }
+      }
+    },
+    "H": {
+      "name": "운동 구성 RPE와 동일 스쿼트 RPE",
+      "inputs": {
+        "16k": {
+          "file": "scoped/focused_badminton.json",
+          "sha256": "2a0e49217842ff3af6ed20db17728e29977aaa727a81488e98699250f10d6da8",
+          "bytes": 13607,
+          "slots": 3
+        }
+      }
+    },
+    "I": {
+      "name": "조직 상대 상태와 사전 기준",
+      "inputs": {
+        "16k": {
+          "file": "scoped/focused_tissue.json",
+          "sha256": "b0b89b70766ad4ae6127e67bc5807453658782ba50281a3acf2def3794a8ce57",
+          "bytes": 11149,
+          "slots": 3
+        }
+      }
+    },
+    "J": {
+      "name": "오늘 확정 운동과 완료일 비교",
+      "inputs": {
+        "16k": {
+          "file": "scoped/today_after.json",
+          "sha256": "6553b4da105ba678fc44993ec4fe394df186eb8d739a39f5e5735bd091fddc70",
+          "bytes": 8023,
+          "slots": 3
+        }
+      }
+    },
+    "K": {
+      "name": "이동 계획과 확인된 실제 수행",
+      "inputs": {
+        "16k": {
+          "file": "moved_plan-compact.json",
+          "sha256": "f7fe2a52022faeec4a0bb4acb6c3291b8e5f337c48bfec1655ee310bc42a3800",
+          "bytes": 9536,
+          "slots": 1
+        }
+      }
+    }
+  }
+}
