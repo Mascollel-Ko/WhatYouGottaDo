@@ -31,6 +31,7 @@ class CoachingTest(unittest.TestCase):
         data = json.dumps({"insight": "가" * 305, "evidence": [{"ref": "weekly.start", "fact": "확인"}]})
         self.assertTrue(coaching.response_fields(data, "v3-long")["length_ok"])
         self.assertTrue(coaching.response_fields(data, "v3-calibrated")["length_ok"])
+        self.assertTrue(coaching.response_fields(data, "v3-active")["length_ok"])
         self.assertFalse(coaching.response_fields(data, "v3-short")["length_ok"])
         self.assertEqual(coaching.response_fields("[]", "v3-long")["status"], "format_error")
         self.assertEqual(coaching.response_fields('{"insight":"가","evidence":[]}', "v3-long")["status"], "format_error")
@@ -41,9 +42,23 @@ class CoachingTest(unittest.TestCase):
 
     def test_calibration_only_adds_to_common_prompt(self):
         base = coaching.system_prompt("v3-long", ("fatigue",))
-        supplement = (coaching.PROMPTS / "calibration.txt").read_text(encoding="utf-8").strip()
-        calibrated = coaching.system_prompt("v3-calibrated", ("fatigue",))
-        self.assertEqual(calibrated.replace("\n\n" + supplement, "", 1), base)
+        for arm, file in coaching.SUPPLEMENTS.items():
+            with self.subTest(arm=arm):
+                supplement = (coaching.PROMPTS / file).read_text(encoding="utf-8").strip()
+                calibrated = coaching.system_prompt(arm, ("fatigue",))
+                self.assertEqual(calibrated.replace("\n\n" + supplement, "", 1), base)
+
+    def test_original_phase3_prompts_still_match_published_hashes(self):
+        original = coaching.lab.read_json(coaching.EXPERIMENT / "plan.json")
+        for job in original["initial_trials"] + original["calibration_trials"]:
+            system = coaching.system_prompt(job["arm"], job["modules"])
+            self.assertEqual(hashlib.sha256(system.encode()).hexdigest(), job["prompt_sha"])
+
+    def test_staged_coaching_keeps_original_active_directions(self):
+        first = (coaching.PROMPTS / coaching.SUPPLEMENTS["v3-active"]).read_text(encoding="utf-8").strip()
+        staged = (coaching.PROMPTS / coaching.SUPPLEMENTS["v3-active-staged"]).read_text(encoding="utf-8").strip()
+        self.assertTrue(staged.startswith(first + "\n\n"))
+        self.assertEqual([case for case, *_ in coaching.STAGED_COACHING], ["B", "J"])
 
 
 if __name__ == "__main__":

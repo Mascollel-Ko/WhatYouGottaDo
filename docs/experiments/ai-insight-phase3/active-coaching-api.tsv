@@ -1,0 +1,6 @@
+trial	case	arm	model	provider	status	prompt_tokens	completion_tokens	reasoning_tokens	latency_ms	cost_usd	insight_chars	payload_sha	prompt_sha
+18	B	v3-active	meta/muse-ember-1.1:free	Meta	ok	3570	442	82	5656	0	245	e08b5c4ecf5fb58147eedbee811f23e1c74950ab2b2fb15a6940ba1e861561b4	4c8f5d2c025aa668ca9f70af9eb7131cb43ad00832fe261f8b58f36baaa5b886
+19	C	v3-active	meta/muse-ember-1.1:free	Meta	ok	4007	464	86	6750	0	283	51a606eed08b3c69f42253e1ab5c0f869ef3f77304a0eb48ebc1d8c9a8eb7943	4c8f5d2c025aa668ca9f70af9eb7131cb43ad00832fe261f8b58f36baaa5b886
+20	J	v3-active	meta/muse-ember-1.1:free	Meta	ok	3026	541	161	5750	0	305	6553b4da105ba678fc44993ec4fe394df186eb8d739a39f5e5735bd091fddc70	f7ae877478ea5573e5db3b54391a4d87a846d76bd50675656c271b63a2668e8d
+21	B	v3-active-staged	meta/muse-ember-1.1:free	Meta	ok	3635	460	80	4453	0	292	e08b5c4ecf5fb58147eedbee811f23e1c74950ab2b2fb15a6940ba1e861561b4	2094a7422a023fae22e20b188b739350ae70eaae93457cd9bda82c8a06997667
+22	J	v3-active-staged	meta/muse-ember-1.1:free	Meta	ok	3091	619	225	5656	0	288	6553b4da105ba678fc44993ec4fe394df186eb8d739a39f5e5735bd091fddc70	3c1a01882d6395a769ead1e9b26f72ad04c21c546af1c16120eb37299f6a2f06

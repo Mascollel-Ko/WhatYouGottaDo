@@ -1,0 +1,82 @@
+{
+  "temperature": 0.2,
+  "reasoning": "minimal",
+  "max_output": 4096,
+  "trials": [
+    {
+      "trial": 18,
+      "case": "B",
+      "arm": "v3-active",
+      "level": "16k",
+      "modules": [
+        "strength"
+      ],
+      "model": "meta/muse-ember-1.1:free",
+      "provider_tag": "meta",
+      "payload_file": "matched_progress-compact.json",
+      "payload_sha": "e08b5c4ecf5fb58147eedbee811f23e1c74950ab2b2fb15a6940ba1e861561b4",
+      "prompt_sha": "4c8f5d2c025aa668ca9f70af9eb7131cb43ad00832fe261f8b58f36baaa5b886",
+      "prompt_bytes": 2307
+    },
+    {
+      "trial": 19,
+      "case": "C",
+      "arm": "v3-active",
+      "level": "16k",
+      "modules": [
+        "strength"
+      ],
+      "model": "meta/muse-ember-1.1:free",
+      "provider_tag": "meta",
+      "payload_file": "declining-compact.json",
+      "payload_sha": "51a606eed08b3c69f42253e1ab5c0f869ef3f77304a0eb48ebc1d8c9a8eb7943",
+      "prompt_sha": "4c8f5d2c025aa668ca9f70af9eb7131cb43ad00832fe261f8b58f36baaa5b886",
+      "prompt_bytes": 2307
+    },
+    {
+      "trial": 20,
+      "case": "J",
+      "arm": "v3-active",
+      "level": "16k",
+      "modules": [
+        "fatigue"
+      ],
+      "model": "meta/muse-ember-1.1:free",
+      "provider_tag": "meta",
+      "payload_file": "scoped/today_after.json",
+      "payload_sha": "6553b4da105ba678fc44993ec4fe394df186eb8d739a39f5e5735bd091fddc70",
+      "prompt_sha": "f7ae877478ea5573e5db3b54391a4d87a846d76bd50675656c271b63a2668e8d",
+      "prompt_bytes": 2338
+    },
+    {
+      "trial": 21,
+      "case": "B",
+      "arm": "v3-active-staged",
+      "level": "16k",
+      "modules": [
+        "strength"
+      ],
+      "model": "meta/muse-ember-1.1:free",
+      "provider_tag": "meta",
+      "payload_file": "matched_progress-compact.json",
+      "payload_sha": "e08b5c4ecf5fb58147eedbee811f23e1c74950ab2b2fb15a6940ba1e861561b4",
+      "prompt_sha": "2094a7422a023fae22e20b188b739350ae70eaae93457cd9bda82c8a06997667",
+      "prompt_bytes": 2616
+    },
+    {
+      "trial": 22,
+      "case": "J",
+      "arm": "v3-active-staged",
+      "level": "16k",
+      "modules": [
+        "fatigue"
+      ],
+      "model": "meta/muse-ember-1.1:free",
+      "provider_tag": "meta",
+      "payload_file": "scoped/today_after.json",
+      "payload_sha": "6553b4da105ba678fc44993ec4fe394df186eb8d739a39f5e5735bd091fddc70",
+      "prompt_sha": "3c1a01882d6395a769ead1e9b26f72ad04c21c546af1c16120eb37299f6a2f06",
+      "prompt_bytes": 2647
+    }
+  ]
+}
