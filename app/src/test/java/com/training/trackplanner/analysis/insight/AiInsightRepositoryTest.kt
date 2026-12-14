@@ -245,7 +245,7 @@ class AiInsightRepositoryTest {
             val different = shortWeeks.first { row ->
                 kotlin.math.abs(row.performanceIndex - longWeeks.getValue(row.weekStart).performanceIndex) > .01
             }
-            val normalization = File("build/reports/ai-insight-v3/normalization.tsv")
+            val normalization = File("build/reports/ai-insight-v3").apply { mkdirs() }.resolve("normalization.tsv")
             normalization.writeText("weekStart\tdashboardIndex\tlongIndex\n" +
                 "${different.weekStart}\t${different.performanceIndex}\t${longWeeks.getValue(different.weekStart).performanceIndex}\n")
             assertTrue(extended.getAsJsonObject("context").has("strengthIndexInputStart"))
