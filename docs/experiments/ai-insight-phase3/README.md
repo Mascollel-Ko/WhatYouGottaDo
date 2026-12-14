@@ -1,8 +1,10 @@
 # AI Insight Phase 3 코칭 프롬프트 실험
 
-## 결론
+## 현재 코칭 정책
 
-판단 중심 v3는 어떤 중량을 유지하고 다음 세션에서 무엇을 확인할지 더 자주 설명했다. 그러나 운동 기록이 적거나 원인이 확인되지 않은 사례에서도 고정 세트 수·빈도·증량폭을 권했다. 짧은 공통 보강 지시를 추가한 뒤 일부 처방은 완화됐을 뿐, 근거 부족과 수치 오류가 남았다. 기존 v2를 품질 기준선으로 유지하고, 보강한 v3를 다음 검증 후보로 권한다. 실제 사용자 데이터 연동과 제품용 프롬프트 확정은 보류한다.
+구체적인 증량폭, 반복·세트, 목표 RPE, 빈도, 운동 구성과 세션 조정은 실제 기록을 바탕으로 제안할 수 있다. 과거 기록의 사실 판단과 다음 훈련의 처방 제안을 각각 평가한다. [정책 변경과 기존 24건 재평가](active-coaching-policy.md), [현재 보강 프롬프트](prompts-v3/calibration.txt), [추가 실제 응답 5건](active-coaching-responses.md).
+
+아래 초기 실험의 측정치와 실제 원문은 기존 호출을 설명한다. 답변별 코칭 판단에는 [현재 평가 기준](rubric.md)과 [새 채점표](active-coaching-review.tsv)를 적용한다.
 
 ## 사용한 입력과 실행 조건
 
@@ -24,9 +26,11 @@
 
 A와 F의 단독 길이 비교에서는 v3 두 조건의 입력이 각각 합계 8,760토큰으로 같고, 실제 문자 중앙값은 216자에서 280.5자로 늘었다. 긴 답변은 맥락을 덧붙였지만 기록이 부족한 F의 볼륨·빈도 조정이 그만큼 근거에 가까워지지는 않았다. 짧은 F에도 3세트와 2.5kg 증량이 등장했다. 조언의 안전성과 적합성은 출력 글자 수만으로 확보할 수 없다. **200–400자는 추가 검증용 상한으로 유지**하며 최적 길이 확정은 보류한다.
 
-## 판단과 사실을 나눠 본 결과
+## 초기 Phase 3에서 사용한 평가
 
-| 사례 | 관찰된 개선과 남은 문제 |
+이 절의 판단은 당시 채점의 기록이다. 새로운 숫자를 제안했다는 이유로 낮춘 판정은 현재 평가에 적용하지 않는다.
+
+| 사례 | 당시 관찰과 평가 |
 | --- | --- |
 | A 병행 | 병행 유지와 스쿼트·벤치의 다른 방향을 설명했다. 배드민턴 다음 날 고강도 하체를 피하라는 지시는 특정 세션 간섭을 확인한 근거보다 강했다. |
 | B 근력 | 같은 92kg에서 5→7회와 RPE 8.5를 다음 중량 유지 방향과 연결했다. 기본 v3의 92kg 3세트·95kg·주 2회는 기록 두 번으로 정할 수 없다. 보강 뒤 95kg와 주 2회는 빠졌으나 2~3세트·RPE 8~9는 남았다. |
@@ -43,9 +47,9 @@ JSON 형식은 신규 17건이 모두 준수했다. 수치·기간·추정 분�
 ## 파일과 재현
 
 - [실제 응답 원문과 사례별 비교](responses.md)
-- [평가 기준](rubric.md) 및 [응답별 코칭 검토](coaching-review.tsv)
+- [현재 평가 기준](rubric.md) · [초기 코칭 채점](coaching-review.tsv) · [수정 정책 채점](active-coaching-review.tsv)
 - [API 사용량·비용·지연](api-metrics.tsv) · [프롬프트 길이·토큰](prompt-tokens.tsv) · [호출·입력 해시](plan.json)
-- [공통](prompts-v3/common.txt) · [공통 보강](prompts-v3/calibration.txt) · [출력 형식](prompts-v3/output_format.txt) 및 같은 폴더의 영역별 모듈
+- [공통](prompts-v3/common.txt) · [초기 공통 보강](prompts-v3/calibration-phase3.txt) · [현재 공통 보강](prompts-v3/calibration.txt) · [출력 형식](prompts-v3/output_format.txt) 및 같은 폴더의 영역별 모듈
 
 새 실험 도구의 로컬 단위 테스트 7건과 12개 초기 입력·5개 추가 입력을 원본 해시로 점검했다. 기존 Android·B-Coach·요약 엔진 검증은 반복 실행하지 않았다. GitHub 기본 CI 정책은 유지한다.
 
@@ -54,6 +58,8 @@ python -m unittest discover -s scripts -p test_ai_insight_coaching_eval.py
 python scripts/ai_insight_coaching_eval.py --fixtures PATH_TO_PHASE2_PAYLOADS --output PATH_TO_ARTIFACTS --dry-run
 python scripts/ai_insight_coaching_eval.py --fixtures PATH_TO_PHASE2_PAYLOADS --output PATH_TO_ARTIFACTS
 python scripts/ai_insight_coaching_eval.py --fixtures PATH_TO_PHASE2_PAYLOADS --output PATH_TO_ARTIFACTS --stage calibration
+python scripts/ai_insight_coaching_eval.py --fixtures PATH_TO_PHASE2_PAYLOADS --output PATH_TO_ARTIFACTS --stage active-coaching
+python scripts/ai_insight_coaching_eval.py --fixtures PATH_TO_PHASE2_PAYLOADS --output PATH_TO_ARTIFACTS --stage staged-coaching
 ```
 
 실제 호출에는 기존 Phase 2와 같은 외부 파일 또는 환경변수의 사용자 실험용 API 키가 필요하다. 원본 기록 대신 Phase 2 manifest와 해시가 일치하는 합성 입력만 사용할 수 있다.

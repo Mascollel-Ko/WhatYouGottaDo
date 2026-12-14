@@ -40,6 +40,26 @@ CALIBRATION = (
     ("E", "v3-calibrated", ("TRAINING",), False),
     ("J", "v3-calibrated", ("FATIGUE",), False),
 )
+ACTIVE_COACHING = (
+    ("B", "v3-active", ("STRENGTH",), False),
+    ("C", "v3-active", ("STRENGTH",), False),
+    ("J", "v3-active", ("FATIGUE",), False),
+)
+STAGED_COACHING = (
+    ("B", "v3-active-staged", ("STRENGTH",), False),
+    ("J", "v3-active-staged", ("FATIGUE",), False),
+)
+STAGES = {
+    "initial": (TRIALS, 1, "plan.json"),
+    "calibration": (CALIBRATION, len(TRIALS) + 1, "plan-calibration.json"),
+    "active-coaching": (ACTIVE_COACHING, len(TRIALS) + len(CALIBRATION) + 1, "plan-active-coaching.json"),
+    "staged-coaching": (STAGED_COACHING, len(TRIALS) + len(CALIBRATION) + len(ACTIVE_COACHING) + 1,
+                        "plan-staged-coaching.json"),
+}
+SUPPLEMENTS = {
+    "v3-calibrated": "calibration-phase3.txt", "v3-active": "active-coaching-initial.txt",
+    "v3-active-staged": "calibration.txt",
+}
 STOP = lab.STOP | {"provider_rate_limit"}
 
 
@@ -62,13 +82,13 @@ def system_prompt(arm, modules):
     texts = [(PROMPTS / f"{name}.txt").read_text(encoding="utf-8").strip() for name in parts]
     if arm == "v3-short":
         texts[-1] = texts[-1].replace("200~400자", "150~300자", 1)
-    elif arm == "v3-calibrated":
-        texts[0] += "\n\n" + (PROMPTS / "calibration.txt").read_text(encoding="utf-8").strip()
+    elif arm in SUPPLEMENTS:
+        texts[0] += "\n\n" + (PROMPTS / SUPPLEMENTS[arm]).read_text(encoding="utf-8").strip()
     return "\n\n".join(texts)
 
 
 def response_fields(content, arm):
-    low, high = (200, 400) if arm in {"v3-long", "v3-calibrated"} else (150, 300)
+    low, high = (200, 400) if arm == "v3-long" or arm in SUPPLEMENTS else (150, 300)
     try:
         response = json.loads(content)
     except (TypeError, ValueError):
@@ -104,7 +124,7 @@ def setup(fixtures, output, stage):
     manifest = lab.read_json(lab.DOCS / "manifest.json")
     model = manifest["models"]["muse_meta"]
     jobs = []
-    trials, start = (TRIALS, 1) if stage == "initial" else (CALIBRATION, len(TRIALS) + 1)
+    trials, start, plan_name = STAGES[stage]
     for index, (case, arm, domains, hypertrophy) in enumerate(trials, start):
         level = "extended" if case == "E" else "16k"
         spec = manifest["cases"][case]["inputs"][level]
@@ -119,7 +139,6 @@ def setup(fixtures, output, stage):
         }
         jobs.append((description, prompt, raw))
     output.mkdir(parents=True, exist_ok=True)
-    plan_name = "plan.json" if stage == "initial" else "plan-calibration.json"
     (output / plan_name).write_text(json.dumps({
         "temperature": 0.2, "reasoning": "minimal", "max_output": lab.MAX_OUTPUT,
         "trials": [m for m, _, _ in jobs],
@@ -169,7 +188,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fixtures", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--stage", choices=("initial", "calibration"), default="initial")
+    parser.add_argument("--stage", choices=STAGES, default="initial")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     try:
