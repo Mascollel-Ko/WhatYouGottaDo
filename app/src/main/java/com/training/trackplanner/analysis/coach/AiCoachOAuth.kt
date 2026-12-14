@@ -1,0 +1,151 @@
+package com.training.trackplanner.analysis.coach
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import java.io.Closeable
+import java.io.InputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.SocketTimeoutException
+import java.net.URI
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
+import java.util.concurrent.TimeUnit
+
+/** The documented HTTP loopback exception. Only the browser on this device can reach this listener. */
+internal class AiCoachOAuth private constructor(
+    private val listener: ServerSocket,
+    private val korean: Boolean
+) : Closeable {
+    private val verifier = randomToken()
+    private val state = randomToken()
+    private val deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(10)
+    private val host = "127.0.0.1:" + listener.localPort
+    private val callback = "http://$host$CALLBACK_PATH"
+
+    val authorizationUrl: String = "https://openrouter.ai/auth?callback_url=" + form(callback) +
+        "&code_challenge=" + challenge(verifier) + "&code_challenge_method=S256&state=" + form(state) +
+        "&key_label=WhatYouGottaDo%20AI%20Coach"
+
+    suspend fun connect(remote: AiCoachRemote): String =
+        remote.exchange(awaitCode(), verifier)
+
+    private suspend fun awaitCode(): String = withContext(Dispatchers.IO) {
+        while (System.nanoTime() < deadline) {
+            currentCoroutineContext().ensureActive()
+            val socket = try {
+                listener.accept()
+            } catch (_: SocketTimeoutException) {
+                continue
+            }
+            val accepted = socket.use {
+                it.soTimeout = 1800
+                try {
+                    val input = it.getInputStream().buffered()
+                    val request = line(input)
+                    var hostValue: String? = null
+                    for (i in 1..32) {
+                        val header = line(input)
+                        if (header.isEmpty()) break
+                        if (header.startsWith("Host:", ignoreCase = true)) {
+                            if (hostValue != null) return@use null
+                            hostValue = header.substringAfter(':').trim()
+                        }
+                        if (i == 32) return@use null
+                    }
+                    val code = if (hostValue == host) acceptedCode(request, state) else null
+                    val response = browserPage(code != null, korean)
+                    it.getOutputStream().apply { write(response); flush() }
+                    code
+                } catch (_: java.io.IOException) {
+                    null
+                }
+            }
+            if (accepted != null) {
+                close()
+                return@withContext accepted
+            }
+        }
+        throw AiCoachFailure(AiCoachError.Account)
+    }
+
+    override fun close() {
+        listener.close()
+    }
+
+    companion object {
+        const val BACK_TO_APP = "com.whatyougottado.app://coach/open"
+        private const val CALLBACK_PATH = "/openrouter/callback"
+        private val entropy = SecureRandom()
+
+        fun open(korean: Boolean): AiCoachOAuth {
+            val listener = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))
+            listener.soTimeout = 750
+            return AiCoachOAuth(listener, korean)
+        }
+
+        internal fun challenge(verifier: String): String = Base64.getUrlEncoder().withoutPadding().encodeToString(
+            MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.UTF_8))
+        )
+
+        internal fun acceptedCode(request: String, state: String): String? {
+            val parts = request.split(' ')
+            if (parts.size != 3 || parts[0] != "GET" || parts[2] !in setOf("HTTP/1.0", "HTTP/1.1")) return null
+            val target = runCatching { URI(parts[1]) }.getOrNull() ?: return null
+            if (target.isAbsolute || target.rawAuthority != null || target.rawFragment != null ||
+                target.rawPath != CALLBACK_PATH
+            ) return null
+            val query = target.rawQuery ?: return null
+            val claims = mutableMapOf<String, String>()
+            for (pair in query.split('&')) {
+                val key = pair.substringBefore('=')
+                if (key !in setOf("state", "code") || key in claims || '=' !in pair) return null
+                claims[key] = runCatching {
+                    URLDecoder.decode(pair.substringAfter('='), Charsets.UTF_8.name())
+                }.getOrNull() ?: return null
+            }
+            val observed = claims["state"] ?: return null
+            if (!MessageDigest.isEqual(state.toByteArray(Charsets.UTF_8), observed.toByteArray(Charsets.UTF_8))) return null
+            return claims["code"]?.takeIf { it.matches(Regex("[A-Za-z0-9._~-]{8,1024}")) }
+        }
+
+        private fun randomToken(): String = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(ByteArray(32).also(entropy::nextBytes))
+
+        private fun form(text: String) = URLEncoder.encode(text, Charsets.UTF_8.name())
+
+        private fun line(input: InputStream): String {
+            val line = StringBuilder()
+            repeat(4096) {
+                val next = input.read()
+                if (next == 10) return line.toString().removeSuffix("\r")
+                if (next !in 32..126 && next != 13) throw java.io.IOException()
+                line.append(next.toChar())
+            }
+            throw java.io.IOException()
+        }
+
+        private fun browserPage(valid: Boolean, korean: Boolean): ByteArray {
+            val message = when {
+                valid && korean -> "앱으로 돌아가 연결 결과를 확인하세요."
+                valid -> "Return to the app to check your connection."
+                korean -> "이 연결 요청을 확인할 수 없습니다."
+                else -> "This connection request could not be verified."
+            }
+            val back = if (korean) "앱으로 돌아가기" else "Return to app"
+            val html = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>" +
+                "<title>WhatYouGottaDo</title><p>$message</p><p><a href='$BACK_TO_APP'>$back</a></p>"
+            val bytes = html.toByteArray(Charsets.UTF_8)
+            val status = if (valid) "200 OK" else "400 Bad Request"
+            val headers = "HTTP/1.1 $status\r\nContent-Type: text/html; charset=UTF-8\r\nCache-Control: no-store\r\n" +
+                "Referrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; frame-ancestors 'none'\r\n" +
+                "Connection: close\r\nContent-Length: " + bytes.size + "\r\n\r\n"
+            return headers.toByteArray(Charsets.UTF_8) + bytes
+        }
+    }
+}

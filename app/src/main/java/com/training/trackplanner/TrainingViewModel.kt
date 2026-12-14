@@ -1,5 +1,10 @@
 package com.training.trackplanner
 
+import com.training.trackplanner.analysis.coach.AiCoachController
+import com.training.trackplanner.analysis.coach.AiCoachLocalStore
+import com.training.trackplanner.analysis.coach.AiCoachPrompt
+import com.training.trackplanner.analysis.coach.OpenRouterAiCoach
+import com.training.trackplanner.analysis.coach.toCoachInput
 import com.training.trackplanner.data.EffectiveMuscleMetadata
 import com.training.trackplanner.data.program.legacy.LegacyAutoRequest
 import com.training.trackplanner.data.program.legacy.LegacyAutoSkeleton
@@ -114,6 +119,22 @@ class TrainingViewModel(application: Application) : AndroidViewModel(application
         communityActivityPublisher = publisher
     }
     private val repository = TrainingRepository(TrainingDatabase.get(application), application)
+    internal val aiCoach by lazy {
+        AiCoachController(
+            scope = viewModelScope,
+            store = AiCoachLocalStore(application),
+            remote = OpenRouterAiCoach(),
+            capture = { request -> repository.aiInsightSnapshot(request).toCoachInput() },
+            prompt = { domain, korean ->
+                AiCoachPrompt.compose(domain, korean) { name ->
+                    application.assets.open("ai-coach/$name").bufferedReader(Charsets.UTF_8).use { it.readText() }
+                }
+            },
+            revisions = repository.observeCloudBackupState().map { state ->
+                state?.let { it.localRevision.toString() + ":" + it.lastLocalChangeAt }
+            }
+        )
+    }
     private val communityDatabase = TrainingDatabase.get(application)
     private val authSessionManager = CloudAuthSessionManager.forApplication(application)
     private val authRepository = CloudAuthRepository(application, sessionManager = authSessionManager)

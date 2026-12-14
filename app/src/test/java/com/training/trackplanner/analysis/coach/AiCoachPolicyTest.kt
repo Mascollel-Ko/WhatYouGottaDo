@@ -1,0 +1,197 @@
+package com.training.trackplanner.analysis.coach
+
+import com.google.gson.JsonObject
+import com.training.trackplanner.analysis.insight.AiInsightPayload
+import com.training.trackplanner.analysis.insight.AiInsightSnapshot
+import com.training.trackplanner.analysis.insight.insightSha256
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import java.net.URI
+import java.net.URLDecoder
+import javax.net.SocketFactory
+
+private val route = AiCoachRoute("sample/coach:free", "sample/coach-2026", "test/fp4", "Test")
+private const val FAKE_KEY = "sk-or-v1-test-not-a-credential-123"
+private val message = (
+    "이전 완료 기간보다 확정 운동일이 늘었습니다. 기록에서 확인한 스쿼트 수행을 기준으로 반복과 목표 강도를 함께 비교하세요. " +
+        "다음 운동에서 같은 자세와 여유 반복을 유지한다면 95kg을 시도할 수 있습니다. 이번 주 기록에 남은 변화도 함께 확인하세요. "
+).repeat(2).trim()
+
+internal fun coachFixture(data: String): AiInsightPayload = AiInsightPayload(
+    data, data.toByteArray(Charsets.UTF_8).size, 0, insightSha256(data)
+)
+
+internal fun coachInput(): AiCoachVerifiedInput = AiCoachInputPolicy.inspect(coachFixture(
+    """{"schemaVersion":"${AiInsightSnapshot.SCHEMA_VERSION}","summaryEngineVersion":"${AiInsightSnapshot.ENGINE_VERSION}",
+        "privacyPolicy":"EXTERNAL_DEFAULT_V1","context":{"firstWorkoutDate":"2025-11-01"},
+        "periods":{"windows":[{"comparison":{"confirmed":[5,25]}}]},
+        "evidence":{"exercises":[{"sessions":[{"date":"2026-12-05","setCount":1,"sets":[[7,92,null,null,8.5,"SET"]]}]}]}}"""
+))
+
+class AiCoachPolicyTest {
+    @Test fun oauthVerifierAndCallback() {
+        assertEquals("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+            AiCoachOAuth.challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"))
+        val path = "GET /openrouter/callback?code=mock-code-123&state="
+        assertEquals("mock-code-123", AiCoachOAuth.acceptedCode(path + "valid HTTP/1.1", "valid"))
+        assertNull(AiCoachOAuth.acceptedCode(path + "wrong HTTP/1.1", "valid"))
+        assertNull(AiCoachOAuth.acceptedCode(path + "valid&state=valid HTTP/1.1", "valid"))
+        assertNull(AiCoachOAuth.acceptedCode(path + "valid#fragment HTTP/1.1", "valid"))
+        assertNull(AiCoachOAuth.acceptedCode(path.replace("/openrouter/callback", "/wrong") + "valid HTTP/1.1", "valid"))
+    }
+
+    @Test fun loopbackRejectsWrongHostAndStateThenConsumesCorrectCodeOnce() = runBlocking<Unit> {
+        AiCoachOAuth.open(false).use { oauth ->
+            val url = URI(oauth.authorizationUrl).rawQuery.split('&').associate {
+                it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8")
+            }
+            val callback = URI(checkNotNull(url["callback_url"]))
+            val validState = checkNotNull(url["state"])
+            val challenge = checkNotNull(url["code_challenge"])
+            var exchanges = 0
+            val remote = object : AiCoachRemote {
+                override suspend fun exchange(code: String, verifier: String): String {
+                    assertEquals("fake-callback-code", code)
+                    assertEquals(challenge, AiCoachOAuth.challenge(verifier))
+                    exchanges++
+                    return FAKE_KEY
+                }
+                override suspend fun preflight(key: String): AiCoachRoute = error("No inference during OAuth")
+                override suspend fun evaluate(
+                    key: String, route: AiCoachRoute, input: AiCoachVerifiedInput, prompt: String,
+                    korean: Boolean, beforePost: () -> Unit
+                ): AiCoachReply = error("No inference during OAuth")
+            }
+            fun send(host: String, state: String): String =
+                SocketFactory.getDefault().createSocket(callback.host, callback.port).use { socket ->
+                    socket.soTimeout = 2500
+                    socket.getOutputStream().write(("GET " + callback.path +
+                        "?code=fake-callback-code&state=$state HTTP/1.1\r\nHost: $host\r\n\r\n").toByteArray())
+                    socket.getInputStream().bufferedReader().readText()
+                }
+            val result = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { oauth.connect(remote) }
+            val host = callback.rawAuthority
+            assertTrue(send("localhost:" + callback.port, validState).startsWith("HTTP/1.1 400"))
+            assertTrue(send(host, "tampered").startsWith("HTTP/1.1 400"))
+            val accepted = send(host, validState)
+            assertTrue(accepted.startsWith("HTTP/1.1 200"))
+            assertTrue(accepted.contains("Cache-Control: no-store"))
+            assertTrue(accepted.contains(AiCoachOAuth.BACK_TO_APP))
+            assertFalse(accepted.contains("fake-callback-code"))
+            assertFalse(accepted.contains(validState))
+            assertEquals(FAKE_KEY, result.await())
+            assertEquals(1, exchanges)
+            assertThrows(java.net.ConnectException::class.java) { send(host, validState) }
+        }
+    }
+
+    @Test fun rejectsSecretsPrivateFieldsMismatchedHashAndMissingRecords() {
+        val fixture = coachInput().payload
+        assertEquals(AiCoachError.InputRejected, failure {
+            AiCoachInputPolicy.inspect(fixture.copy(payloadFingerprint = "wrong"))
+        })
+        for (privateField in listOf("\"email\":\"fixture\"", "\"memo\":\"fixture\"", "\"label\":\"example@test.test\"")) {
+            assertEquals(AiCoachError.InputRejected, failure {
+                AiCoachInputPolicy.inspect(coachFixture(fixture.json.replace("\"context\":{", "\"context\":{$privateField,")))
+            })
+        }
+        assertEquals(AiCoachError.NoRecords, failure {
+            AiCoachInputPolicy.inspect(coachFixture(fixture.json.replace("\"firstWorkoutDate\":\"2025-11-01\"", "")))
+        })
+    }
+
+    @Test fun validatesEvidenceAndAllowsNewCoachingNumbers() {
+        val input = coachInput().data
+        val set = "/evidence/exercises/0/sessions/0/sets/0"
+        assertEquals(message, AiCoachResponsePolicy.insight(content("운동일이 5일 증가"), input, true))
+        assertEquals(message, AiCoachResponsePolicy.insight(content("2026-12-05 스쿼트 92kg 7회 RPE 8.5 1세트", set), input, true))
+        for (invalid in listOf(
+            content("운동일이 4일 증가"), content("운동일이 5일 감소"),
+            content("2026-12-04 스쿼트 92kg 7회 RPE 8.5", set),
+            content("7회", "/evidence/sets/5"), content("92kg", "/"), "{}"
+        )) assertEquals(AiCoachError.Response, failure { AiCoachResponsePolicy.insight(invalid, input, true) })
+    }
+
+    @Test fun noReviewedRouteStopsBeforeAnyNetworkCall() = runBlocking {
+        val gateway = OpenRouterAiCoach(object : AiCoachTransport {
+            override suspend fun request(path: String, key: String?, body: JsonObject?, beforePost: () -> Unit): JsonObject =
+                error("Unexpected network request")
+        })
+        assertEquals(AiCoachError.PrivacyUnavailable, runCatching { gateway.preflight(FAKE_KEY) }
+            .exceptionOrNull().let { (it as AiCoachFailure).error })
+    }
+
+    @Test fun preflightChecksPricesZdrAndLiveEndpointAndPostVerifiesUsage() = runBlocking {
+        var safe = true
+        var cost = "0"
+        var byok = "false"
+        var callCount = 0
+        var beforeSend = 0
+        val transport = object : AiCoachTransport {
+            override suspend fun request(path: String, key: String?, body: JsonObject?, beforePost: () -> Unit): JsonObject {
+                val prices = """{"prompt":"0","completion":"0","request":"0"}"""
+                val endpoint = """{"model_id":"sample/coach:free","name":"Test | sample/coach-2026:free",
+                    "tag":"test/fp4","provider_name":"Test","pricing":$prices,"safety_retention":${!safe},
+                    "status":0,"context_length":65536,
+                    "supported_parameters":["temperature","max_tokens","structured_outputs","response_format"]}"""
+                val response = when (path) {
+                    "key" -> "{}"
+                    "models" -> """{"data":[{"id":"sample/coach:free","canonical_slug":"sample/coach-2026","pricing":$prices}]}"""
+                    "endpoints/zdr" -> """{"data":[$endpoint]}"""
+                    "models/sample/coach:free/endpoints" -> """{"data":{"endpoints":[$endpoint]}}"""
+                    "chat/completions" -> {
+                        beforePost()
+                        callCount++
+                        assertNotNull(body?.obj("response_format")?.obj("json_schema")?.obj("schema"))
+                        val routing = checkNotNull(body?.obj("provider"))
+                        assertEquals("test/fp4", routing.getAsJsonArray("only").single().asString)
+                        assertEquals("deny", routing.text("data_collection"))
+                        assertEquals(true, routing.bool("zdr"))
+                        assertEquals(false, routing.bool("allow_fallbacks"))
+                        assertTrue(routing.getAsJsonObject("max_price").entrySet().all { it.value.asInt == 0 })
+                        return checkNotNull(jsonObject("""{"model":"sample/coach:free","provider":"Test",
+                            "choices":[{"finish_reason":"stop","message":{}}],
+                            "usage":{"cost":$cost,"is_byok":$byok}}""")).apply {
+                            getAsJsonArray("choices")[0].asJsonObject.getAsJsonObject("message")
+                                .addProperty("content", content("운동일이 5일 증가"))
+                        }
+                    }
+                    else -> error("Unexpected path: $path")
+                }
+                return checkNotNull(jsonObject(response))
+            }
+        }
+        val gateway = OpenRouterAiCoach(transport, listOf(route))
+        assertEquals(route, gateway.preflight(FAKE_KEY))
+        safe = false
+        assertEquals(AiCoachError.PrivacyUnavailable, (runCatching { gateway.preflight(FAKE_KEY) }
+            .exceptionOrNull() as AiCoachFailure).error)
+        assertEquals(message, gateway.evaluate(FAKE_KEY, route, coachInput(), "system", true) { beforeSend++ }.insight)
+        cost = "0.01"
+        assertEquals(AiCoachError.Response, (runCatching {
+            gateway.evaluate(FAKE_KEY, route, coachInput(), "system", true) { beforeSend++ }
+        }.exceptionOrNull() as AiCoachFailure).error)
+        cost = "0"
+        byok = "true"
+        assertEquals(AiCoachError.Response, (runCatching {
+            gateway.evaluate(FAKE_KEY, route, coachInput(), "system", true) { beforeSend++ }
+        }.exceptionOrNull() as AiCoachFailure).error)
+        assertEquals(3, callCount)
+        assertEquals(callCount, beforeSend)
+    }
+
+    private fun content(fact: String, ref: String = "/periods/windows/0/comparison/confirmed"): String =
+        JsonObject().apply {
+            addProperty("insight", message)
+            add("evidence", com.google.gson.JsonArray().apply {
+                add(JsonObject().apply {
+                    addProperty("ref", ref)
+                    addProperty("fact", fact)
+                })
+            })
+        }.toString()
+
+    private fun failure(block: () -> Unit) = assertThrows(AiCoachFailure::class.java, block).error
+}

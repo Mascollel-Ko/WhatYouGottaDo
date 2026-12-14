@@ -1,5 +1,7 @@
 package com.training.trackplanner.analysis.insight
 
+import com.training.trackplanner.analysis.coach.toCoachInput
+
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -168,7 +170,11 @@ class AiInsightRepositoryTest {
             assertEquals(0.0, first.getAsJsonObject("comparison").getAsJsonArray("completedSets")[1].asDouble, 0.0)
             assertTrue(periodWindow(json, 0, "current").get("badmintonMinutes").isJsonNull)
             val today = AiInsightRequest(now = now, zone = zone, domains = setOf(AiInsightDomain.STRENGTH))
-            val todayJson = document(repository.aiInsightSnapshot(today))
+            val todaySnapshot = repository.aiInsightSnapshot(today)
+            val todayJson = document(todaySnapshot)
+            val coachInput = todaySnapshot.toCoachInput()
+            assertEquals("EXTERNAL_DEFAULT_V1", coachInput.data.get("privacyPolicy").asString)
+            assertFalse(coachInput.payload.json.contains("fixture@example.invalid"))
             val periods = todayJson.getAsJsonObject("periods").getAsJsonArray("windows")
             val comparison = periods[0].asJsonObject.getAsJsonObject("comparison")
             assertEquals("AVAILABLE", comparison.get("quality").asString)
