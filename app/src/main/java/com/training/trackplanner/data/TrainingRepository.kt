@@ -694,10 +694,14 @@ class TrainingRepository internal constructor(
                     fun roles(role: CanonicalMuscleRole): List<String> =
                         lookup?.forRole(role).orEmpty().map { it.muscleCode }.distinct().sorted()
                     AiInsightExercise(approvedName, semantics, roles(CanonicalMuscleRole.PRIMARY),
-                        roles(CanonicalMuscleRole.SECONDARY), canonicalStrengthTarget = target != null)
+                        roles(CanonicalMuscleRole.SECONDARY), canonicalStrengthTarget = target != null,
+                        canonicalBadmintonDrill = badmintonObjectiveCatalog.relations(key).any {
+                            it.transferLevel.coefficient > 0.0
+                        })
                 },
-                trend = performanceTrendSummaryService.build(today = request.endDate),
-                fatigue = if (request.includes(AiInsightDomain.FATIGUE)) {
+                trend = performanceTrendSummaryService.build(today = request.endDate,
+                    insightStrengthWeeks = AiInsightSnapshot.STRENGTH_INPUT_WEEKS),
+                fatigue = if (request.includes(AiInsightDomain.FATIGUE) || request.includes(AiInsightDomain.BADMINTON)) {
                     analysisSummaryService.fatigueAnalysisHistory(today = request.endDate)
                 } else emptyList(),
                 tissue = if (request.includes(AiInsightDomain.TISSUE)) {
@@ -705,8 +709,12 @@ class TrainingRepository internal constructor(
                 } else null,
                 goal = initialUserProfileDao.profile()?.primaryGoal?.takeIf { it in primaryGoalKeys && it != "MIXED" },
                 checkIns = dailyCheckInDao.between(request.endDate.minusDays(364).toString(), cutoff),
-                links = progression.links(),
-                prescriptions = progression.prescriptions(),
+                links = if (request.includes(AiInsightDomain.PLAN)) {
+                    val applications = progression.applications().filter { it.appliedAt <= request.referenceTime.toEpochMilli() }
+                        .map { it.id }.toSet()
+                    progression.links().filter { it.applicationId in applications }
+                } else emptyList(),
+                prescriptions = if (request.includes(AiInsightDomain.PLAN)) progression.prescriptions() else emptyList(),
                 suggestions = progression.suggestions(),
                 programs = db.programDao().allPrograms()
             )

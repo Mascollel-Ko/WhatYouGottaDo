@@ -1,5 +1,5 @@
 {
-  "registryVersion": "1.6.1",
+  "registryVersion": "1.6.2",
   "lastUpdated": "2026-12-14",
   "families": [
     {
@@ -2385,7 +2385,7 @@
       "familyId": "AI_INSIGHT",
       "titleKo": "AI Insight 데이터 요약 계약",
       "titleEn": "AI Insight Data Contract",
-      "currentVersion": "2.0.0",
+      "currentVersion": "3.0.0",
       "status": "ACTIVE",
       "implementationStatus": "PARTIALLY_IMPLEMENTED",
       "evidenceProfile": [
@@ -2394,16 +2394,19 @@
       ],
       "canonicalDocument": "insight/AI_INSIGHT_DATA_CONTRACT.md",
       "implementedFromAppVersion": "v0.5.1.5",
-      "lastAuditedCommit": "7469785c62866797282faf4c260bd72bf896d4c7",
+      "lastAuditedCommit": "e5e8d71cf374d07304f5a4732ff44f693c05f794",
       "sourceAnchors": [
         "app/src/main/java/com/training/trackplanner/data/TrainingRepository.kt",
         "app/src/main/java/com/training/trackplanner/analysis/insight/AiInsightSnapshot.kt",
         "app/src/main/java/com/training/trackplanner/analysis/insight/AiInsightSummary.kt",
         "app/src/main/java/com/training/trackplanner/analysis/insight/AiInsightMetrics.kt",
-        "app/src/main/java/com/training/trackplanner/analysis/insight/AiInsightRepresentation.kt"
+        "app/src/main/java/com/training/trackplanner/analysis/insight/AiInsightRepresentation.kt",
+        "app/src/main/java/com/training/trackplanner/analysis/insight/AiInsightHighlights.kt",
+        "app/src/main/java/com/training/trackplanner/data/PerformanceTrendSummaryService.kt"
       ],
       "testAnchors": [
-        "app/src/test/java/com/training/trackplanner/analysis/insight/AiInsightRepositoryTest.kt"
+        "app/src/test/java/com/training/trackplanner/analysis/insight/AiInsightRepositoryTest.kt",
+        "app/src/test/java/com/training/trackplanner/analysis/insight/AiInsightHighlightPolicyTest.kt"
       ],
       "authorityAssets": [
         "app/src/main/assets/strength_performance/strength_target_registry_v1.csv",

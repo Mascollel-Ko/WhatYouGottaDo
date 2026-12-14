@@ -40,7 +40,7 @@ internal fun insightMetrics(
     fun addTraining(id: String, name: String, observations: Map<LocalDate, Int>, definition: String) {
         put(id, InsightMetric(name, definition, "count",
             "Higher means more recorded training", "Sum across dates with records", "WorkoutDao.entriesWithSetsUntil",
-            "Unrecorded days may be rest or missing records", "AI-INSIGHT-DATA-CONTRACT/2.0.0",
+            "Unrecorded days may be rest or missing records", "AI-INSIGHT-DATA-CONTRACT/3.0.0",
             "OBSERVATION", observations.mapValues { it.value.toDouble() }))
     }
     addTraining("workoutDays", "Recorded workout days", dailyWorkouts.mapValues { 1 }, "Distinct dates with eligible confirmed work")
@@ -55,26 +55,34 @@ internal fun insightMetrics(
         val muscleMetrics = StrengthAndMuscleMetricSeriesBuilder.MuscleBucket.entries.flatMap {
             listOf(it.dailyMetric, it.threeDayMetric, it.sevenDayMetric)
         }
-        val hasStrengthEvidence = trend.strengthWeeks.any { it.effectiveSets > 0 }
+        val strengthWeeks = trend.strengthWeeks.filter { it.effectiveSets > 0 }
         val relevantMetrics = buildList {
-            if (hasStrengthEvidence) addAll(if (strengthDetail) performanceMetrics else performanceMetrics.take(1))
+            if (strengthWeeks.isNotEmpty()) addAll(if (strengthDetail) performanceMetrics else performanceMetrics.take(1))
             if (strengthDetail) addAll(coreMetrics + muscleMetrics)
         }
         relevantMetrics.forEach { id ->
             val desc = AnalysisMetricRegistry.descriptor(id) ?: return@forEach
-            val observations = trend.metricSeries[id].orEmpty().associate { it.weekStart to it.value?.finite() }
+            val observations = if (id in performanceMetrics) strengthWeeks.associate { week ->
+                val value = when (id) {
+                    TrendMetricId.STRENGTH_INTENSITY -> week.intensityIndex
+                    TrendMetricId.STRENGTH_VOLUME -> week.volumeIndex
+                    TrendMetricId.STRENGTH_EFFICIENCY -> week.efficiencyIndex
+                    else -> week.performanceIndex
+                }
+                week.weekStart to value.finite()
+            } else trend.metricSeries[id].orEmpty().associate { it.weekStart to it.value?.finite() }
             if (observations.values.none { it != null }) return@forEach
             val muscle = id in muscleMetrics
             val core = id.name.startsWith("CORE_")
             put(id.name, InsightMetric(desc.displayName, desc.description, desc.unit ?: "index",
                 "Higher indicates more of the described index", "Existing Monday-based weekly value",
-                "PerformanceTrendSummary.metricSeries", if (muscle || core)
-                    "Modeled training stimulus, not muscle mass or a count of hard sets"
-                else "An app index, not directly tested maximum strength",
-                if (muscle) "STRENGTH-VOLUME/1.7.0" else "AI-INSIGHT-DATA-CONTRACT/2.0.0",
+                if (id in performanceMetrics) "StrengthPerformanceIndexCalculator / AI 65-week input" else "PerformanceTrendSummary.metricSeries",
+                if (muscle || core) "Modeled stimulus, not muscle mass or hard sets"
+                else "One AI normalization window; dashboard scores may differ. No direct 1RM. 100 can be a neutral fallback.",
+                if (muscle) "STRENGTH-VOLUME/1.7.0" else "AI-INSIGHT-DATA-CONTRACT/3.0.0",
                 "PRODUCT_MODEL", observations, weekly = true,
-                compact = id in setOf(TrendMetricId.STRENGTH_PERFORMANCE, TrendMetricId.CORE_TOTAL_STIMULUS_WEEKLY,
-                    TrendMetricId.MUSCLE_QUADS_LOAD_DAILY, TrendMetricId.MUSCLE_BACK_LATS_LOAD_DAILY)))
+                compact = id == TrendMetricId.STRENGTH_PERFORMANCE ||
+                    (request.focuses(AiInsightDomain.STRENGTH) && id in performanceMetrics)))
         }
         val targets = mapOf(
             StrengthPerformanceRegistry.BACK_SQUAT.value to "squat",
@@ -86,14 +94,16 @@ internal fun insightMetrics(
             val key = targets[target.targetKey] ?: return@forEach
             val history = target.history.filter { trend.persistentStrengthPerformanceSummary.isInsightStrengthCurrent() &&
                 it.sourceEvidenceStatus == "AVAILABLE" && it.sessionDate <= request.endDate }
+            val latest = history.lastOrNull { it.posteriorMedianKg?.finite() != null }
+            val segment = history.filter { it.modelVersion == latest?.modelVersion && it.curveVersion == latest?.curveVersion }
                 .associate { it.sessionDate to it.posteriorMedianKg?.finite() }
-            if (history.values.none { it != null }) return@forEach
+            if (segment.values.none { it != null }) return@forEach
             put(key + "Estimated1Rm", InsightMetric("$key estimated strength", "Stored posterior median",
                 if (key == "weightedPullUp") "kg total system load" else "kg",
                 "Higher means greater estimated capacity for this canonical target",
                 "Latest dated posterior within each week", "PersistentStrengthTargetSummary.history",
                 "Model estimate with limited evidence; a measured maximum is a separate observation",
-                "STRENGTH-PROXY-PERFORMANCE/3.2.0", "MODEL_ESTIMATE", history))
+                "STRENGTH-PROXY-PERFORMANCE/3.2.0", "MODEL_ESTIMATE", segment))
         }
     }
     run {
@@ -125,10 +135,10 @@ internal fun insightMetrics(
             if (values.isEmpty()) continue
             put(id.name, InsightMetric(desc.displayName, desc.description, desc.unit ?: "index", "Higher means a higher observed value",
                 "Existing weekly summary of recorded attempts", "SmashSpeedMetricSeriesBuilder", "Depends on measurement and sample size",
-                "AI-INSIGHT-DATA-CONTRACT/2.0.0", "OBSERVATION", values, weekly = true, compact = false))
+                 "AI-INSIGHT-DATA-CONTRACT/3.0.0", "OBSERVATION", values, weekly = true, compact = true))
         }
     }
-    if (request.includes(AiInsightDomain.FATIGUE)) {
+    if (request.includes(AiInsightDomain.FATIGUE) || request.includes(AiInsightDomain.BADMINTON)) {
         val states = input.fatigue.map { it.state }.filter { firstObserved != null && it.date >= firstObserved }
         val axes = listOf(
             Triple("ofi", "Overall Fatigue Index", DailyFatigueState::overallFatigueIndex),

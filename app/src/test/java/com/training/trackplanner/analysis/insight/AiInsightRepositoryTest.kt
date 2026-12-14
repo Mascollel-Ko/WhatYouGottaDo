@@ -8,6 +8,9 @@ import com.google.gson.JsonParser
 import com.training.trackplanner.analysis.badminton.BadmintonPracticeCatalog
 import com.training.trackplanner.analysis.lab.AnalysisMetricRegistry
 import com.training.trackplanner.analysis.trends.TrendMetricId
+import com.training.trackplanner.analysis.trends.StrengthPerformanceIndexCalculator
+import com.training.trackplanner.analysis.trends.WeeklyAnalysisAggregator
+import com.training.trackplanner.analysis.trends.WeeklyAnalysisWindow
 import com.training.trackplanner.data.DailyCheckIn
 import com.training.trackplanner.data.InitialUserProfile
 import com.training.trackplanner.data.ProgramApplication
@@ -19,6 +22,7 @@ import com.training.trackplanner.data.ProgressionMode
 import com.training.trackplanner.data.ProgressionRole
 import com.training.trackplanner.data.ProgressionRule
 import com.training.trackplanner.data.SeedData
+import com.training.trackplanner.data.SmashSpeedRecord
 import com.training.trackplanner.data.TrainingDatabase
 import com.training.trackplanner.data.TrainingRepository
 import com.training.trackplanner.data.WorkoutEntry
@@ -47,7 +51,7 @@ class AiInsightRepositoryTest {
     private val request = AiInsightRequest(cutoff, now = now, zone = zone)
 
     @Test fun productionAuthoritiesProvideReviewableSyntheticPayloads() = runBlocking {
-        val reportDir = File("build/reports/ai-insight").apply { mkdirs() }
+        val reportDir = File("build/reports/ai-insight-v3").apply { mkdirs() }
         val entries = mutableListOf<String>()
         val fixtures = listOf("empty", "sparse", "strength", "badminton", "mixed", "long_progress", "recent_spike",
             "irregular_missing", "long_break", "declining", "manual_plan", "moved_plan", "unconfirmed",
@@ -120,9 +124,12 @@ class AiInsightRepositoryTest {
                     if (name == "moved_plan" || name == "manual_plan") {
                         val plan = json.getAsJsonObject("plan")
                         assertEquals(1, plan.get("knownOriginalSets").asInt)
-                        assertEquals(1, plan.get("changedTargetSets").asInt)
+                        assertEquals("ORIGINAL_APPLICATION_ONLY", plan.get("prescriptionBasis").asString)
+                        assertFalse(plan.has("changedTargetSets"))
+                        assertFalse(plan.has("currentPlannedSets"))
                         assertEquals(1, plan.get("linkedConfirmedSets").asInt)
-                        assertTrue(weekly.getAsJsonObject("values").has("linkedPlannedSets"))
+                        assertTrue(weekly.getAsJsonObject("values").has("linkedConfirmedSets"))
+                        assertFalse(weekly.getAsJsonObject("values").has("linkedPlannedSets"))
                     }
                     if (name == "load_semantics" && level == "EXTENDED") verifyLoadSemantics(json)
                     if (name == "badminton") assertFalse(json.getAsJsonObject("metricDictionary")
@@ -163,11 +170,160 @@ class AiInsightRepositoryTest {
             val today = AiInsightRequest(now = now, zone = zone, domains = setOf(AiInsightDomain.STRENGTH))
             val todayJson = document(repository.aiInsightSnapshot(today))
             val periods = todayJson.getAsJsonObject("periods").getAsJsonArray("windows")
-            assertEquals("INCOMPLETE_PERIOD", periods[0].asJsonObject.getAsJsonObject("comparison").get("quality").asString)
+            val comparison = periods[0].asJsonObject.getAsJsonObject("comparison")
+            assertEquals("AVAILABLE", comparison.get("quality").asString)
+            assertEquals(cutoff.toString(), todayJson.getAsJsonObject("periods").get("comparisonEnd").asString)
+            assertEquals(2, comparison.getAsJsonArray("current")[4].asInt)
+            assertEquals(2, comparison.getAsJsonArray("previous")[4].asInt)
+            assertFalse(periodWindow(todayJson, 0, "current").get("complete").asBoolean)
+            assertTrue(comparison.getAsJsonArray("current")[6].asBoolean)
             assertFalse(todayJson.getAsJsonObject("weekly").get("lastComplete").asBoolean)
             assertFalse(todayJson.has("tissue"))
             assertTrue(insightObject("missing" to Double.NaN).get("missing").isJsonNull)
         } finally { db.close() }
+    }
+
+    @Test fun todaySessionsAndCompletedComparisonsRemainIndependentAcrossMidnight() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, TrainingDatabase::class.java).build()
+        try {
+            db.exerciseDao().insertAll(SeedData.exercises(context))
+            val repository = TrainingRepository(db, context)
+            for (offset in listOf(0L, 3L, 7L, 13L)) lift(db, cutoff.minusDays(offset), 100.0)
+            val monday = cutoff.plusDays(1)
+            val scope = setOf(AiInsightDomain.FATIGUE)
+            suspend fun capture(day: LocalDate, hour: Int) = repository.aiInsightSnapshot(
+                AiInsightRequest(now = day.atTime(hour, 30).atZone(zone).toInstant(), zone = zone, domains = scope))
+            val sunday = document(capture(cutoff, 23))
+            assertEquals(cutoff.minusDays(1).toString(), sunday.getAsJsonObject("periods").get("comparisonEnd").asString)
+            assertFalse(sunday.getAsJsonObject("weekly").get("lastComplete").asBoolean)
+            val before = document(capture(monday, 0))
+            assertEquals(cutoff.toString(), before.getAsJsonObject("periods").get("comparisonEnd").asString)
+            var after = before
+            for (step in 1..2) {
+                lift(db, monday, 105.0)
+                after = document(capture(monday, 12))
+                assertEquals(periodWindow(before, 0, "current").get("completedSets").asInt + step,
+                    periodWindow(after, 0, "current").get("completedSets").asInt)
+                assertEquals(comparison(before), comparison(after))
+                assertTrue(after.getAsJsonObject("ofiAtCutoff").has("ofiLocal"))
+                assertEquals(7, after.getAsJsonObject("daily").get("count").asInt)
+            }
+            val next = document(capture(monday.plusDays(1), 0))
+            assertEquals(monday.toString(), next.getAsJsonObject("periods").get("comparisonEnd").asString)
+            assertTrue(comparison(before) != comparison(next))
+            writeExample("today_after", after)
+        } finally { db.close() }
+    }
+
+    @Test fun longStrengthUsesOneBoundedBasisAndActualObservations() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, TrainingDatabase::class.java).build()
+        try {
+            db.exerciseDao().insertAll(SeedData.exercises(context))
+            val repository = TrainingRepository(db, context)
+            populate(db, "large_history")
+            val scope = setOf(AiInsightDomain.STRENGTH)
+            val snapshot = repository.aiInsightSnapshot(AiInsightRequest(cutoff, scope, now, zone))
+            val standard = JsonParser.parseString(ready(snapshot.project(AiInsightLevel.STANDARD)).json).asJsonObject
+            val extended = JsonParser.parseString(ready(snapshot.project(AiInsightLevel.EXTENDED)).json).asJsonObject
+            for (id in listOf("STRENGTH_PERFORMANCE", "STRENGTH_INTENSITY", "STRENGTH_VOLUME", "STRENGTH_EFFICIENCY")) {
+                val short = standard.getAsJsonObject("weekly").getAsJsonObject("values").getAsJsonArray(id).toList()
+                val long = extended.getAsJsonObject("weekly").getAsJsonObject("values").getAsJsonArray(id).toList()
+                assertEquals(16, short.count { !it.isJsonNull })
+                assertEquals(53, long.count { !it.isJsonNull })
+                assertEquals(short, long.takeLast(short.size))
+            }
+            val dashboard = repository.performanceTrendSummary()
+            assertTrue(dashboard.strengthWeeks.size <= 12)
+            // Compare the same date and calculator with only the input window changed.
+            val exerciseMap = SeedData.exercises(context).associateBy { it.stableKey }
+            val workouts = db.workoutDao().entriesWithSetsUntil(cutoff.toString())
+            val calculator = StrengthPerformanceIndexCalculator()
+            val shortWeeks = calculator.calculate(WeeklyAnalysisAggregator().aggregate(cutoff, workouts, emptyList()),
+                exerciseMap, emptyList())
+            val longWeeks = calculator.calculate(WeeklyAnalysisAggregator(WeeklyAnalysisWindow.FULL_HISTORY, 65)
+                .aggregate(cutoff, workouts, emptyList()), exerciseMap, emptyList()).associateBy { it.weekStart }
+            val different = shortWeeks.first { row ->
+                kotlin.math.abs(row.performanceIndex - longWeeks.getValue(row.weekStart).performanceIndex) > .01
+            }
+            val normalization = File("build/reports/ai-insight-v3/normalization.tsv")
+            normalization.writeText("weekStart\tdashboardIndex\tlongIndex\n" +
+                "${different.weekStart}\t${different.performanceIndex}\t${longWeeks.getValue(different.weekStart).performanceIndex}\n")
+            assertTrue(extended.getAsJsonObject("context").has("strengthIndexInputStart"))
+            writeExample("focused_strength", document(snapshot))
+        } finally { db.close() }
+    }
+
+    @Test fun badmintonMeasurementsAndCanonicalDrillsAndRpeMatchArePreserved() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, TrainingDatabase::class.java).build()
+        try {
+            db.exerciseDao().insertAll(SeedData.exercises(context))
+            val repository = TrainingRepository(db, context)
+            val sport = AiInsightRequest(cutoff, setOf(AiInsightDomain.BADMINTON), now, zone)
+            db.smashSpeedDao().upsert(SmashSpeedRecord(date = cutoff.minusDays(15).toString(), speedKmh = 160.0))
+            val standalone = document(repository.aiInsightSnapshot(sport))
+            assertEquals(160.0, standalone.getAsJsonObject("weekly").getAsJsonObject("values")
+                .getAsJsonArray("SMASH_SPEED_BEST").first().asDouble, 0.0)
+            for ((i, kg) in listOf(100.0, 100.0, 105.0).withIndex()) {
+                lift(db, cutoff.minusWeeks((2 - i).toLong()), kg, rpe = listOf(8.0, 7.0, 9.0)[i])
+            }
+            lift(db, cutoff.minusDays(14), 60.0, "ex_a61f1e96", rpe = 4.0)
+            lift(db, cutoff.minusDays(2), 20.0, "dumbbell_single_leg_rdl", rpe = null, sessionRpe = 5.0)
+            lift(db, cutoff.minusDays(10), 10.0, "cable_hip_adduction", rpe = 6.0)
+            lift(db, cutoff.minusDays(3), 0.0, BadmintonPracticeCatalog.BADMINTON_STABLE_KEY, duration = 3600, category = "스포츠")
+            val json = document(repository.aiInsightSnapshot(sport))
+            val values = json.getAsJsonObject("weekly").getAsJsonObject("values")
+            assertTrue(values.has("badmintonObjective_ACCELERATION"))
+            assertTrue(values.has("SMASH_SPEED_BEST"))
+            assertTrue(values.has("ofi"))
+            val lifts = json.getAsJsonObject("evidence").getAsJsonArray("exercises").map { it.asJsonObject }
+            assertTrue(lifts.flatMap { it.getAsJsonArray("sessions").map { session -> session.asJsonObject } }
+                .any { session -> session.getAsJsonArray("sets").any { set ->
+                    set.asJsonArray[5].takeUnless { it.isJsonNull }?.asString == "SESSION"
+                } })
+            val squat = lifts.first { it.getAsJsonObject("comparison").has("rpeMatch") }
+            val match = squat.getAsJsonObject("comparison").getAsJsonObject("rpeMatch")
+            assertEquals(-1.0, match.get("delta").asDouble, 0.0)
+            assertEquals(100.0, match.get("recordedKg").asDouble, 0.0)
+            assertEquals("SET", match.get("source").asString)
+            val rpe = values.getAsJsonArray("strengthFirstSetRpe").filterNot { it.isJsonNull }
+            assertTrue(rpe.last().asDouble > rpe.first().asDouble)
+            writeExample("focused_badminton", json)
+            val tissueDoc = document(repository.aiInsightSnapshot(AiInsightRequest(cutoff, setOf(AiInsightDomain.TISSUE), now, zone)))
+            val tissue = tissueDoc.getAsJsonObject("tissue")
+            assertEquals(tissue.get("availableUnits").asInt, tissue.getAsJsonArray("current").size())
+            assertTrue(tissue.getAsJsonArray("current").size() > tissue.getAsJsonArray("items").size())
+            writeExample("focused_tissue", tissueDoc)
+        } finally { db.close() }
+    }
+
+    @Test fun historicalPlanHidesMutableTargetsButTodayShowsTargetAndActual() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, TrainingDatabase::class.java).build()
+        try {
+            db.exerciseDao().insertAll(SeedData.exercises(context))
+            val repository = TrainingRepository(db, context)
+            populate(db, "moved_plan")
+            val scope = setOf(AiInsightDomain.PLAN)
+            val historical = document(repository.aiInsightSnapshot(AiInsightRequest(cutoff, scope, now, zone)))
+                .getAsJsonObject("plan")
+            val oldExample = historical.getAsJsonArray("examples").first().asJsonObject
+            assertEquals(95.0, oldExample.get("originalKg").asDouble, 0.0)
+            assertFalse(oldExample.has("targetKg"))
+            assertFalse(oldExample.has("actual"))
+            val today = document(repository.aiInsightSnapshot(AiInsightRequest(domains = scope, now = now, zone = zone)))
+                .getAsJsonObject("plan")
+            val current = today.getAsJsonArray("examples").first().asJsonObject
+            assertEquals(1, today.get("changedTargetSets").asInt)
+            assertEquals(100.0, current.get("targetKg").asDouble, 0.0)
+            assertEquals(100.0, current.getAsJsonObject("actual").get("recordedKg").asDouble, 0.0)
+        } finally { db.close() }
+    }
+
+    private fun comparison(doc: JsonObject) =
+        doc.getAsJsonObject("periods").getAsJsonArray("windows")[0].asJsonObject.getAsJsonObject("comparison")
+
+    private fun writeExample(name: String, doc: JsonObject) {
+        val dir = File("build/reports/ai-insight-v3/scoped").apply { mkdirs() }
+        File(dir, "$name.json").writeText(doc.toString())
     }
 
     private suspend fun verifyMixed(repository: TrainingRepository, db: TrainingDatabase, snapshot: AiInsightSnapshot) {
@@ -259,7 +415,8 @@ class AiInsightRepositoryTest {
                 val id = lift(db, cutoff.minusDays(10), 100.0)
                 val dao = db.programProgressionDao()
                 dao.putApplication(ProgramApplication(id = "fixture-app", programStableKey = "PRIVATE_SENTINEL_PROGRAM",
-                    programName = "PRIVATE_SENTINEL", startDate = cutoff.minusDays(12).toString()))
+                    programName = "PRIVATE_SENTINEL", startDate = cutoff.minusDays(12).toString(),
+                    appliedAt = cutoff.minusDays(13).atStartOfDay(zone).toInstant().toEpochMilli()))
                 dao.putLink(ProgramWorkoutLink(id, "fixture-app", "PRIVATE_SENTINEL_PROGRAM", "PRIVATE_SENTINEL",
                     "PRIVATE_SENTINEL", 1, 1, "untracked", "PRIVATE_SENTINEL", 0, ProgressionRole.MAIN,
                     ProgressionMode.DIRECT, ProgressionBase.UNIFORM, null, false, ProgressionRule()))
@@ -327,11 +484,12 @@ class AiInsightRepositoryTest {
 
     private suspend fun lift(db: TrainingDatabase, day: LocalDate, kg: Double, key: String = "barbell_back_squat",
         rpe: Double? = 7.0, duration: Int = 0, category: String = "근력운동", reps: Int = 5,
-        confirmed: Boolean = true, state: ProgramLoadState = ProgramLoadState.EXPLICIT_LOAD): Long {
+        confirmed: Boolean = true, state: ProgramLoadState = ProgramLoadState.EXPLICIT_LOAD,
+        sessionRpe: Double? = null): Long {
         val time = day.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
         val dao = db.workoutDao()
         val id = dao.insertEntry(WorkoutEntry(date = day.toString(), exerciseStableKey = key, exerciseName = "PRIVATE_SENTINEL",
-            category = category, notes = "fixture@example.invalid", createdAt = time, performedAt = time,
+            category = category, notes = "fixture@example.invalid", rpe = sessionRpe, createdAt = time, performedAt = time,
             firstConfirmedAt = time.takeIf { confirmed }, completedAt = time.takeIf { confirmed }))
         dao.insertSet(WorkoutSet(entryId = id, setIndex = 1, reps = if (duration > 0) 0 else reps, weightKg = kg,
             rpe = rpe, seconds = duration, confirmed = confirmed, loadState = state))

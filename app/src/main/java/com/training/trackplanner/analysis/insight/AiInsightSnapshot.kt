@@ -54,7 +54,9 @@ internal class AiInsightRequest(
         require(domains.isNotEmpty())
     }
 
-    fun includes(domain: AiInsightDomain): Boolean = domain in domains
+    fun includes(domain: AiInsightDomain): Boolean = domain in domains || AiInsightDomain.TRAINING in domains
+
+    fun focuses(domain: AiInsightDomain): Boolean = domain in domains && AiInsightDomain.TRAINING !in domains
 }
 
 internal data class AiInsightExercise(
@@ -62,7 +64,8 @@ internal data class AiInsightExercise(
     val loadSemantics: StrengthLoadSemantics?,
     val primaryMuscles: List<String> = emptyList(),
     val secondaryMuscles: List<String> = emptyList(),
-    val canonicalStrengthTarget: Boolean = false
+    val canonicalStrengthTarget: Boolean = false,
+    val canonicalBadmintonDrill: Boolean = false
 )
 
 internal data class AiInsightInput(
@@ -132,9 +135,10 @@ internal class AiInsightSnapshot private constructor(
     }
 
     companion object {
-        const val SCHEMA_VERSION = "2.0.0"
-        const val ENGINE_VERSION = "1.1.0"
-        const val METRIC_VERSION = "1.1.0"
+        const val SCHEMA_VERSION = "3.0.0"
+        const val STRENGTH_INPUT_WEEKS = 65
+        const val ENGINE_VERSION = "1.2.0"
+        const val METRIC_VERSION = "1.2.0"
 
         fun build(request: AiInsightRequest, input: AiInsightInput): AiInsightSnapshot {
             val summary = AiInsightSummary(request, input)
