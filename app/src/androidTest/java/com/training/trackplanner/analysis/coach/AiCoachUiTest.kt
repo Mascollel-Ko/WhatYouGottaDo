@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.training.trackplanner.R
 import com.training.trackplanner.analysis.insight.AiInsightDomain
 import com.training.trackplanner.data.AndroidKeystoreSessionCipher
 import org.junit.Assert.*
@@ -44,6 +45,33 @@ import java.util.Locale
 @RunWith(AndroidJUnit4::class)
 class AiCoachUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun consentDisclosesMetaRetentionAndRequiresAnExplicitChoice() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        var confirmed = 0
+        var cancelled = 0
+        val opened = mutableListOf<String>()
+        compose.setContent {
+            MaterialTheme {
+                AiCoachConsentDialog({ confirmed++ }, { cancelled++ }, opened::add)
+            }
+        }
+        compose.onNodeWithText("Muse Ember 1.1", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.ai_coach_consent_retention))
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.ai_coach_provider_policy)).performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(AiCoachPrivacyPolicy.PROVIDER_POLICY), opened)
+            assertEquals(0, confirmed)
+        }
+        compose.onNodeWithText(context.getString(R.string.ai_coach_cancel)).performClick()
+        compose.runOnIdle {
+            assertEquals(1, cancelled)
+            assertEquals(0, confirmed)
+        }
+        compose.onNodeWithText(context.getString(R.string.ai_coach_agree)).performClick()
+        compose.runOnIdle { assertEquals(1, confirmed) }
+    }
 
     @Test fun narrowLayoutAnimationStagesAndResult() {
         val state = mutableStateOf(AiCoachState(ready = true, connected = true))

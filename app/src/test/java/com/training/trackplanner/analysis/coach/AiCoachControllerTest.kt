@@ -40,9 +40,15 @@ class AiCoachControllerTest {
         val first = AiCoachLocalStore(dir, fakeCipher)
         val second = AiCoachLocalStore(dir, fakeCipher)
         first.connect(key)
+        dir.resolve("consent").writeText("openrouter-zdr-v1")
+        assertFalse(second.hasConsent())
         first.setConsent(true)
         assertEquals(key, second.key())
         assertTrue(second.hasConsent())
+        second.setConsent(false)
+        assertFalse(first.hasConsent())
+        assertEquals(key, first.key())
+        first.setConsent(true)
         assertFalse(dir.resolve("key").readText().contains(key))
         val executor = Executors.newFixedThreadPool(4)
         try {
@@ -133,6 +139,13 @@ class AiCoachControllerTest {
                 assertEquals(1, reopened.remaining)
                 assertEquals(1, captures)
                 assertEquals(1, preflights)
+                controller.withdrawConsent()
+                controller.state.first { it.stage == AiCoachStage.Idle }
+                while (store.hasConsent()) kotlinx.coroutines.delay(1)
+                restored.request(true)
+                restored.state.first { it.stage == AiCoachStage.ConsentRequired }
+                assertEquals(1, preflights)
+                assertEquals(1, store.remaining(date))
             }
         } finally {
             scope.cancel()

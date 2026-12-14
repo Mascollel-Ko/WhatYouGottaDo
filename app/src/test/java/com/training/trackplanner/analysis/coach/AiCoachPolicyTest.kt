@@ -12,7 +12,7 @@ import java.net.URI
 import java.net.URLDecoder
 import javax.net.SocketFactory
 
-private val route = AiCoachRoute("sample/coach:free", "sample/coach-2026", "test/fp4", "Test")
+private val route = AiCoachPrivacyPolicy.route
 private const val FAKE_KEY = "sk-or-v1-test-not-a-credential-123"
 private val message = (
     "이전 완료 기간보다 확정 운동일이 늘었습니다. 기록에서 확인한 스쿼트 수행을 기준으로 반복과 목표 강도를 함께 비교하세요. " +
@@ -114,17 +114,23 @@ class AiCoachPolicyTest {
         )) assertEquals(AiCoachError.Response, failure { AiCoachResponsePolicy.insight(invalid, input, true) })
     }
 
-    @Test fun noReviewedRouteStopsBeforeAnyNetworkCall() = runBlocking {
+    @Test fun unverifiableFreePlanStopsBeforeCheckingModelsOrSendingRecords() = runBlocking {
         val gateway = OpenRouterAiCoach(object : AiCoachTransport {
-            override suspend fun request(path: String, key: String?, body: JsonObject?, beforePost: () -> Unit): JsonObject =
-                error("Unexpected network request")
+            override suspend fun request(path: String, key: String?, body: JsonObject?, beforePost: () -> Unit): JsonObject {
+                assertEquals("key", path)
+                assertEquals(FAKE_KEY, key)
+                assertNull(body)
+                return checkNotNull(jsonObject("""{"data":{"is_free_tier":false}}"""))
+            }
         })
-        assertEquals(AiCoachError.PrivacyUnavailable, runCatching { gateway.preflight(FAKE_KEY) }
+        assertEquals(AiCoachError.FreeAccountRequired, runCatching { gateway.preflight(FAKE_KEY) }
             .exceptionOrNull().let { (it as AiCoachFailure).error })
     }
 
-    @Test fun preflightChecksPricesZdrAndLiveEndpointAndPostVerifiesUsage() = runBlocking {
-        var safe = true
+    @Test fun consentedMetaStillRequiresFreePricingAndTheAccountFilteredModel() = runBlocking {
+        var allowed = true
+        var endpointPrice = "0"
+        var provider = "Meta"
         var cost = "0"
         var byok = "false"
         var callCount = 0
@@ -132,26 +138,33 @@ class AiCoachPolicyTest {
         val transport = object : AiCoachTransport {
             override suspend fun request(path: String, key: String?, body: JsonObject?, beforePost: () -> Unit): JsonObject {
                 val prices = """{"prompt":"0","completion":"0","request":"0"}"""
-                val endpoint = """{"model_id":"sample/coach:free","name":"Test | sample/coach-2026:free",
-                    "tag":"test/fp4","provider_name":"Test","pricing":$prices,"safety_retention":${!safe},
+                val endpointPrices = """{"prompt":"$endpointPrice","completion":"0","request":"0"}"""
+                val endpoint = """{"model_id":"${route.model}","name":"Meta | ${route.revision}:free",
+                    "tag":"meta","provider_name":"$provider","pricing":$endpointPrices,
                     "status":0,"context_length":65536,
-                    "supported_parameters":["temperature","max_tokens","structured_outputs","response_format"]}"""
+                    "supported_parameters":["temperature","max_tokens","structured_outputs","response_format","reasoning"]}"""
                 val response = when (path) {
-                    "key" -> "{}"
-                    "models" -> """{"data":[{"id":"sample/coach:free","canonical_slug":"sample/coach-2026","pricing":$prices}]}"""
-                    "endpoints/zdr" -> """{"data":[$endpoint]}"""
-                    "models/sample/coach:free/endpoints" -> """{"data":{"endpoints":[$endpoint]}}"""
+                    "key" -> """{"data":{"is_free_tier":true}}"""
+                    "models/user" -> {
+                        assertEquals(FAKE_KEY, key)
+                        if (allowed) """{"data":[{"id":"${route.model}","canonical_slug":"${route.revision}","pricing":$prices}]}"""
+                        else """{"data":[]}"""
+                    }
+                    "models/${route.model}/endpoints" -> """{"data":{"id":"${route.model}","endpoints":[$endpoint]}}"""
                     "chat/completions" -> {
                         beforePost()
                         callCount++
                         assertNotNull(body?.obj("response_format")?.obj("json_schema")?.obj("schema"))
                         val routing = checkNotNull(body?.obj("provider"))
-                        assertEquals("test/fp4", routing.getAsJsonArray("only").single().asString)
-                        assertEquals("deny", routing.text("data_collection"))
-                        assertEquals(true, routing.bool("zdr"))
+                        assertEquals(route.model, body?.text("model"))
+                        assertNull(body?.get("models"))
+                        assertEquals("minimal", body?.obj("reasoning")?.text("effort"))
+                        assertEquals("meta", routing.getAsJsonArray("only").single().asString)
+                        assertFalse(routing.has("data_collection"))
+                        assertFalse(routing.has("zdr"))
                         assertEquals(false, routing.bool("allow_fallbacks"))
                         assertTrue(routing.getAsJsonObject("max_price").entrySet().all { it.value.asInt == 0 })
-                        return checkNotNull(jsonObject("""{"model":"sample/coach:free","provider":"Test",
+                        return checkNotNull(jsonObject("""{"model":"${route.model}","provider":"$provider",
                             "choices":[{"finish_reason":"stop","message":{}}],
                             "usage":{"cost":$cost,"is_byok":$byok}}""")).apply {
                             getAsJsonArray("choices")[0].asJsonObject.getAsJsonObject("message")
@@ -163,11 +176,17 @@ class AiCoachPolicyTest {
                 return checkNotNull(jsonObject(response))
             }
         }
-        val gateway = OpenRouterAiCoach(transport, listOf(route))
+        val gateway = OpenRouterAiCoach(transport)
         assertEquals(route, gateway.preflight(FAKE_KEY))
-        safe = false
+        allowed = false
         assertEquals(AiCoachError.PrivacyUnavailable, (runCatching { gateway.preflight(FAKE_KEY) }
             .exceptionOrNull() as AiCoachFailure).error)
+        allowed = true
+        endpointPrice = "0.01"
+        assertEquals(AiCoachError.FreeUnavailable, (runCatching { gateway.preflight(FAKE_KEY) }
+            .exceptionOrNull() as AiCoachFailure).error)
+        endpointPrice = "0"
+        assertEquals(0, callCount)
         assertEquals(message, gateway.evaluate(FAKE_KEY, route, coachInput(), "system", true) { beforeSend++ }.insight)
         cost = "0.01"
         assertEquals(AiCoachError.Response, (runCatching {
@@ -178,7 +197,12 @@ class AiCoachPolicyTest {
         assertEquals(AiCoachError.Response, (runCatching {
             gateway.evaluate(FAKE_KEY, route, coachInput(), "system", true) { beforeSend++ }
         }.exceptionOrNull() as AiCoachFailure).error)
-        assertEquals(3, callCount)
+        byok = "false"
+        provider = "Google"
+        assertEquals(AiCoachError.Response, (runCatching {
+            gateway.evaluate(FAKE_KEY, route, coachInput(), "system", true) { beforeSend++ }
+        }.exceptionOrNull() as AiCoachFailure).error)
+        assertEquals(4, callCount)
         assertEquals(callCount, beforeSend)
     }
 

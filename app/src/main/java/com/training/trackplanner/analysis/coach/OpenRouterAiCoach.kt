@@ -93,6 +93,15 @@ internal data class AiCoachRoute(
     val providerName: String
 )
 
+internal object AiCoachPrivacyPolicy {
+    const val CONSENT_VERSION = "openrouter-meta-30-days-v2"
+    const val OPENROUTER_PRIVACY = "https://openrouter.ai/privacy"
+    const val OPENROUTER_SETTINGS = "https://openrouter.ai/settings/privacy"
+    const val PROVIDER_POLICY = "https://openrouter.ai/providers"
+    const val META_PRIVACY = "https://www.facebook.com/privacy/policy/"
+    val route = AiCoachRoute("meta/muse-ember-1.1:free", "meta/muse-ember-1.1-20261208", "meta", "Meta")
+}
+
 internal interface AiCoachRemote {
     suspend fun exchange(code: String, verifier: String): String
     suspend fun preflight(key: String): AiCoachRoute
@@ -105,11 +114,9 @@ internal interface AiCoachRemote {
 internal data class AiCoachReply(val insight: String, val model: String, val provider: String)
 
 internal class OpenRouterAiCoach(
-    private val transport: AiCoachTransport = AiCoachHttpsTransport(),
-    // Add a route only after strict ZDR, shared (non-BYOK) pricing and synthetic coaching are verified.
-    // Public catalogue listings alone cannot authorize transmission of user records.
-    private val reviewedRoutes: List<AiCoachRoute> = emptyList()
+    private val transport: AiCoachTransport = AiCoachHttpsTransport()
 ) : AiCoachRemote {
+    private val route = AiCoachPrivacyPolicy.route
 
     override suspend fun exchange(code: String, verifier: String): String {
         val response = transport.request("auth/keys", body = JsonObject().apply {
@@ -122,46 +129,45 @@ internal class OpenRouterAiCoach(
     }
 
     override suspend fun preflight(key: String): AiCoachRoute {
-        if (reviewedRoutes.isEmpty()) throw AiCoachFailure(AiCoachError.PrivacyUnavailable)
-        transport.request("key", key)
-        val catalogue = transport.request("models").array("data").objects()
-        val zdr = transport.request("endpoints/zdr").array("data").objects()
-        var foundPrivateRoute = false
-        for (route in reviewedRoutes) {
-            if (!route.model.endsWith(":free") || route.model.startsWith("~")) continue
-            val model = catalogue.singleOrNull { it.text("id") == route.model }
-            if (model?.text("canonical_slug") != route.revision || !free(model.obj("pricing"))) continue
-            val approved = zdr.singleOrNull {
-                it.text("model_id") == route.model && it.text("tag") == route.providerTag &&
-                    it.text("provider_name") == route.providerName && it.bool("safety_retention") == false &&
-                    it.text("name")?.endsWith(" | " + route.revision + ":free") == true && free(it.obj("pricing"))
-            } ?: continue
-            foundPrivateRoute = true
-            val endpoints = transport.request("models/" + route.model + "/endpoints")
-                .obj("data")?.array("endpoints").objects()
-            val matching = endpoints.filter {
-                val tag = it.text("tag").orEmpty()
-                tag == route.providerTag || tag.startsWith(route.providerTag + "/")
-            }
-            if (matching.size != 1) continue
-            val endpoint = matching.single()
-            val fields = setOf("temperature", "max_tokens", "structured_outputs", "response_format")
-            if (endpoint.text("tag") == route.providerTag && endpoint.text("name") == approved.text("name") &&
-                endpoint.text("model_id") == route.model && endpoint.text("provider_name") == route.providerName &&
-                endpoint.get("status")?.number()?.compareTo(java.math.BigDecimal.ZERO) == 0 &&
-                (endpoint.get("context_length")?.number()?.toInt() ?: 0) >= 64_000 &&
-                free(endpoint.obj("pricing")) &&
-                fields.all { field -> endpoint.array("supported_parameters")?.any { it.asString == field } == true }
-            ) return route
+        // OpenRouter's Free plan excludes BYOK. Provider price limits alone cannot cap separate provider bills.
+        val account = transport.request("key", key).obj("data") ?: throw AiCoachFailure(AiCoachError.Account)
+        if (account.bool("is_free_tier") != true) throw AiCoachFailure(AiCoachError.FreeAccountRequired)
+        val path = "models/" + route.model + "/endpoints"
+        val listing = transport.request(path).obj("data")
+        val endpoint = listing?.array("endpoints").objects().filter {
+            val tag = it.text("tag").orEmpty()
+            tag == route.providerTag || tag.startsWith(route.providerTag + "/")
+        }.singleOrNull() ?: throw AiCoachFailure(AiCoachError.FreeUnavailable)
+        val fields = setOf("temperature", "max_tokens", "structured_outputs", "response_format", "reasoning")
+        if (!route.model.endsWith(":free") || listing?.text("id") != route.model ||
+            endpoint.text("tag") != route.providerTag || endpoint.text("provider_name") != route.providerName ||
+            endpoint.text("model_id") != route.model ||
+            endpoint.text("name") != route.providerName + " | " + route.revision + ":free" ||
+            endpoint.get("status")?.number()?.signum() != 0 ||
+            (endpoint.get("context_length")?.number()?.toInt() ?: 0) < 64_000 ||
+            !free(endpoint.obj("pricing")) ||
+            fields.any { field -> endpoint.array("supported_parameters")?.any {
+                it.isJsonPrimitive && it.asJsonPrimitive.isString && it.asString == field
+            } != true }
+        ) throw AiCoachFailure(AiCoachError.FreeUnavailable)
+
+        // This catalogue incorporates the user's settings at model level. OpenRouter also applies
+        // account and workspace rules to the pinned provider when routing the generation.
+        val models = transport.request("models/user", key).array("data")
+            ?: throw AiCoachFailure(AiCoachError.Response)
+        val model = models.objects().singleOrNull { it.text("id") == route.model }
+            ?: throw AiCoachFailure(AiCoachError.PrivacyUnavailable)
+        if (model.text("canonical_slug") != route.revision || !free(model.obj("pricing"))) {
+            throw AiCoachFailure(AiCoachError.FreeUnavailable)
         }
-        throw AiCoachFailure(if (foundPrivateRoute) AiCoachError.FreeUnavailable else AiCoachError.PrivacyUnavailable)
+        return route
     }
 
     override suspend fun evaluate(
         key: String, route: AiCoachRoute, input: AiCoachVerifiedInput, prompt: String, korean: Boolean,
         beforePost: () -> Unit
     ): AiCoachReply {
-        check(route in reviewedRoutes)
+        check(route == this.route)
         val response = transport.request("chat/completions", key, request(route, prompt, input.payload.json), beforePost)
         val model = response.text("model") ?: throw AiCoachFailure(AiCoachError.Response)
         val provider = response.text("provider") ?: throw AiCoachFailure(AiCoachError.Response)
@@ -181,12 +187,12 @@ internal class OpenRouterAiCoach(
         addProperty("stream", false)
         addProperty("temperature", 0.2)
         addProperty("max_tokens", 4096)
+        add("reasoning", JsonObject().apply { addProperty("effort", "minimal") })
         add("provider", JsonObject().apply {
             add("only", JsonArray().apply { add(route.providerTag) })
             addProperty("allow_fallbacks", false)
             addProperty("require_parameters", true)
-            addProperty("data_collection", "deny")
-            addProperty("zdr", true)
+            // Omitting both data-policy overrides preserves restrictions on the user's account.
             add("max_price", JsonObject().apply {
                 listOf("prompt", "completion", "request", "image").forEach { addProperty(it, 0) }
             })

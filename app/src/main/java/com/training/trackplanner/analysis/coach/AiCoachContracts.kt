@@ -16,7 +16,7 @@ internal enum class AiCoachStage {
 }
 
 internal enum class AiCoachError {
-    Account, FreeUnavailable, PrivacyUnavailable, NoRecords, InputRejected, RateLimit,
+    Account, FreeUnavailable, FreeAccountRequired, PrivacyUnavailable, NoRecords, InputRejected, RateLimit,
     Network, Response, Storage, DailyLimit
 }
 

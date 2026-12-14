@@ -90,29 +90,46 @@ internal fun AiCoachEntry(controller: AiCoachController) {
             },
             dismissButton = { TextButton(onClick = controller::cancel) { Text(stringResource(R.string.ai_coach_cancel)) } }
         )
-        AiCoachStage.ConsentRequired -> AlertDialog(
-            onDismissRequest = controller::cancel,
-            title = { Text(stringResource(R.string.ai_coach_consent_title)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(stringResource(R.string.ai_coach_consent_body))
-                    TextButton(onClick = { openWeb(context, "https://openrouter.ai/privacy") }) {
-                        Text(stringResource(R.string.ai_coach_privacy))
-                    }
-                    TextButton(onClick = { openWeb(context, "https://openrouter.ai/terms") }) {
-                        Text(stringResource(R.string.ai_coach_terms))
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { controller.consent(korean) }) { Text(stringResource(R.string.ai_coach_agree)) }
-            },
-            dismissButton = { TextButton(onClick = controller::cancel) { Text(stringResource(R.string.ai_coach_cancel)) } }
+        AiCoachStage.ConsentRequired -> AiCoachConsentDialog(
+            onAgree = { controller.consent(korean) },
+            onCancel = controller::cancel,
+            onOpenPolicy = { openWeb(context, it) }
         )
         AiCoachStage.CollectingData, AiCoachStage.RequestingAi ->
             AiCoachLoading(state.stage, controller::cancel)
         else -> Unit
     }
+}
+
+@Composable
+internal fun AiCoachConsentDialog(
+    onAgree: () -> Unit,
+    onCancel: () -> Unit,
+    onOpenPolicy: (String) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.ai_coach_consent_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.ai_coach_consent_transfer))
+                Text(stringResource(R.string.ai_coach_consent_retention))
+                Text(stringResource(R.string.ai_coach_consent_openrouter))
+                Text(stringResource(R.string.ai_coach_consent_choice))
+                TextButton(onClick = { onOpenPolicy(AiCoachPrivacyPolicy.OPENROUTER_PRIVACY) }) {
+                    Text(stringResource(R.string.ai_coach_privacy))
+                }
+                TextButton(onClick = { onOpenPolicy(AiCoachPrivacyPolicy.PROVIDER_POLICY) }) {
+                    Text(stringResource(R.string.ai_coach_provider_policy))
+                }
+                TextButton(onClick = { onOpenPolicy(AiCoachPrivacyPolicy.META_PRIVACY) }) {
+                    Text(stringResource(R.string.ai_coach_meta_privacy))
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onAgree) { Text(stringResource(R.string.ai_coach_agree)) } },
+        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.ai_coach_cancel)) } }
+    )
 }
 
 private fun openWeb(context: Context, address: String) {
@@ -133,6 +150,7 @@ internal fun AiCoachCard(
     var chooseDomain by rememberSaveable { mutableStateOf(false) }
     var accountOptions by rememberSaveable { mutableStateOf(false) }
     var details by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
     OutlinedCard(Modifier.fillMaxWidth().testTag("aiCoachCard")) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.ai_coach_title), style = MaterialTheme.typography.titleMedium)
@@ -193,9 +211,12 @@ internal fun AiCoachCard(
         onDismissRequest = { accountOptions = false },
         title = { Text(stringResource(R.string.ai_coach_account_options)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.ai_coach_disconnect_body))
                 TextButton(onClick = onManageKeys) { Text(stringResource(R.string.ai_coach_manage_keys)) }
+                TextButton(onClick = { openWeb(context, AiCoachPrivacyPolicy.OPENROUTER_SETTINGS) }) {
+                    Text(stringResource(R.string.ai_coach_privacy_settings))
+                }
                 TextButton(onClick = { onWithdraw(); accountOptions = false }) {
                     Text(stringResource(R.string.ai_coach_withdraw))
                 }
@@ -340,6 +361,7 @@ private fun domainLabel(domain: AiInsightDomain): String = stringResource(when (
 private fun errorLabel(error: AiCoachError): Int = when (error) {
     AiCoachError.Account -> R.string.ai_coach_error_account
     AiCoachError.FreeUnavailable -> R.string.ai_coach_error_free
+    AiCoachError.FreeAccountRequired -> R.string.ai_coach_error_free_account
     AiCoachError.PrivacyUnavailable -> R.string.ai_coach_error_privacy
     AiCoachError.NoRecords -> R.string.ai_coach_error_records
     AiCoachError.InputRejected -> R.string.ai_coach_error_input

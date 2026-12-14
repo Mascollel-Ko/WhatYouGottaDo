@@ -3,17 +3,17 @@
 | 항목 | 값 |
 |---|---|
 | Protocol ID | `AI-COACH-OPENROUTER` |
-| Protocol version | `1.0.0` |
+| Protocol version | `1.1.0` |
 | Status | `ACTIVE` |
 | Implementation status | `PARTIALLY_IMPLEMENTED` |
 | Implemented from app version | `v0.5.1.5` |
-| Last audited commit | `b491f815b6792c1b52d821e83b4a36d28ecc951d` |
+| Last audited commit | `b877f224306c851bf2612160badeb2b777a2bbbb` |
 | Evidence profile | `PRODUCT_POLICY`, `ENGINEERING_HEURISTIC` |
 | Supersedes | 없음 |
 
 ## 1. 일반 사용자용 요약
 
-분석 탭에서 운동 기록에 대한 코칭을 요청하거나 지난 평가를 확인할 수 있다. 연결에는 개인 OpenRouter 계정이 필요하다. 승인된 무료 제공 경로가 확인돼야 운동 기록을 보낼 수 있다.
+분석 탭에서 운동 기록에 대한 코칭을 요청하거나 지난 평가를 확인할 수 있다. 최초 요청에는 개인 OpenRouter 계정과 별도의 운동 요약 전송 동의가 필요하다. 동의 화면에서 OpenRouter 및 Meta의 처리 정책을 확인할 수 있다.
 
 ## 2. 목적
 
@@ -37,7 +37,9 @@ PKCE는 OAuth 인증 코드와 연결을 시작한 기기를 묶는다. ZDR은 �
 
 ## 7. 계산 또는 분류 계약
 
-사용자가 요청 버튼을 누르고 동의한 뒤, 무료·보존 조건을 점검한다. 통과하면 취합을 시작하고 한 번만 전송한다. 심사한 경로만 허용하며, 모델 리비전과 단일 제공자를 고정한다. 현재 목록에서 입력·출력·요청 가격, 정확한 ZDR 행, 안전 목적 보존 제외, 제공자 상태와 응답 형식을 확인한다. 요청은 `zdr=true`, `data_collection=deny`, `allow_fallbacks=false`와 모든 지원 가격 상한 0을 지정한다. 응답의 비용 0, BYOK 여부, 모델, 제공자와 종료 이유도 확인한다.
+사용자가 요청 버튼을 누르고 동의한 뒤에만 무료 경로를 확인한다. OpenRouter `/key`에서 Free 플랜을 확인하고, `/models/user`의 사용자별 목록에서 모델 리비전과 가격을 확인한다. 제공자 목록에서 `meta/muse-ember-1.1:free`의 리비전 `meta/muse-ember-1.1-20261208`, Meta 단일 경로, 요금 0, 현재 상태와 요청 형식을 확인한 뒤 취합 및 전송한다.
+
+요청은 `provider.only=["meta"]`, `allow_fallbacks=false`, `require_parameters=true` 및 지원 가격 상한 0을 지정한다. 보존하는 경로를 걸러 내는 `data_collection=deny`와 앱의 `zdr` 지정은 생략하여 OpenRouter의 계정 및 워크스페이스 설정을 적용받는다. 사용자별 모델 목록이 Meta와 Google의 자격을 개별적으로 알려주지 않으므로 최종 제공자 자격 검사는 OpenRouter가 수행한다. Meta가 제외된 계정에서도 대체 제공자를 사용하지 않는다. 응답은 비용 0, 공유 경로, 실제 모델·제공자와 정상 종료를 검사한다. 생성 토큰 한도 내에서 코칭 본문을 반환할 수 있도록 요청의 추론 강도를 최소로 지정한다. [라우팅과 데이터 정책](https://openrouter.ai/docs/guides/routing/provider-selection)
 
 계정은 시스템 브라우저의 OpenRouter OAuth 화면에서 연결한다. S256 verifier와 일회용 state는 기기 메모리에서만 유지한다. 앱이 10분 동안 임시 IPv4 루프백 포트에서 callback을 받으며 HTTP Host, 경로, 매개변수, state를 검사한다. 허용한 콜백을 한 번만 소비해 키로 교환한다. 브라우저의 앱 복귀 링크에는 인증정보를 넣지 않는다.
 
@@ -53,6 +55,8 @@ PKCE는 OAuth 인증 코드와 연결을 시작한 기기를 묶는다. ZDR은 �
 
 오류 원인을 인증, 개인정보 조건 미충족, 무료 경로 미사용, 요청 제한, 네트워크, 입력·응답·저장 오류로 구분한다. 자동 재시도나 유료 전환은 없다. 실패 후에도 이전 평가를 열 수 있다.
 
+OpenRouter의 제공자 가격 상한은 사용자가 별도로 연동한 제공자 키(BYOK)의 외부 청구를 제한할 수 없다. OpenRouter 문서에서 BYOK를 지원하지 않는 Free 플랜이 확인된 경우에만 이 경로를 허용한다. [OpenRouter 플랜](https://openrouter.ai/pricing) · [BYOK 동작](https://openrouter.ai/docs/guides/overview/auth/byok)
+
 ## 11. 개인화 또는 보정
 
 앱의 분석 범위 및 응답 언어를 프롬프트에 적용한다. 운동 목표와 기존 앱 분석 결과는 외부 전송용 요약에 있는 값만 참조한다.
@@ -65,15 +69,17 @@ PKCE는 OAuth 인증 코드와 연결을 시작한 기기를 묶는다. ZDR은 �
 
 키는 Android Keystore AES-GCM으로 보호하여 Android 백업 대상에서 제외된 앱 전용 경로에 둔다. 동의, 횟수와 마지막 결과도 이 경로에 로컬 저장한다. 연결을 해제하면 로컬 키와 동의를 삭제한다. 계정에서 발급한 키를 폐기하려면 OpenRouter 키 관리 화면을 사용한다. 동의를 철회하거나 저장된 평가를 삭제할 수 있다.
 
+동의 버전 `openrouter-meta-30-days-v2`는 기존 무보존 동의와 호환되지 않는다. 첫 약관 동의에 OpenRouter와 실제 제공자 Meta, 전송 항목, 코칭 목적, 국외 처리, 동의 철회와 정책 링크를 표시한다. OpenRouter 제공자 표에서 Meta는 통상 30일 보존 및 모델 학습 미사용으로 확인했다. Meta 약관은 서비스 제공 및 안전·오남용 검토 목적을 명시한다. OpenRouter 자체의 본문 저장과 제품 개선 이용은 사용자의 계정 설정과 개인정보 처리방침의 적용을 받는다. [제공자 데이터 정책](https://openrouter.ai/providers) · [Meta Model API 이용약관](https://dev.meta.ai/legal/terms-of-service) · [OpenRouter의 데이터 수집](https://openrouter.ai/docs/guides/privacy/data-collection)
+
 결과에는 본문, 생성 일시, 범위, 기준 날짜, 모델·제공자, 프롬프트·엔진 버전, 입력 fingerprint 및 응답 검증 버전을 저장한다. 응답 검증 `json-pointer-literals-v1`은 주요 근거 위치, 인용 숫자와 일부 기간 증감 방향을 검사한다. 미래 훈련 제안의 숫자는 이 근거 검사에서 제외한다.
 
 ## 14. 알려진 한계
 
-이번 확인 시점에는 비용 0, 비-BYOK, 안전 목적 보존 제외를 모두 입증한 경로가 없다. 허용 목록이 비어 있는 동안 본문 생성 전송은 차단된다. 실험에서 쓴 Meta 무료 제공 경로는 합성 데이터 전용이다. 외부 도메인과 검증된 Android App Links는 등록되어 있지 않다. 인증 중 앱 프로세스가 종료되면 새 연결을 시작해야 한다. 응답 검증은 문장 전체의 사실관계나 코칭 품질을 증명하지 않는다.
+Free 플랜 또는 검토한 리비전·가격이 확인되지 않으면 전송 전에 중단한다. 무료 경로 및 제공자의 정책은 바뀔 수 있다. 제공자나 보존 조건을 바꾸는 경우 동의 버전과 고지를 갱신한다. 인증 중 앱 프로세스가 종료되면 새 연결을 시작해야 한다. 외부 도메인과 검증된 Android App Links는 등록되어 있지 않다. 응답 검증은 문장 전체의 사실관계나 코칭 품질을 증명하지 않는다.
 
 ## 15. 현재 구현 상태
 
-계정 연결, 안전한 저장, 동의, 요청 차단, 횟수 제한, 취합 및 생성 단계, 응답 및 결과 처리 흐름이 앱에 구현되어 있다. 공개된 실제 사용자 전송 경로와 실제 계정 승인 확인은 14절을 따른다.
+계정 연결, 전송 동의와 철회, 무료 Meta 경로, 로컬 키와 횟수 관리, 취합 및 생성 단계, 응답 검증과 결과 저장 흐름이 앱에 구현되어 있다. 검증은 17절을 따른다.
 
 ## 16. 구현 위치
 
@@ -81,7 +87,7 @@ PKCE는 OAuth 인증 코드와 연결을 시작한 기기를 묶는다. ZDR은 �
 
 ## 17. 검증 테스트
 
-`AiCoachPolicyTest`, `AiCoachControllerTest`에서 콜백·전송 계약·개인정보·사실 근거·로컬 횟수·상태를 검증한다. `AiCoachUiTest`는 큰 글자에서 카드와 단계 표시, 애니메이션 및 Android Keystore 저장을 검증한다.
+`AiCoachPolicyTest`, `AiCoachControllerTest`에서 콜백·전송 계약·개인정보·동의 철회·비용·사실 근거·로컬 횟수·상태를 검증한다. `AiCoachUiTest`는 동의 고지, 카드와 단계 표시, 애니메이션 및 Android Keystore 저장을 검증한다. 실제 계정의 승인과 실제 운동 평가 화면은 사용자가 본인 기기에서 확인한다.
 
 ## 18. 권위 자산
 
@@ -94,3 +100,5 @@ PKCE는 OAuth 인증 코드와 연결을 시작한 기기를 묶는다. ZDR은 �
 ## 20. 변경 이력
 
 `1.0.0` Phase 4·5 계정 연결, 분석 탭 카드 및 무료 전송 조건을 추가했다.
+
+`1.1.0` 최초 동의 후 제한적 보존 조건의 Meta 무료 경로를 활성화했다.

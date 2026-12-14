@@ -22,7 +22,6 @@ internal class AiCoachLocalStore(
     private companion object {
         val lock = Any()
         const val DAILY_LIMIT = 2
-        const val CONSENT_VERSION = "openrouter-zdr-v1"
     }
 
     fun key(): String? = synchronized(lock) {
@@ -41,10 +40,10 @@ internal class AiCoachLocalStore(
         remove("consent")
     }
 
-    fun hasConsent(): Boolean = synchronized(lock) { read("consent") == CONSENT_VERSION }
+    fun hasConsent(): Boolean = synchronized(lock) { read("consent") == AiCoachPrivacyPolicy.CONSENT_VERSION }
 
     fun setConsent(granted: Boolean) = synchronized(lock) {
-        if (granted) write("consent", CONSENT_VERSION) else remove("consent")
+        if (granted) write("consent", AiCoachPrivacyPolicy.CONSENT_VERSION) else remove("consent")
     }
 
     fun remaining(today: LocalDate): Int = synchronized(lock) { DAILY_LIMIT - used(today) }
