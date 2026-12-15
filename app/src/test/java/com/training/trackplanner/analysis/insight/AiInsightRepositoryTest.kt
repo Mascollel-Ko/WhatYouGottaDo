@@ -1,5 +1,6 @@
 package com.training.trackplanner.analysis.insight
 
+import com.training.trackplanner.analysis.coach.AiCoachScope
 import com.training.trackplanner.analysis.coach.toCoachInput
 
 import android.content.Context
@@ -51,6 +52,60 @@ class AiInsightRepositoryTest {
     private val cutoff = LocalDate.of(2026, 12, 6)
     private val now = Instant.parse("2026-12-07T03:00:00Z")
     private val request = AiInsightRequest(cutoff, now = now, zone = zone)
+
+    @Test fun coachScopesKeepSharedContextAndPreserveDifferentPrimaryEvidence() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, TrainingDatabase::class.java).build()
+        try {
+            db.exerciseDao().insertAll(SeedData.exercises(context))
+            populate(db, "mixed")
+            populate(db, "manual_plan")
+            lift(db, cutoff.minusDays(4), 20.0, "dumbbell_single_leg_rdl")
+            db.smashSpeedDao().upsert(SmashSpeedRecord(date = cutoff.minusDays(5).toString(), speedKmh = 160.0))
+            val repository = TrainingRepository(db, context)
+            repository.rebuildStrengthAnalysisFromRawHistory()
+            val results = AiCoachScope.entries.associateWith { scope ->
+                val request = scope.request(now, zone)
+                val payload = repository.aiInsightSnapshot(request).toCoachInput(request).payload
+                assertTrue(payload.utf8Bytes <= 48_000)
+                JsonParser.parseString(payload.json).asJsonObject
+            }
+            for (data in results.values) {
+                assertTrue(data.has("ofiAtCutoff"))
+                assertTrue(data.has("tissue"))
+                assertTrue(data.has("plan"))
+                assertTrue(data.getAsJsonObject("weekly").getAsJsonObject("values").has("badmintonLoad"))
+            }
+            val overall = results.getValue(AiCoachScope.OVERALL)
+            assertTrue(overall.has("badminton") && overall.has("strengthEstimates"))
+            val badminton = results.getValue(AiCoachScope.BADMINTON)
+            assertTrue(badminton.has("badminton"))
+            assertFalse(badminton.has("strengthEstimates"))
+            val courtSeries = badminton.getAsJsonObject("weekly").getAsJsonObject("values")
+            assertTrue(courtSeries.has("SMASH_SPEED_BEST"))
+            assertTrue(courtSeries.keySet().any { it.startsWith("badmintonObjective_") })
+            assertTrue(courtSeries.has("strengthDays"))
+            assertTrue(courtSeries.has("STRENGTH_PERFORMANCE"))
+            fun names(data: JsonObject): List<String> = data.getAsJsonObject("evidence").getAsJsonArray("exercises")
+                .mapNotNull { it.asJsonObject.get("approvedName")?.asString }
+            assertEquals(listOf("배드민턴", "배드민턴 레슨"), names(badminton).take(2))
+
+            val strength = results.getValue(AiCoachScope.STRENGTH)
+            assertFalse(strength.has("badminton"))
+            assertTrue(strength.getAsJsonObject("strengthEstimates").getAsJsonArray("targets").size() > 0)
+            val liftingSeries = strength.getAsJsonObject("weekly").getAsJsonObject("values")
+            assertTrue(liftingSeries.keySet().any { it.startsWith("MUSCLE_") })
+            assertTrue(liftingSeries.has("STRENGTH_INTENSITY"))
+            assertTrue(names(strength).all { !it.startsWith("배드민턴") })
+            for (focus in listOf(badminton, strength)) {
+                assertEquals("STANDARD", focus.get("level").asString)
+                assertEquals(16, focus.getAsJsonObject("weekly").get("count").asInt)
+            }
+            assertEquals(overall.get("periods"), strength.get("periods"))
+            assertEquals(overall.get("periods"), badminton.get("periods"))
+        } finally {
+            db.close()
+        }
+    }
 
     @Test fun productionAuthoritiesProvideReviewableSyntheticPayloads() = runBlocking {
         val reportDir = File("build/reports/ai-insight-v3").apply { mkdirs() }
@@ -172,8 +227,8 @@ class AiInsightRepositoryTest {
             val today = AiInsightRequest(now = now, zone = zone, domains = setOf(AiInsightDomain.STRENGTH))
             val todaySnapshot = repository.aiInsightSnapshot(today)
             val todayJson = document(todaySnapshot)
-            val coachInput = todaySnapshot.toCoachInput()
-            assertEquals("EXTERNAL_DEFAULT_V1", coachInput.data.get("privacyPolicy").asString)
+            val coachInput = todaySnapshot.toCoachInput(today)
+            assertEquals("EXTERNAL_DEFAULT_V1", JsonParser.parseString(coachInput.payload.json).asJsonObject.get("privacyPolicy").asString)
             assertFalse(coachInput.payload.json.contains("fixture@example.invalid"))
             val periods = todayJson.getAsJsonObject("periods").getAsJsonArray("windows")
             val comparison = periods[0].asJsonObject.getAsJsonObject("comparison")

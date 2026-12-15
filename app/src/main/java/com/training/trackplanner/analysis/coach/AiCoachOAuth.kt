@@ -5,6 +5,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.Closeable
+import java.io.IOException
 import java.io.InputStream
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -20,20 +21,24 @@ import java.util.concurrent.TimeUnit
 /** The documented HTTP loopback exception. Only the browser on this device can reach this listener. */
 internal class AiCoachOAuth private constructor(
     private val listener: ServerSocket,
-    private val korean: Boolean
+    private val korean: Boolean,
+    private val onStep: (AiCoachAuthStep) -> Unit
 ) : Closeable {
     private val verifier = randomToken()
     private val state = randomToken()
     private val deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(10)
     private val host = "127.0.0.1:" + listener.localPort
-    private val callback = "http://$host$CALLBACK_PATH"
+    private val callback = "http://$host$CALLBACK_PATH?$CALLBACK_MARKER=1"
 
     val authorizationUrl: String = "https://openrouter.ai/auth?callback_url=" + form(callback) +
         "&code_challenge=" + challenge(verifier) + "&code_challenge_method=S256&state=" + form(state) +
         "&key_label=WhatYouGottaDo%20AI%20Coach"
 
-    suspend fun connect(remote: AiCoachRemote): String =
-        remote.exchange(awaitCode(), verifier)
+    suspend fun connect(remote: AiCoachRemote, onExchange: () -> Unit = {}): String {
+        val code = awaitCode()
+        onExchange()
+        return remote.exchange(code, verifier)
+    }
 
     private suspend fun awaitCode(): String = withContext(Dispatchers.IO) {
         while (System.nanoTime() < deadline) {
@@ -45,7 +50,7 @@ internal class AiCoachOAuth private constructor(
             }
             val accepted = socket.use {
                 it.soTimeout = 1800
-                try {
+                val code = try {
                     val input = it.getInputStream().buffered()
                     val request = line(input)
                     var hostValue: String? = null
@@ -53,25 +58,40 @@ internal class AiCoachOAuth private constructor(
                         val header = line(input)
                         if (header.isEmpty()) break
                         if (header.startsWith("Host:", ignoreCase = true)) {
-                            if (hostValue != null) return@use null
+                            if (hostValue != null) {
+                                onStep(AiCoachAuthStep.CallbackHostRejected)
+                                return@use null
+                            }
                             hostValue = header.substringAfter(':').trim()
                         }
-                        if (i == 32) return@use null
+                        if (i == 32) {
+                            onStep(AiCoachAuthStep.CallbackRequestRejected)
+                            return@use null
+                        }
                     }
-                    val code = if (hostValue == host) acceptedCode(request, state) else null
-                    val response = browserPage(code != null, korean)
-                    it.getOutputStream().apply { write(response); flush() }
-                    code
-                } catch (_: java.io.IOException) {
+                    if (hostValue == host) {
+                        acceptedCode(request, state) { step -> onStep(step) }
+                    } else {
+                        onStep(AiCoachAuthStep.CallbackHostRejected)
+                        null
+                    }
+                } catch (_: IOException) {
                     null
                 }
+                try {
+                    it.getOutputStream().apply { write(browserPage(code != null, korean)); flush() }
+                } catch (_: IOException) {
+                    if (code != null) onStep(AiCoachAuthStep.CallbackPageFailed)
+                }
+                // A validated callback belongs to this session even if the browser drops the response.
+                code
             }
             if (accepted != null) {
                 close()
                 return@withContext accepted
             }
         }
-        throw AiCoachFailure(AiCoachError.Account)
+        throw AiCoachFailure(AiCoachError.AuthCallback)
     }
 
     override fun close() {
@@ -81,37 +101,56 @@ internal class AiCoachOAuth private constructor(
     companion object {
         const val BACK_TO_APP = "com.whatyougottado.app://coach/open"
         private const val CALLBACK_PATH = "/openrouter/callback"
+        private const val CALLBACK_MARKER = "wygd"
         private val entropy = SecureRandom()
 
-        fun open(korean: Boolean): AiCoachOAuth {
+        fun open(korean: Boolean, onStep: (AiCoachAuthStep) -> Unit = {}): AiCoachOAuth {
             val listener = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))
             listener.soTimeout = 750
-            return AiCoachOAuth(listener, korean)
+            return AiCoachOAuth(listener, korean, onStep)
         }
 
         internal fun challenge(verifier: String): String = Base64.getUrlEncoder().withoutPadding().encodeToString(
             MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.UTF_8))
         )
 
-        internal fun acceptedCode(request: String, state: String): String? {
+        internal fun acceptedCode(request: String, state: String, onStep: (AiCoachAuthStep) -> Unit = {}): String? {
             val parts = request.split(' ')
             if (parts.size != 3 || parts[0] != "GET" || parts[2] !in setOf("HTTP/1.0", "HTTP/1.1")) return null
             val target = runCatching { URI(parts[1]) }.getOrNull() ?: return null
             if (target.isAbsolute || target.rawAuthority != null || target.rawFragment != null ||
                 target.rawPath != CALLBACK_PATH
             ) return null
-            val query = target.rawQuery ?: return null
+            onStep(AiCoachAuthStep.CallbackReceived)
+            onStep(AiCoachAuthStep.CallbackHostVerified)
             val claims = mutableMapOf<String, String>()
-            for (pair in query.split('&')) {
+            for (pair in target.rawQuery.orEmpty().split('&').filter(String::isNotEmpty)) {
                 val key = pair.substringBefore('=')
-                if (key !in setOf("state", "code") || key in claims || '=' !in pair) return null
+                if (key !in setOf("state", "code", CALLBACK_MARKER) || key in claims || '=' !in pair) {
+                    onStep(AiCoachAuthStep.CallbackRequestRejected)
+                    return null
+                }
                 claims[key] = runCatching {
                     URLDecoder.decode(pair.substringAfter('='), Charsets.UTF_8.name())
-                }.getOrNull() ?: return null
+                }.getOrNull() ?: run {
+                    onStep(AiCoachAuthStep.CallbackRequestRejected)
+                    return null
+                }
             }
-            val observed = claims["state"] ?: return null
-            if (!MessageDigest.isEqual(state.toByteArray(Charsets.UTF_8), observed.toByteArray(Charsets.UTF_8))) return null
-            return claims["code"]?.takeIf { it.matches(Regex("[A-Za-z0-9._~-]{8,1024}")) }
+            onStep(if (claims[CALLBACK_MARKER] == "1") AiCoachAuthStep.CallbackQueryPreserved
+                else AiCoachAuthStep.CallbackQueryMissing)
+            val observed = claims["state"] ?: run {
+                onStep(AiCoachAuthStep.CallbackStateMissing)
+                return null
+            }
+            if (!MessageDigest.isEqual(state.toByteArray(Charsets.UTF_8), observed.toByteArray(Charsets.UTF_8))) {
+                onStep(AiCoachAuthStep.CallbackStateRejected)
+                return null
+            }
+            onStep(AiCoachAuthStep.CallbackStateVerified)
+            val code = claims["code"]?.takeIf { it.matches(Regex("[A-Za-z0-9._~-]{8,1024}")) }
+            onStep(if (code != null) AiCoachAuthStep.CallbackCodeAccepted else AiCoachAuthStep.CallbackCodeRejected)
+            return code
         }
 
         private fun randomToken(): String = Base64.getUrlEncoder().withoutPadding()

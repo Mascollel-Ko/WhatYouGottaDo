@@ -84,6 +84,7 @@ internal fun insightMetrics(
                 compact = id == TrendMetricId.STRENGTH_PERFORMANCE ||
                     (request.focuses(AiInsightDomain.STRENGTH) && id in performanceMetrics)))
         }
+        if (request.primaryTrainingDomain == AiInsightDomain.BADMINTON) return@run
         val targets = mapOf(
             StrengthPerformanceRegistry.BACK_SQUAT.value to "squat",
             StrengthPerformanceRegistry.BENCH_PRESS.value to "bench",

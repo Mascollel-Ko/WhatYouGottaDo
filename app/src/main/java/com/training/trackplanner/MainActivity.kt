@@ -184,6 +184,7 @@ internal fun TrainingTrackPlannerApp(
 
     LaunchedEffect(coachReturns) {
         coachReturns?.collect {
+            viewModel.aiCoach.browserReturned()
             infoRoute = null
             communityRoute = false
             selectedTab = AppTab.Analysis

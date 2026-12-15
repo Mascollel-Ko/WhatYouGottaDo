@@ -15,6 +15,7 @@ import androidx.annotation.RequiresApi
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -30,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,8 +45,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -76,7 +81,7 @@ internal fun AiCoachEntry(controller: AiCoachController) {
     }
     AiCoachCard(state, { controller.request(korean) }, controller::select, controller::disconnect,
         controller::withdrawConsent, controller::deleteResult, { openWeb(context, "https://openrouter.ai/settings/keys") },
-        controller::cancel)
+        controller::cancel, controller::resultDisplayed)
 
     when (state.stage) {
         AiCoachStage.AccountConnectionRequired -> AlertDialog(
@@ -90,29 +95,46 @@ internal fun AiCoachEntry(controller: AiCoachController) {
             },
             dismissButton = { TextButton(onClick = controller::cancel) { Text(stringResource(R.string.ai_coach_cancel)) } }
         )
-        AiCoachStage.ConsentRequired -> AlertDialog(
-            onDismissRequest = controller::cancel,
-            title = { Text(stringResource(R.string.ai_coach_consent_title)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(stringResource(R.string.ai_coach_consent_body))
-                    TextButton(onClick = { openWeb(context, "https://openrouter.ai/privacy") }) {
-                        Text(stringResource(R.string.ai_coach_privacy))
-                    }
-                    TextButton(onClick = { openWeb(context, "https://openrouter.ai/terms") }) {
-                        Text(stringResource(R.string.ai_coach_terms))
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { controller.consent(korean) }) { Text(stringResource(R.string.ai_coach_agree)) }
-            },
-            dismissButton = { TextButton(onClick = controller::cancel) { Text(stringResource(R.string.ai_coach_cancel)) } }
+        AiCoachStage.ConsentRequired -> AiCoachConsentDialog(
+            onAgree = { controller.consent(korean) },
+            onCancel = controller::cancel,
+            onOpenPolicy = { openWeb(context, it) }
         )
         AiCoachStage.CollectingData, AiCoachStage.RequestingAi ->
             AiCoachLoading(state.stage, controller::cancel)
         else -> Unit
     }
+}
+
+@Composable
+internal fun AiCoachConsentDialog(
+    onAgree: () -> Unit,
+    onCancel: () -> Unit,
+    onOpenPolicy: (String) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.ai_coach_consent_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.ai_coach_consent_transfer))
+                Text(stringResource(R.string.ai_coach_consent_retention))
+                Text(stringResource(R.string.ai_coach_consent_openrouter))
+                Text(stringResource(R.string.ai_coach_consent_choice))
+                TextButton(onClick = { onOpenPolicy(AiCoachPrivacyPolicy.OPENROUTER_PRIVACY) }) {
+                    Text(stringResource(R.string.ai_coach_privacy))
+                }
+                TextButton(onClick = { onOpenPolicy(AiCoachPrivacyPolicy.PROVIDER_POLICY) }) {
+                    Text(stringResource(R.string.ai_coach_provider_policy))
+                }
+                TextButton(onClick = { onOpenPolicy(AiCoachPrivacyPolicy.META_PRIVACY) }) {
+                    Text(stringResource(R.string.ai_coach_meta_privacy))
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onAgree) { Text(stringResource(R.string.ai_coach_agree)) } },
+        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.ai_coach_cancel)) } }
+    )
 }
 
 private fun openWeb(context: Context, address: String) {
@@ -123,26 +145,32 @@ private fun openWeb(context: Context, address: String) {
 internal fun AiCoachCard(
     state: AiCoachState,
     onRequest: () -> Unit,
-    onDomain: (AiInsightDomain) -> Unit,
+    onDomain: (AiCoachScope) -> Unit,
     onDisconnect: () -> Unit,
     onWithdraw: () -> Unit,
     onDelete: () -> Unit,
     onManageKeys: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    onResultDisplayed: (AiCoachResult) -> Unit = {}
 ) {
     var chooseDomain by rememberSaveable { mutableStateOf(false) }
     var accountOptions by rememberSaveable { mutableStateOf(false) }
     var details by rememberSaveable { mutableStateOf(false) }
+    var authDetails by rememberSaveable { mutableStateOf(false) }
+    var evaluationDetails by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
     OutlinedCard(Modifier.fillMaxWidth().testTag("aiCoachCard")) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.ai_coach_title), style = MaterialTheme.typography.titleMedium)
             if (state.result == null) Text(stringResource(R.string.ai_coach_body))
             state.result?.let { result ->
+                LaunchedEffect(result, state.stage) {
+                    if (state.stage == AiCoachStage.Completed) onResultDisplayed(result)
+                }
                 val date = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
                     .withLocale(LocalConfiguration.current.locales[0])
                     .format(Instant.ofEpochMilli(result.timeMillis).atZone(ZoneId.systemDefault()))
-                Text(result.insight, modifier = Modifier.testTag("aiCoachResult")
-                    .semantics { liveRegion = LiveRegionMode.Polite })
+                AiCoachAssessmentContent(result.assessment)
                 Text("$date · " + domainLabel(result.domain), style = MaterialTheme.typography.bodySmall)
                 Text(stringResource(R.string.ai_coach_based_on, result.cutoff), style = MaterialTheme.typography.bodySmall)
                 if (state.stale) Text(stringResource(R.string.ai_coach_stale), style = MaterialTheme.typography.bodySmall)
@@ -151,39 +179,82 @@ internal fun AiCoachCard(
             Text(stringResource(R.string.ai_coach_disclosure), style = MaterialTheme.typography.bodySmall)
             Text(stringResource(if (state.connected) R.string.ai_coach_connected else R.string.ai_coach_disconnected),
                 style = MaterialTheme.typography.bodySmall)
-            if (state.ready) Text(stringResource(R.string.ai_coach_remaining, state.remaining),
-                style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("aiCoachRemaining"))
+            if (state.connected) {
+                val usage = state.freeUsage
+                Text(
+                    if (usage == null) stringResource(R.string.ai_coach_free_model)
+                    else stringResource(R.string.ai_coach_free_usage, usage.limit, usage.used, usage.remaining),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("aiCoachFreeUsage")
+                )
+            }
             val status = when (state.stage) {
                 AiCoachStage.ConnectingAccount -> R.string.ai_coach_connecting
+                AiCoachStage.CompletingAccount, AiCoachStage.SavingAccount -> R.string.ai_coach_completing_account
                 AiCoachStage.CheckingAvailability -> R.string.ai_coach_checking
-                AiCoachStage.DailyLimitReached -> R.string.ai_coach_limit
                 AiCoachStage.Cancelled -> R.string.ai_coach_cancelled
                 AiCoachStage.Error -> state.error?.let(::errorLabel)
-                else -> if (state.ready && state.remaining == 0) R.string.ai_coach_limit else null
+                else -> null
             }
             status?.let { Text(stringResource(it), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-            if (state.stage == AiCoachStage.ConnectingAccount || state.stage == AiCoachStage.CheckingAvailability) {
+            state.retryAt?.let { retryAt ->
+                val localTime = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
+                    .withLocale(LocalConfiguration.current.locales[0])
+                    .format(retryAt.atZone(ZoneId.systemDefault()))
+                Text(stringResource(R.string.ai_coach_retry_at, localTime), style = MaterialTheme.typography.bodySmall)
+            }
+            if (state.stage in setOf(AiCoachStage.ConnectingAccount, AiCoachStage.CompletingAccount, AiCoachStage.CheckingAvailability)) {
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.ai_coach_cancel)) }
             }
+            if (state.authEvents.isNotEmpty() && !state.busy) TextButton(onClick = { authDetails = true }) {
+                Text(stringResource(R.string.ai_coach_auth_diagnostics))
+            }
+            if (state.evaluationEvents.isNotEmpty() && !state.busy) TextButton(onClick = { evaluationDetails = true }) {
+                Text(stringResource(R.string.ai_coach_evaluation_diagnostics))
+            }
             Button(
-                onClick = onRequest, enabled = state.ready && !state.busy && state.remaining > 0,
+                onClick = onRequest, enabled = state.ready && !state.busy,
                 modifier = Modifier.fillMaxWidth().testTag("aiCoachRequest")
             ) { Text(stringResource(R.string.ai_coach_request), textAlign = TextAlign.Center) }
             TextButton(enabled = !state.busy, onClick = { chooseDomain = true }) {
-                Text(stringResource(R.string.ai_coach_scope, domainLabel(state.domain)))
+                Text(stringResource(R.string.ai_coach_scope, domainLabel(state.scope.savedDomain)))
             }
             if (state.connected && !state.busy) TextButton(onClick = { accountOptions = true }) {
                 Text(stringResource(R.string.ai_coach_account_options))
             }
         }
     }
+    if (authDetails) AlertDialog(
+        onDismissRequest = { authDetails = false },
+        title = { Text(stringResource(R.string.ai_coach_auth_diagnostics)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                state.authEvents.forEach { event ->
+                    Text(event.label(), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { authDetails = false }) { Text(stringResource(R.string.ai_coach_close)) } }
+    )
+    if (evaluationDetails) AlertDialog(
+        onDismissRequest = { evaluationDetails = false },
+        title = { Text(stringResource(R.string.ai_coach_evaluation_diagnostics)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                state.evaluationEvents.forEach { event ->
+                    Text(event.label(), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { evaluationDetails = false }) { Text(stringResource(R.string.ai_coach_close)) } }
+    )
     if (chooseDomain) AlertDialog(
         onDismissRequest = { chooseDomain = false },
         title = { Text(stringResource(R.string.ai_coach_scope_title)) },
         text = {
             Column {
-                AiInsightDomain.entries.forEach { domain ->
-                    TextButton(onClick = { onDomain(domain); chooseDomain = false }) { Text(domainLabel(domain)) }
+                AiCoachScope.entries.forEach { scope ->
+                    TextButton(onClick = { onDomain(scope); chooseDomain = false }) { Text(domainLabel(scope.savedDomain)) }
                 }
             }
         },
@@ -193,9 +264,12 @@ internal fun AiCoachCard(
         onDismissRequest = { accountOptions = false },
         title = { Text(stringResource(R.string.ai_coach_account_options)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.ai_coach_disconnect_body))
                 TextButton(onClick = onManageKeys) { Text(stringResource(R.string.ai_coach_manage_keys)) }
+                TextButton(onClick = { openWeb(context, AiCoachPrivacyPolicy.OPENROUTER_SETTINGS) }) {
+                    Text(stringResource(R.string.ai_coach_privacy_settings))
+                }
                 TextButton(onClick = { onWithdraw(); accountOptions = false }) {
                     Text(stringResource(R.string.ai_coach_withdraw))
                 }
@@ -221,6 +295,40 @@ internal fun AiCoachCard(
         },
         confirmButton = { TextButton(onClick = { details = false }) { Text(stringResource(R.string.ai_coach_close)) } }
     )
+}
+
+@Composable
+private fun AiCoachAssessmentContent(assessment: AiCoachAssessment) {
+    val modifier = Modifier.fillMaxWidth().testTag("aiCoachResult").semantics { liveRegion = LiveRegionMode.Polite }
+    when (assessment) {
+        is AiCoachAssessment.Paragraph -> Text(assessment.text, modifier)
+        is AiCoachAssessment.Sections -> Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (assessment.diagnosis.isNotEmpty()) {
+                AiCoachAssessmentSection(R.string.ai_coach_diagnosis, assessment.diagnosis, "aiCoachDiagnosis")
+            }
+            if (assessment.improvement.isNotEmpty()) {
+                AiCoachAssessmentSection(R.string.ai_coach_improvement, assessment.improvement, "aiCoachImprovement")
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiCoachAssessmentSection(title: Int, items: List<String>, tag: String) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            stringResource(title),
+            modifier = Modifier.testTag(tag).semantics { heading() },
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold
+        )
+        items.forEach { item ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Text("•", modifier = Modifier.clearAndSetSemantics {})
+                Text(item, modifier = Modifier.weight(1f))
+            }
+        }
+    }
 }
 
 @Composable
@@ -340,12 +448,36 @@ private fun domainLabel(domain: AiInsightDomain): String = stringResource(when (
 private fun errorLabel(error: AiCoachError): Int = when (error) {
     AiCoachError.Account -> R.string.ai_coach_error_account
     AiCoachError.FreeUnavailable -> R.string.ai_coach_error_free
+    AiCoachError.FreeAccountRequired -> R.string.ai_coach_error_free_account
     AiCoachError.PrivacyUnavailable -> R.string.ai_coach_error_privacy
     AiCoachError.NoRecords -> R.string.ai_coach_error_records
     AiCoachError.InputRejected -> R.string.ai_coach_error_input
     AiCoachError.RateLimit -> R.string.ai_coach_error_rate
+    AiCoachError.FreeDailyLimit -> R.string.ai_coach_error_rate_daily
+    AiCoachError.FreeMinuteLimit -> R.string.ai_coach_error_rate_minute
+    AiCoachError.ProviderBusy -> R.string.ai_coach_error_rate_provider
     AiCoachError.Network -> R.string.ai_coach_error_network
-    AiCoachError.Response -> R.string.ai_coach_error_response
+    AiCoachError.ServiceHttp -> R.string.ai_coach_error_service_http
+    AiCoachError.ServiceError -> R.string.ai_coach_error_service
+    AiCoachError.InvalidResponse -> R.string.ai_coach_error_response
+    AiCoachError.RouteMismatch -> R.string.ai_coach_error_route
+    AiCoachError.BillingUnverified -> R.string.ai_coach_error_billing
+    AiCoachError.AnswerTruncated -> R.string.ai_coach_error_truncated
+    AiCoachError.AnswerIncomplete -> R.string.ai_coach_error_incomplete
+    AiCoachError.AnswerEmpty -> R.string.ai_coach_error_empty
+    AiCoachError.AnswerInvalid -> R.string.ai_coach_error_answer
+    AiCoachError.ResultStorage -> R.string.ai_coach_error_result_storage
     AiCoachError.Storage -> R.string.ai_coach_error_storage
-    AiCoachError.DailyLimit -> R.string.ai_coach_limit
+    AiCoachError.AuthBrowser -> R.string.ai_coach_error_auth_browser
+    AiCoachError.AuthCallback -> R.string.ai_coach_error_auth_callback
+    AiCoachError.AuthReturn -> R.string.ai_coach_error_auth_return
+    AiCoachError.AuthNetwork -> R.string.ai_coach_error_auth_network
+    AiCoachError.AuthRequest -> R.string.ai_coach_error_auth_request
+    AiCoachError.AuthExchange -> R.string.ai_coach_error_auth_exchange
+    AiCoachError.AuthCodeRejected -> R.string.ai_coach_error_auth_code
+    AiCoachError.AuthExpired -> R.string.ai_coach_error_auth_expired
+    AiCoachError.AuthPkce -> R.string.ai_coach_error_auth_pkce
+    AiCoachError.AuthKeyResponse -> R.string.ai_coach_error_auth_key_response
+    AiCoachError.AuthKeyStorage -> R.string.ai_coach_error_auth_key_storage
+    AiCoachError.AuthKeyReadback -> R.string.ai_coach_error_auth_key_readback
 }

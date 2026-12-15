@@ -22,6 +22,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -31,6 +33,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.training.trackplanner.R
 import com.training.trackplanner.analysis.insight.AiInsightDomain
 import com.training.trackplanner.data.AndroidKeystoreSessionCipher
 import org.junit.Assert.*
@@ -44,6 +47,33 @@ import java.util.Locale
 @RunWith(AndroidJUnit4::class)
 class AiCoachUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun consentDisclosesMetaRetentionAndRequiresAnExplicitChoice() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        var confirmed = 0
+        var cancelled = 0
+        val opened = mutableListOf<String>()
+        compose.setContent {
+            MaterialTheme {
+                AiCoachConsentDialog({ confirmed++ }, { cancelled++ }, opened::add)
+            }
+        }
+        compose.onNodeWithText("Muse Ember 1.1", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.ai_coach_consent_retention))
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.ai_coach_provider_policy)).performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(AiCoachPrivacyPolicy.PROVIDER_POLICY), opened)
+            assertEquals(0, confirmed)
+        }
+        compose.onNodeWithText(context.getString(R.string.ai_coach_cancel)).performClick()
+        compose.runOnIdle {
+            assertEquals(1, cancelled)
+            assertEquals(0, confirmed)
+        }
+        compose.onNodeWithText(context.getString(R.string.ai_coach_agree)).performClick()
+        compose.runOnIdle { assertEquals(1, confirmed) }
+    }
 
     @Test fun narrowLayoutAnimationStagesAndResult() {
         val state = mutableStateOf(AiCoachState(ready = true, connected = true))
@@ -105,7 +135,7 @@ class AiCoachUiTest {
         first.recycle()
         assertTrue("The on-screen loading GIF must display another frame", different)
         compose.runOnIdle {
-            state.value = state.value.copy(stage = AiCoachStage.RequestingAi, remaining = 1)
+            state.value = state.value.copy(stage = AiCoachStage.RequestingAi)
             english.value = true
         }
         compose.onNodeWithTag("aiCoachLoading").assertIsDisplayed()
@@ -114,8 +144,9 @@ class AiCoachUiTest {
         snapshot("coach-en-requesting-dark").recycle()
         compose.runOnIdle {
             state.value = state.value.copy(stage = AiCoachStage.Completed, result = AiCoachResult(
-                "Your squat performance improved across the recorded sessions. Check whether you can keep " +
-                    "the same effort at the next load before adjusting the rest of the session.",
+                AiCoachAssessment.Paragraph(
+                    "Your performance improved across the recorded sessions. Compare effort at the next load."
+                ),
                 Instant.parse("2026-12-14T14:00:00Z").toEpochMilli(), AiInsightDomain.STRENGTH,
                 "2026-12-14", "sample/coach:free", "Sample", AiCoachPrompt.VERSION, "1.2.0",
                 "sample-result", AiCoachPrompt.VALIDATION, null
@@ -126,6 +157,61 @@ class AiCoachUiTest {
         compose.onNodeWithText("External AI", substring = true, ignoreCase = true).assertExists()
         settleWindow()
         snapshot("coach-en-result-dark").recycle()
+        val diagnosis = "동일한 중량과 강도에서 반복수가 늘어 근력 수행이 개선됐고, 확정 기록은 세 번으로 제한적입니다."
+        val improvement = "현재 중량과 반복수를 유지하고 여유가 확인되면 한 세트를 추가한 뒤 다음 증량을 결정하세요."
+        compose.runOnIdle {
+            english.value = false
+            state.value = state.value.copy(result = checkNotNull(state.value.result).copy(
+                assessment = AiCoachAssessment.Sections(listOf(diagnosis), listOf(improvement))
+            ))
+        }
+        compose.onNodeWithTag("aiCoachDiagnosis").performScrollTo().assertTextEquals("진단").assertIsDisplayed()
+        compose.onNodeWithText(diagnosis).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("aiCoachImprovement").performScrollTo().assertTextEquals("개선").assertIsDisplayed()
+        compose.onNodeWithText(improvement).performScrollTo().assertIsDisplayed()
+        settleWindow()
+        snapshot("coach-ko-sections-320dp-130percent").recycle()
+    }
+
+    @Test fun displaysAccountUsageWhenKnownAndDoesNotDisableRequestsFromTheSnapshot() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val state = mutableStateOf(AiCoachState(ready = true, connected = true))
+        compose.setContent {
+            MaterialTheme {
+                Box(Modifier.width(320.dp).verticalScroll(rememberScrollState())) {
+                    AiCoachCard(state.value, {}, {}, {}, {}, {}, {}, {})
+                }
+            }
+        }
+        compose.onNodeWithTag("aiCoachFreeUsage").assertTextEquals(context.getString(R.string.ai_coach_free_model))
+        compose.runOnIdle {
+            state.value = state.value.copy(
+                freeUsage = AiCoachFreeUsage(50, 50, 0), stage = AiCoachStage.Error, error = AiCoachError.FreeDailyLimit
+            )
+        }
+        compose.onNodeWithTag("aiCoachFreeUsage").assertTextEquals(context.getString(R.string.ai_coach_free_usage, 50, 50, 0))
+        compose.onNodeWithText(context.getString(R.string.ai_coach_error_rate_daily)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("aiCoachRequest").performScrollTo().assertIsEnabled()
+    }
+
+    @Test fun pickerShowsOnlyThreeCurrentScopes() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val state = mutableStateOf(AiCoachState(ready = true, connected = true))
+        compose.setContent {
+            MaterialTheme {
+                AiCoachCard(state.value, {}, { state.value = state.value.copy(scope = it) }, {}, {}, {}, {}, {})
+            }
+        }
+        val overall = context.getString(R.string.ai_coach_overall)
+        val badminton = context.getString(R.string.ai_coach_badminton)
+        val strength = context.getString(R.string.ai_coach_strength)
+        compose.onNodeWithText(context.getString(R.string.ai_coach_scope, overall)).performClick()
+        for (label in listOf(overall, badminton, strength)) compose.onNodeWithText(label).assertIsDisplayed()
+        for (removed in listOf(R.string.ai_coach_fatigue, R.string.ai_coach_tissue, R.string.ai_coach_plan)) {
+            compose.onNodeWithText(context.getString(removed)).assertDoesNotExist()
+        }
+        compose.onNodeWithText(badminton).performClick()
+        compose.onNodeWithText(context.getString(R.string.ai_coach_scope, badminton)).assertIsDisplayed()
     }
 
     private fun settleWindow() {

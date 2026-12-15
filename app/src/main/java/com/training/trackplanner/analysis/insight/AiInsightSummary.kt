@@ -280,6 +280,25 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
                 .thenByDescending { (_, rows) -> rows.size }
                 .thenBy { it.key }
         )
+        when (request.primaryTrainingDomain) {
+            AiInsightDomain.STRENGTH -> return candidates
+                .filter { it.key !in BadmintonPracticeCatalog.stableKeys && it.value.any(::isStrength) }
+                .take(limit).map { it.key to it.value }
+            AiInsightDomain.BADMINTON -> {
+                val practice = candidates.filter { it.key in BadmintonPracticeCatalog.stableKeys }
+                    .sortedBy { it.key != BadmintonPracticeCatalog.BADMINTON_STABLE_KEY }
+                val drills = candidates.filter {
+                    it.key !in BadmintonPracticeCatalog.stableKeys && input.exercises[it.key]?.canonicalBadmintonDrill == true
+                }
+                val relatedStrength = candidates.firstOrNull {
+                    it.key !in BadmintonPracticeCatalog.stableKeys && it !in drills && it.value.any(::isStrength)
+                }
+                val primaryLimit = if (relatedStrength != null && limit >= 4) limit - 1 else limit
+                return ((practice + drills).take(primaryLimit) + listOfNotNull(relatedStrength))
+                    .take(limit).map { it.key to it.value }
+            }
+            else -> Unit
+        }
         if (request.focuses(AiInsightDomain.BADMINTON)) {
             val practice = candidates.firstOrNull { it.key in BadmintonPracticeCatalog.stableKeys }
             val supporting = candidates.firstOrNull { input.exercises[it.key]?.canonicalBadmintonDrill == true }
@@ -395,6 +414,7 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
     }
 
     private fun strengthEstimates(seriesLimit: Int): JsonObject? {
+        if (request.primaryTrainingDomain == AiInsightDomain.BADMINTON) return null
         if (!request.includes(AiInsightDomain.STRENGTH) && !request.includes(AiInsightDomain.BADMINTON) &&
             !request.includes(AiInsightDomain.FATIGUE)) return null
         val model = input.trend.persistentStrengthPerformanceSummary
@@ -536,6 +556,7 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
 
     fun fingerprint(): String = insightSha256(buildString {
         append("ai-insight-source-v3").append('|').append(end).append('|').append(request.domains.sorted()).append('|')
+        request.primaryTrainingDomain?.let { append(it).append('|') }
         append(input.goal).append('|').append(firstObserved).append('|').append(latest).append('|').append(request.cutoffDayComplete)
         allRecorded.forEach { row ->
             appendLine()
@@ -610,7 +631,9 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
             (metric.compact || id in detailedMuscles) &&
                 metric.observations.none { (date, value) -> date >= recentMinimum && value != null }
         }
-        val weeks = if (detail == InsightDetail.MINIMUM && !wouldLoseCore) minimumWeeks else level.weeks
+        val weeks = if (detail == InsightDetail.MINIMUM && !wouldLoseCore && request.primaryTrainingDomain == null) {
+            minimumWeeks
+        } else level.weeks
         val weekly = series(ids, weeks, weekly = true)
         val dailyIds = ids.filter { !metrics.getValue(it).weekly && (it in sumMetrics || it.startsWith("ofi")) }
         val dailyDays = if (request.focuses(AiInsightDomain.FATIGUE)) maxOf(7, level.dailyDays.takeIf { full } ?: 0)
@@ -632,7 +655,7 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
             "olderWeeks" to (level.weeks - weeks),
             "eligibleExercises" to byExercise.size,
             "representedExercises" to evidence.getAsJsonArray("exercises").size(),
-            "datedStrengthIntervalsIncluded" to (level != AiInsightLevel.COMPACT && full),
+            "datedStrengthIntervalsIncluded" to (level != AiInsightLevel.COMPACT && full && request.primaryTrainingDomain != AiInsightDomain.BADMINTON),
             "olderOnlySeries" to metrics.count { (id, metric) -> id !in observed && metric.observations.values.any { it != null } },
             "weeklyObservationsRemoved" to ids.sumOf { id ->
                 val metric = metrics.getValue(id)
@@ -651,6 +674,7 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
             observed.keys.any { it.startsWith("badmintonObjective_") || it.startsWith("SMASH_") }
         val planPresent = dated.any { it.date >= start28 && it.workout.entry.id in linkedIds }
         val tissueData = tissue(when {
+            request.primaryTrainingDomain != null -> if (includeOptional) 3 else 1
             request.focuses(AiInsightDomain.TISSUE) -> if (full) 6 else 2
             !includeOptional -> 1
             level == AiInsightLevel.COMPACT -> 3
@@ -664,6 +688,12 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
             "plan" to if (!request.includes(AiInsightDomain.PLAN)) "NOT_REQUESTED"
                 else if (planPresent) "AVAILABLE" else "NO_RECORD"
         )
+        val planExamples = when {
+            request.primaryTrainingDomain != null -> if (full) 2 else 0
+            full -> level.exercises
+            request.focuses(AiInsightDomain.PLAN) -> 2
+            else -> 0
+        }
         return insightObject(
             "schemaVersion" to AiInsightSnapshot.SCHEMA_VERSION, "summaryEngineVersion" to AiInsightSnapshot.ENGINE_VERSION,
             "metricDefinitionVersion" to AiInsightSnapshot.METRIC_VERSION, "cutoff" to end,
@@ -694,7 +724,7 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
             "badminton" to if (badmintonPresent) badminton() else null,
             "ofi28d" to ofiSummary.takeUnless { it.size() == 0 },
             "tissue" to tissueData?.takeIf { it.getAsJsonArray("items").size() > 0 },
-            "plan" to if (planPresent) plan(if (full) level.exercises else if (request.focuses(AiInsightDomain.PLAN)) 2 else 0) else null,
+            "plan" to if (planPresent) plan(planExamples) else null,
             "omissions" to omissions
         )
     }

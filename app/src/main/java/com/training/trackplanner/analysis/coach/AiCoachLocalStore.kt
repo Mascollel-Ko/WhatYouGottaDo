@@ -2,13 +2,13 @@ package com.training.trackplanner.analysis.coach
 
 import android.content.Context
 import android.util.AtomicFile
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.training.trackplanner.analysis.insight.AiInsightDomain
 import com.training.trackplanner.data.AndroidKeystoreSessionCipher
 import com.training.trackplanner.data.CloudSessionCipher
 import java.io.File
 import java.io.FileNotFoundException
-import java.time.LocalDate
 
 internal class AiCoachLocalStore(
     private val dir: File,
@@ -21,8 +21,6 @@ internal class AiCoachLocalStore(
 
     private companion object {
         val lock = Any()
-        const val DAILY_LIMIT = 2
-        const val CONSENT_VERSION = "openrouter-zdr-v1"
     }
 
     fun key(): String? = synchronized(lock) {
@@ -32,8 +30,16 @@ internal class AiCoachLocalStore(
     }
 
     fun connect(key: String) = synchronized(lock) {
-        require(isOpenRouterKey(key))
-        write("key", cipher.encrypt(key))
+        if (!isOpenRouterKey(key)) throw AiCoachFailure(AiCoachError.AuthKeyResponse)
+        try {
+            write("key", cipher.encrypt(key))
+        } catch (_: Exception) {
+            throw AiCoachFailure(AiCoachError.AuthKeyStorage)
+        }
+        if (runCatching { key() }.getOrNull() != key) {
+            runCatching { remove("key") }
+            throw AiCoachFailure(AiCoachError.AuthKeyReadback)
+        }
     }
 
     fun disconnect() = synchronized(lock) {
@@ -41,38 +47,17 @@ internal class AiCoachLocalStore(
         remove("consent")
     }
 
-    fun hasConsent(): Boolean = synchronized(lock) { read("consent") == CONSENT_VERSION }
+    fun hasConsent(): Boolean = synchronized(lock) { read("consent") == AiCoachPrivacyPolicy.CONSENT_VERSION }
 
     fun setConsent(granted: Boolean) = synchronized(lock) {
-        if (granted) write("consent", CONSENT_VERSION) else remove("consent")
-    }
-
-    fun remaining(today: LocalDate): Int = synchronized(lock) { DAILY_LIMIT - used(today) }
-
-    fun reserve(today: LocalDate): Boolean = synchronized(lock) {
-        val current = used(today)
-        if (current >= DAILY_LIMIT) return@synchronized false
-        write("quota", "$today/" + (current + 1))
-        true
-    }
-
-    private fun used(today: LocalDate): Int {
-        val fields = read("quota")?.split("/") ?: return 0
-        val previous = fields.firstOrNull()?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-            ?: return DAILY_LIMIT
-        val count = fields.getOrNull(1)?.toIntOrNull()?.takeIf { it in 1..DAILY_LIMIT } ?: return DAILY_LIMIT
-        return when {
-            previous < today -> 0
-            previous > today -> DAILY_LIMIT
-            else -> count
-        }
+        if (granted) write("consent", AiCoachPrivacyPolicy.CONSENT_VERSION) else remove("consent")
     }
 
     fun result(): AiCoachResult? = synchronized(lock) {
         val data = read("result")?.let(::jsonObject) ?: return@synchronized null
         runCatching {
             AiCoachResult(
-                insight = checkNotNull(data.text("insight")),
+                assessment = AiCoachResponsePolicy.read(data),
                 timeMillis = data.get("timeMillis").asLong,
                 domain = AiInsightDomain.valueOf(checkNotNull(data.text("domain"))),
                 cutoff = checkNotNull(data.text("cutoff")),
@@ -89,7 +74,13 @@ internal class AiCoachLocalStore(
 
     fun save(result: AiCoachResult) = synchronized(lock) {
         val data = JsonObject().apply {
-            addProperty("insight", result.insight)
+            when (val assessment = result.assessment) {
+                is AiCoachAssessment.Paragraph -> addProperty("insight", assessment.text)
+                is AiCoachAssessment.Sections -> {
+                    add("diagnosis", JsonArray().apply { assessment.diagnosis.forEach { add(it) } })
+                    add("improvement", JsonArray().apply { assessment.improvement.forEach { add(it) } })
+                }
+            }
             addProperty("timeMillis", result.timeMillis)
             addProperty("domain", result.domain.name)
             addProperty("cutoff", result.cutoff)

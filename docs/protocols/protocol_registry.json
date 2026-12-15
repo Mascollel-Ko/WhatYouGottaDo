@@ -2427,7 +2427,7 @@
       "familyId": "AI_INSIGHT",
       "titleKo": "AI 코치 계정 연결 및 평가 요청",
       "titleEn": "AI Coach Account Connection and Assessment Requests",
-      "currentVersion": "1.0.0",
+      "currentVersion": "1.5.0",
       "status": "ACTIVE",
       "implementationStatus": "PARTIALLY_IMPLEMENTED",
       "evidenceProfile": [
@@ -2436,7 +2436,7 @@
       ],
       "canonicalDocument": "insight/AI_COACH_OPENROUTER.md",
       "implementedFromAppVersion": "v0.5.1.5",
-      "lastAuditedCommit": "b491f815b6792c1b52d821e83b4a36d28ecc951d",
+      "lastAuditedCommit": "b877f224306c851bf2612160badeb2b777a2bbbb",
       "sourceAnchors": [
         "app/src/main/java/com/training/trackplanner/analysis/coach/AiCoachController.kt",
         "app/src/main/java/com/training/trackplanner/analysis/coach/AiCoachOAuth.kt",
@@ -2448,11 +2448,12 @@
       "testAnchors": [
         "app/src/test/java/com/training/trackplanner/analysis/coach/AiCoachPolicyTest.kt",
         "app/src/test/java/com/training/trackplanner/analysis/coach/AiCoachControllerTest.kt",
-        "app/src/androidTest/java/com/training/trackplanner/analysis/coach/AiCoachUiTest.kt"
+        "app/src/androidTest/java/com/training/trackplanner/analysis/coach/AiCoachUiTest.kt",
+        "app/src/androidTest/java/com/training/trackplanner/analysis/coach/AiCoachLiveDeviceTest.kt"
       ],
       "authorityAssets": [
         "app/src/main/assets/ai-coach/common.txt",
-        "app/src/main/assets/ai-coach/calibration.txt",
+        "app/src/main/assets/ai-coach/hypertrophy.txt",
         "app/src/main/assets/ai-coach/output_format.txt",
         "app/src/main/res/raw/ai_coach_gorilla_loading.gif"
       ],
@@ -2460,8 +2461,8 @@
         "docs/protocols/insight/AI_INSIGHT_DATA_CONTRACT.md"
       ],
       "knownGaps": [
-        "실제 기록 전송 조건을 충족한 무료 제공 경로가 없어 생성 전송을 차단함",
-        "실제 OpenRouter 계정 승인과 실기기 콜백 미검증"
+        "외부 제공자 과금을 막기 위해 Free 플랜이 확인된 계정을 지원함",
+        "실제 OpenRouter 계정 승인과 운동 평가 화면은 사용자 기기 검증이 필요함"
       ],
       "supersedes": [],
       "publicSummaryAvailable": true
