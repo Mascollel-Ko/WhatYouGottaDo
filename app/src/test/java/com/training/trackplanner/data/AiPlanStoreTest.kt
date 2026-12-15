@@ -188,6 +188,84 @@ class AiPlanStoreTest {
     }
 
 
+
+    @Test fun latestUndoRestoresParentsPrunedAfterLastLinkedCalendarItemWasDeleted() = runBlocking {
+        fixture { db, repository, _ ->
+            val child = db.workoutDao().entriesWithSets("2026-12-09").single()
+            val graph = db.programProgressionDao()
+            val original = checkNotNull(graph.link(child.entry.id))
+            val detachedTrack = graph.tracks().single { it.id == original.trackId }
+                .copy(id = "test-single-remaining-track", programStableKey = "test-deleted-template")
+            val detachedApplication = ProgramApplication(id = "test-single-remaining-app",
+                programStableKey = "test-deleted-template", programName = "Synthetic old program", startDate = "2026-12-09")
+            graph.putTrack(detachedTrack)
+            graph.putApplication(detachedApplication)
+            val onlyLink = original.copy(applicationId = detachedApplication.id,
+                sourceProgramStableKey = detachedApplication.programStableKey, trackId = detachedTrack.id)
+            graph.putLink(onlyLink)
+            val window = AiPlanWindow(today, zone, 1)
+            val input = repository.aiPlan.read(window)
+            val target = input.rows.single { it.entry.id == child.entry.id }
+            val approval = preview(input, listOf(command(input, target, AiPlanType.REMOVE_PLANNED_ITEM)))
+            repository.aiPlan.apply(approval, today, zone)
+            repository.reconcileProgressionOrphans()
+            assertTrue(graph.tracks().none { it.id == detachedTrack.id })
+            assertTrue(graph.applications().none { it.id == detachedApplication.id })
+            TrainingRepository(db, context).aiPlan.undo(today)
+            assertEquals(child, db.workoutDao().entriesWithSets("2026-12-09").single())
+            assertEquals(onlyLink, graph.link(child.entry.id))
+            assertEquals(detachedTrack, graph.tracks().single { it.id == detachedTrack.id })
+            assertEquals(detachedApplication, graph.applications().single { it.id == detachedApplication.id })
+            assertEquals(target.prescriptions, graph.prescriptions(child.entry.id))
+        }
+    }
+
+
+
+    @Test fun completedAdjustedWorkoutBecomesTheNextRealProgressionEvidence() = runBlocking {
+        fixture { db, repository, _ ->
+            val window = AiPlanWindow(today, zone, 1)
+            val input = repository.aiPlan.read(window)
+            val target = input.rows.first { it.entry.exerciseStableKey == squat }
+            val link = checkNotNull(target.link)
+            val past = db.workoutDao().entriesWithSets("2026-12-04").single()
+            val next = input.rows.first {
+                it.link?.trackId == link.trackId && it.entry.date > target.entry.date
+            }
+            val dao = db.programProgressionDao()
+            val chain = dao.links().filter { it.applicationId == link.applicationId && it.trackId == link.trackId }
+            for (member in chain) {
+                dao.putLink(member.copy(mode = ProgressionMode.CUSTOM, basePolicy = ProgressionBase.UNIFORM,
+                    needsReview = false, rule = ProgressionRule(incrementKg = 2.5)))
+                if (member.sequence < link.sequence) {
+                    db.workoutDao().setsForEntry(member.entryId).forEach {
+                        if (!it.confirmed) db.workoutDao().updateSet(it.copy(confirmed = true, rpe = 7.0))
+                    }
+                }
+            }
+            val current = repository.aiPlan.read(window)
+            val edit = command(current, current.rows.single { it.entry.id == target.entry.id },
+                AiPlanType.UPDATE_PRESCRIPTION, sets = List(4) {
+                    AiPlanSet(6, null, 142.5, null, 120, ProgramLoadState.EXPLICIT_LOAD)
+                })
+            repository.aiPlan.apply(preview(current, listOf(edit)), today, zone)
+            assertTrue(db.workoutDao().setsForEntry(target.entry.id).none { it.confirmed })
+            for (set in db.workoutDao().setsForEntry(target.entry.id)) {
+                repository.updateSet(set.copy(confirmed = true, rpe = 7.0)
+                    .edit(RecordSetField.CONFIRMATION, RecordSetField.RPE))
+            }
+            ProgramProgressionService(db).refresh()
+            val suggestion = dao.suggestions().single {
+                it.targetEntryId == next.entry.id && it.resolution == ProgressionResolution.PENDING
+            }
+            assertEquals(target.entry.id, suggestion.sourceEntryId)
+            assertEquals(142.5, checkNotNull(suggestion.previousActualKg), 0.0)
+            assertEquals(145.0, checkNotNull(suggestion.suggestedKg), 0.0)
+            assertEquals(past, db.workoutDao().entriesWithSets("2026-12-04").single())
+        }
+    }
+
+
     @Test fun boundaryAndUntrustedWireValidation() {
         for (weeks in listOf(1, 2, 4)) {
             val window = AiPlanWindow(LocalDate.parse("2026-12-30"), zone, weeks)

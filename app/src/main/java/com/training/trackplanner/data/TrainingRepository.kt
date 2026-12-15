@@ -83,7 +83,7 @@ private val avoidMovementKeys = setOf(
     "HIGH_INTENSITY_INTERVAL",
     "OTHER"
 )
-private val primaryGoalKeys = setOf(
+internal val primaryGoalKeys = setOf(
     "BADMINTON_PERFORMANCE",
     "STRENGTH_GAIN",
     "STRENGTH_MAINTENANCE",

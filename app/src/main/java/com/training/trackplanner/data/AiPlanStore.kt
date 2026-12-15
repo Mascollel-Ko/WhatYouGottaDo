@@ -18,17 +18,20 @@ import java.time.ZoneId
 import java.util.UUID
 
 internal const val AI_PLAN_RESTORE_EPOCH = "local.ai-plan.restore-epoch.v1"
-private const val LATEST = "local.ai-plan.latest.v1"
-private const val JOURNAL = "local.ai-plan.journal.v1."
+private const val LATEST = "local.ai-plan.latest.v2"
+private const val JOURNAL = "local.ai-plan.journal.v2."
 
 internal class AiPlanConflict : IllegalStateException()
 internal class AiPlanEmpty : IllegalStateException()
-internal data class AiPlanCapture(val data: AiPlanData, val history: String?, val goal: String?)
+internal data class AiPlanGoals(val primary: String?, val secondary: List<String>)
+internal data class AiPlanCapture(val data: AiPlanData, val history: String?, val goals: AiPlanGoals)
 
 private data class AiPlanJournal(
     val epoch: String?, val before: List<AiPlanRow>, val after: List<AiPlanRow>,
     val pending: List<ProgressionSuggestion>, val pendingAfter: List<ProgressionSuggestion>,
-    val tracks: List<ProgramProgressionTrack>, val undone: Boolean = false
+    val tracks: List<ProgramProgressionTrack>, val applications: List<ProgramApplication>,
+    val templateBindings: List<ProgramProgressionItem>, val existingProgramKeys: Set<String>,
+    val undone: Boolean = false
 )
 
 internal class AiPlanStore(
@@ -57,12 +60,17 @@ internal class AiPlanStore(
                 if (failure.error != AiCoachError.NoRecords) throw failure
                 null
             }
-            AiPlanCapture(data, summary, goal())
+            AiPlanCapture(data, summary, goals())
         }
     }
 
-    private suspend fun goal(): String? = db.initialUserProfileDao().profile()?.primaryGoal
-        ?.takeIf { it in setOf("STRENGTH_GAIN", "HYPERTROPHY_PHYSIQUE", "BADMINTON_PERFORMANCE", "MIXED") }
+    private suspend fun goals(): AiPlanGoals {
+        val profile = db.initialUserProfileDao().profile()
+        val primary = profile?.primaryGoal?.takeIf { it in primaryGoalKeys }
+        val secondary = profile?.secondaryGoalTags.orEmpty().split('|', ',', ';').map(String::trim)
+            .filter { it in primaryGoalKeys && it != primary }.distinct()
+        return AiPlanGoals(primary, secondary)
+    }
 
     internal suspend fun read(window: AiPlanWindow): AiPlanData {
         val records = workout.entriesWithSetsBetween(window.start.toString(), window.referenceEnd.toString())
@@ -116,7 +124,7 @@ internal class AiPlanStore(
         val known = actual.filter { it.sets.any { set -> set.weightKg > 0 } }.map { it.entry.exerciseStableKey }.toSet()
         val epoch = meta.value(AI_PLAN_RESTORE_EPOCH)
         val stamp = MessageDigest.getInstance("SHA-256")
-            .digest(gson.toJson(listOf(rows, profiles, settings, suggestions, crossing, actual, goal(), epoch)).toByteArray())
+            .digest(gson.toJson(listOf(rows, profiles, settings, suggestions, crossing, actual, goals(), epoch)).toByteArray())
             .joinToString("") { "%02x".format(it) }
         return AiPlanData(window, rows, profiles, rows.mapIndexed { i, row -> ("p" + (i+1)) to row.entry.id }.toMap(),
             known, stamp, epoch, suggestions, crossing)
@@ -149,9 +157,16 @@ internal class AiPlanStore(
                 } else it.copy(resolution = ProgressionResolution.STALE).also { stale -> progression.putSuggestion(stale) }
             }
             val before = verified.changes.mapNotNull { it.before }
-            val trackKeys = before.mapNotNull { it.link?.trackId }.toSet()
-            val tracks = progression.tracks().filter { it.id in trackKeys }.sortedBy { it.id }
-            val journal = AiPlanJournal(current.restoreEpoch, before, after, verified.pending, pendingAfter, tracks)
+            val links = before.mapNotNull { it.link }
+            val trackKeys = links.map { it.trackId }.toSet()
+            val applicationKeys = links.map { it.applicationId }.toSet()
+            val programKeys = links.map { it.sourceProgramStableKey }.toSet()
+            val tracks = progression.tracks().filter { it.id in trackKeys }
+            val applications = progression.applications().filter { it.id in applicationKeys }
+            val bindings = progression.items().filter { it.trackId in trackKeys }.sortedBy { it.programItemId }
+            val existing = db.programDao().allPrograms().map { it.stableKey }.filter { it in programKeys }.toSet()
+            val journal = AiPlanJournal(current.restoreEpoch, before, after, verified.pending, pendingAfter,
+                tracks, applications, bindings, existing)
             meta.upsert(AppMeta(JOURNAL + preview.requestId, gson.toJson(journal)))
             meta.upsert(AppMeta(LATEST, preview.requestId))
         }
@@ -178,16 +193,22 @@ internal class AiPlanStore(
             val suggestions = progression.suggestions()
             val audited = journal.pending.map { it.id }.toSet()
             val affected = before.keys + after.keys
+            val tracks = progression.tracks().associateBy { it.id }
+            val applications = progression.applications().associateBy { it.id }
             val relevantTracks = journal.tracks.map { it.id }.toSet()
-            if (progression.tracks().filter { it.id in relevantTracks }.sortedBy { it.id } != journal.tracks ||
+            val affectedProgramKeys = before.values.mapNotNull { it.link?.sourceProgramStableKey }.toSet()
+            val remainingProgramKeys = db.programDao().allPrograms().map { it.stableKey }.filter { it in affectedProgramKeys }.toSet()
+            val bindings = progression.items().filter { it.trackId in relevantTracks }.sortedBy { it.programItemId }
+            if (journal.tracks.any { tracks[it.id]?.let { live -> live != it } == true } ||
+                journal.applications.any { applications[it.id]?.let { live -> live != it } == true } ||
+                journal.existingProgramKeys != remainingProgramKeys || journal.templateBindings != bindings ||
                 suggestions.filter { it.id in audited }.sortedBy { it.id } != journal.pendingAfter.sortedBy { it.id } ||
                 suggestions.any {
                     it.id !in audited && (it.sourceEntryId in affected || it.targetEntryId in affected ||
                         it.trackId in relevantTracks) && it.resolution == ProgressionResolution.PENDING
                 }
             ) throw AiPlanConflict()
-            val applications = progression.applications().map { it.id }.toSet()
-            if (before.values.any { it.link?.applicationId?.let { app -> app !in applications } == true }) throw AiPlanConflict()
+
             for ((date, original) in before.values.groupBy { it.entry.date }) {
                 val neighbors = workout.entriesWithSets(date).filter { it.entry.id !in affected }
                 if (original.any { row ->
@@ -196,6 +217,10 @@ internal class AiPlanStore(
                         neighbors.any { it.entry.displayOrder == row.entry.displayOrder }
                 }) throw AiPlanConflict()
             }
+            // Startup and export can prune a now-unused application or track.
+            // Restore only the archived parents after checking template and rule changes.
+            journal.tracks.filter { it.id !in tracks }.forEach { progression.putTrack(it) }
+            journal.applications.filter { it.id !in applications }.forEach { progression.putApplication(it) }
             for (id in after.keys - before.keys) remove(id)
             for ((id, original) in before) {
                 val changed = after[id]

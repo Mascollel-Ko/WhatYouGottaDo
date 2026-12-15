@@ -41,7 +41,8 @@ internal class CloudMutationScope(private val queries: List<SimpleSQLiteQuery>) 
             })
         }
         fun aiPlan(dates: Collection<String>): CloudMutationScope = CloudMutationScope(
-            workouts(dates).queries + tables("program_workout_links", "program_prescription_sets", "progression_suggestions").queries
+            workouts(dates).queries + tables("program_workout_links", "program_prescription_sets",
+                "program_applications", "program_progression_tracks", "progression_suggestions").queries
         )
         val PROGRAMS = tables("training_programs", "training_program_items", "training_program_item_sets",
             "training_program_tombstones", "program_progression_tracks", "program_progression_items",
