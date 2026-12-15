@@ -69,7 +69,7 @@ class AiCoachPolicyTest {
                 override suspend fun preflight(key: String): AiCoachRoute = error("No inference during OAuth")
                 override suspend fun evaluate(
                     key: String, route: AiCoachRoute, input: AiCoachVerifiedInput, prompt: String,
-                    korean: Boolean, beforePost: () -> Unit
+                    report: (AiCoachEvaluationEvent) -> Unit, beforePost: () -> Unit
                 ): AiCoachReply = error("No inference during OAuth")
             }
             fun send(host: String, state: String): String =
@@ -134,21 +134,30 @@ class AiCoachPolicyTest {
         })
     }
 
-    @Test fun validatesEvidenceAndAllowsNewCoachingNumbers() {
-        val input = coachInput().data
-        val set = "/evidence/exercises/0/sessions/0/sets/0"
-        assertEquals(message, AiCoachResponsePolicy.insight(content("운동일이 5일 증가"), input, true))
-        assertEquals(message, AiCoachResponsePolicy.insight(content("2026-12-05 스쿼트 92kg 7회 RPE 8.5 1세트", set), input, true))
-        for (invalid in listOf(
-            content("운동일이 4일 증가"), content("운동일이 5일 감소"),
-            content("2026-12-04 스쿼트 92kg 7회 RPE 8.5", set),
-            content("7회", "/evidence/sets/5"), content("92kg", "/"), "{}"
-        )) assertEquals(AiCoachError.Response, failure { AiCoachResponsePolicy.insight(invalid, input, true) })
+    @Test fun acceptsShortLongAndMultilineCoachingWithOrWithoutUsableEvidence() {
+        val short = "자세를 유지할 수 있다면 다음 스쿼트에서 95kg을 시도하세요."
+        val long = message.repeat(3)
+        val multiline = "$short\n\n같은 RPE에서 반복수도 비교하세요."
+        assertTrue(short.length < 200)
+        assertTrue(long.length > 400)
+        for (insight in listOf(message, short, long, multiline)) {
+            val clean = JsonObject().apply { addProperty("insight", insight) }
+            assertEquals(insight, AiCoachResponsePolicy.insight(clean.toString()))
+            clean.addProperty("evidence", "not a pointer, with an unrelated number 357")
+            clean.addProperty("extra", "ignored")
+            assertEquals(insight, AiCoachResponsePolicy.insight(clean.toString()))
+        }
+        assertEquals(AiCoachError.AnswerInvalid, failure { AiCoachResponsePolicy.insight("{}") })
+        assertEquals(AiCoachError.AnswerInvalid, failure { AiCoachResponsePolicy.insight("{") })
+        assertEquals(AiCoachError.AnswerEmpty, failure { AiCoachResponsePolicy.insight(null) })
+        assertEquals(AiCoachError.AnswerEmpty, failure { AiCoachResponsePolicy.insight("""{"insight":" "}""") })
     }
 
     @Test fun unverifiableFreePlanStopsBeforeCheckingModelsOrSendingRecords() = runBlocking {
         val gateway = OpenRouterAiCoach(object : AiCoachTransport {
-            override suspend fun request(path: String, key: String?, body: JsonObject?, beforePost: () -> Unit): JsonObject {
+            override suspend fun request(
+                path: String, key: String?, body: JsonObject?, onStatus: (Int) -> Unit, beforePost: () -> Unit
+            ): JsonObject {
                 assertEquals("key", path)
                 assertEquals(FAKE_KEY, key)
                 assertNull(body)
@@ -168,7 +177,9 @@ class AiCoachPolicyTest {
         var callCount = 0
         var beforeSend = 0
         val transport = object : AiCoachTransport {
-            override suspend fun request(path: String, key: String?, body: JsonObject?, beforePost: () -> Unit): JsonObject {
+            override suspend fun request(
+                path: String, key: String?, body: JsonObject?, onStatus: (Int) -> Unit, beforePost: () -> Unit
+            ): JsonObject {
                 val prices = """{"prompt":"0","completion":"0","request":"0"}"""
                 val endpointPrices = """{"prompt":"$endpointPrice","completion":"0","request":"0"}"""
                 val endpoint = """{"model_id":"${route.model}","name":"Meta | ${route.revision}:free",
@@ -219,23 +230,83 @@ class AiCoachPolicyTest {
             .exceptionOrNull() as AiCoachFailure).error)
         endpointPrice = "0"
         assertEquals(0, callCount)
-        assertEquals(message, gateway.evaluate(FAKE_KEY, route, coachInput(), "system", true) { beforeSend++ }.insight)
+        assertEquals(message, gateway.evaluate(FAKE_KEY, route, coachInput(), "system", {}) { beforeSend++ }.insight)
         cost = "0.01"
-        assertEquals(AiCoachError.Response, (runCatching {
-            gateway.evaluate(FAKE_KEY, route, coachInput(), "system", true) { beforeSend++ }
+        assertEquals(AiCoachError.BillingUnverified, (runCatching {
+            gateway.evaluate(FAKE_KEY, route, coachInput(), "system", {}) { beforeSend++ }
         }.exceptionOrNull() as AiCoachFailure).error)
         cost = "0"
         byok = "true"
-        assertEquals(AiCoachError.Response, (runCatching {
-            gateway.evaluate(FAKE_KEY, route, coachInput(), "system", true) { beforeSend++ }
+        assertEquals(AiCoachError.BillingUnverified, (runCatching {
+            gateway.evaluate(FAKE_KEY, route, coachInput(), "system", {}) { beforeSend++ }
         }.exceptionOrNull() as AiCoachFailure).error)
         byok = "false"
         provider = "Google"
-        assertEquals(AiCoachError.Response, (runCatching {
-            gateway.evaluate(FAKE_KEY, route, coachInput(), "system", true) { beforeSend++ }
+        assertEquals(AiCoachError.RouteMismatch, (runCatching {
+            gateway.evaluate(FAKE_KEY, route, coachInput(), "system", {}) { beforeSend++ }
         }.exceptionOrNull() as AiCoachFailure).error)
         assertEquals(4, callCount)
         assertEquals(callCount, beforeSend)
+    }
+
+    @Test fun distinguishesCompletionFailuresAndConfirmsMissingBillingFieldsByGenerationId() = runBlocking {
+        var finish = "stop"
+        var responseId = "gen-123-mock"
+        var completionCost: String? = "0"
+        var generationMetadata = """{"data":{"id":"gen-123-mock","total_cost":0,"is_byok":false}}"""
+        var serviceError = false
+        var lookups = 0
+        val gateway = OpenRouterAiCoach(object : AiCoachTransport {
+            override suspend fun request(
+                path: String, key: String?, body: JsonObject?, onStatus: (Int) -> Unit, beforePost: () -> Unit
+            ): JsonObject = when (path) {
+                "chat/completions" -> {
+                    onStatus(200)
+                    checkNotNull(jsonObject("""{"provider":"Meta","model":"${route.model}","usage":{},
+                        "choices":[{"finish_reason":"$finish","message":{}}]}""")).apply {
+                        addProperty("id", responseId)
+                        if (serviceError) add("error", JsonObject())
+                        completionCost?.let { getAsJsonObject("usage").addProperty("cost", it) }
+                        getAsJsonArray("choices")[0].asJsonObject.getAsJsonObject("message")
+                            .addProperty("content", content("ignored"))
+                    }
+                }
+                "generation?id=gen-123-mock" -> {
+                    assertNull(body)
+                    assertEquals(FAKE_KEY, key)
+                    lookups++
+                    checkNotNull(jsonObject(generationMetadata))
+                }
+                else -> error("Unexpected path")
+            }
+        })
+        val events = mutableListOf<AiCoachEvaluationEvent>()
+        suspend fun call() = gateway.evaluate(FAKE_KEY, route, coachInput(), "system", events::add) {}
+        suspend fun failed() = (runCatching { call() }.exceptionOrNull() as AiCoachFailure).error
+        assertEquals(message, call().insight)
+        assertTrue(events.any { it.httpStatus == 200 })
+        assertTrue(events.any { it.generationId == responseId })
+        assertTrue(events.any { it.step == AiCoachEvaluationStep.BillingVerified })
+        assertEquals(1, lookups)
+        completionCost = null
+        assertEquals(message, call().insight)
+        assertEquals(2, lookups)
+        generationMetadata = generationMetadata.replace("false", "true")
+        assertEquals(AiCoachError.BillingUnverified, failed())
+        generationMetadata = generationMetadata.replace("true", "false").replace("gen-123-mock", "gen-other")
+        assertEquals(AiCoachError.BillingUnverified, failed())
+        responseId = "https://invalid.test?value=private"
+        events.clear()
+        assertEquals(AiCoachError.BillingUnverified, failed())
+        assertEquals(4, lookups)
+        assertTrue(events.none { "private" in it.label() })
+        finish = "length"
+        assertEquals(AiCoachError.AnswerTruncated, failed())
+        assertTrue(events.any { it.finish == AiCoachFinish.Length })
+        finish = "content_filter"
+        assertEquals(AiCoachError.AnswerIncomplete, failed())
+        serviceError = true
+        assertEquals(AiCoachError.ServiceError, failed())
     }
 
     private fun content(fact: String, ref: String = "/periods/windows/0/comparison/confirmed"): String =

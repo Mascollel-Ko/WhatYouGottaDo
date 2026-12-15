@@ -173,7 +173,7 @@ class AiInsightRepositoryTest {
             val todaySnapshot = repository.aiInsightSnapshot(today)
             val todayJson = document(todaySnapshot)
             val coachInput = todaySnapshot.toCoachInput()
-            assertEquals("EXTERNAL_DEFAULT_V1", coachInput.data.get("privacyPolicy").asString)
+            assertEquals("EXTERNAL_DEFAULT_V1", JsonParser.parseString(coachInput.payload.json).asJsonObject.get("privacyPolicy").asString)
             assertFalse(coachInput.payload.json.contains("fixture@example.invalid"))
             val periods = todayJson.getAsJsonObject("periods").getAsJsonArray("windows")
             val comparison = periods[0].asJsonObject.getAsJsonObject("comparison")

@@ -17,7 +17,8 @@ internal enum class AiCoachStage {
 
 internal enum class AiCoachError {
     Account, FreeUnavailable, FreeAccountRequired, PrivacyUnavailable, NoRecords, InputRejected, RateLimit,
-    Network, Response, Storage, DailyLimit,
+    Network, ServiceHttp, ServiceError, InvalidResponse, RouteMismatch, BillingUnverified,
+    AnswerTruncated, AnswerIncomplete, AnswerEmpty, AnswerInvalid, ResultStorage, Storage, DailyLimit,
     AuthBrowser, AuthCallback, AuthReturn, AuthNetwork, AuthRequest, AuthExchange, AuthCodeRejected, AuthExpired,
     AuthPkce, AuthKeyResponse, AuthKeyStorage, AuthKeyReadback
 }
@@ -40,6 +41,29 @@ internal data class AiCoachAuthEvent(
 ) {
     fun label(): String = listOfNotNull(
         step.name, error?.name, httpStatus?.let { "HTTP $it" }, networkCause?.name
+    ).joinToString(" · ")
+}
+
+internal enum class AiCoachEvaluationStep {
+    CheckingAvailability, SummaryStarted, SummaryReady, RequestStarted, HttpStatus, ResponseReceived,
+    RouteVerified, BillingVerified, ResponseFinished, InsightExtracted, ResultSaved, ResultDisplayed, Failed
+}
+
+internal enum class AiCoachFinish { Stop, Length, Filtered, Error, Other, Missing }
+
+internal data class AiCoachEvaluationEvent(
+    val step: AiCoachEvaluationStep,
+    val bytes: Int? = null,
+    val httpStatus: Int? = null,
+    val generationId: String? = null,
+    val route: AiCoachRoute? = null,
+    val finish: AiCoachFinish? = null,
+    val error: AiCoachError? = null,
+    val networkCause: AiCoachNetworkCause? = null
+) {
+    fun label(): String = listOfNotNull(
+        step.name, bytes?.let { "$it B" }, httpStatus?.let { "HTTP $it" }, generationId,
+        route?.providerName, route?.model, finish?.name, error?.name, networkCause?.name
     ).joinToString(" · ")
 }
 
@@ -66,7 +90,8 @@ internal data class AiCoachState(
     val result: AiCoachResult? = null,
     val stale: Boolean = false,
     val error: AiCoachError? = null,
-    val authEvents: List<AiCoachAuthEvent> = emptyList()
+    val authEvents: List<AiCoachAuthEvent> = emptyList(),
+    val evaluationEvents: List<AiCoachEvaluationEvent> = emptyList()
 ) {
     val authenticating: Boolean get() = stage in setOf(
         AiCoachStage.ConnectingAccount, AiCoachStage.CompletingAccount, AiCoachStage.SavingAccount
@@ -82,7 +107,7 @@ internal class AiCoachFailure(
     val httpStatus: Int? = null,
     val networkCause: AiCoachNetworkCause? = null
 ) : Exception()
-internal data class AiCoachVerifiedInput(val payload: AiInsightPayload, val data: JsonObject)
+internal data class AiCoachVerifiedInput(val payload: AiInsightPayload)
 
 internal fun AiInsightSnapshot.toCoachInput(): AiCoachVerifiedInput {
     val compact = project(AiInsightLevel.COMPACT)
@@ -121,7 +146,7 @@ internal object AiCoachInputPolicy {
         if (data.obj("context")?.text("firstWorkoutDate") == null) {
             throw AiCoachFailure(AiCoachError.NoRecords)
         }
-        return AiCoachVerifiedInput(payload, data)
+        return AiCoachVerifiedInput(payload)
     }
 
     private fun allowedKeys(element: JsonElement): Boolean = when {
@@ -134,80 +159,14 @@ internal object AiCoachInputPolicy {
 }
 
 internal object AiCoachResponsePolicy {
-    private val numeric = Regex("""(?<![\d.])[+\-−]?\d+(?:,\d{3})*(?:\.\d+)?(?![\d.])""")
-    private val setPointer = Regex("(/evidence/exercises/[0-9]+/sessions/[0-9]+)/sets/[0-9]+")
-    private val up = Regex("증가|상승|늘었|increas|rose|higher", RegexOption.IGNORE_CASE)
-    private val down = Regex("감소|하락|줄었|decreas|fell|lower", RegexOption.IGNORE_CASE)
-
-    fun insight(content: String, input: JsonObject, korean: Boolean): String {
-        val response = jsonObject(content) ?: throw AiCoachFailure(AiCoachError.Response)
-        val message = response.text("insight")?.trim().orEmpty()
-        val allowedLength = if (korean) 200..400 else 200..900
-        val evidence = response.array("evidence")
-        if (message.length !in allowedLength || message.any { it == '\r' || it == '\n' } ||
-            response.keySet() != setOf("insight", "evidence") || evidence == null ||
-            evidence.size() !in 1..3 || evidence.any { !factChecked(it, input) }
-        ) throw AiCoachFailure(AiCoachError.Response)
-        return message
-    }
-
-    private fun factChecked(row: JsonElement, input: JsonObject): Boolean {
-        if (!row.isJsonObject) return false
-        val evidence = row.asJsonObject
-        if (evidence.keySet() != setOf("ref", "fact")) return false
-        val ref = evidence.text("ref") ?: return false
-        val fact = evidence.text("fact") ?: return false
-        val value = resolve(input, ref) ?: return false
-        if (fact.isBlank() || fact.length > 340 || value.isJsonNull) return false
-        // Verify literal evidence numbers only. A proposed future weight in insight is not an observed fact.
-        val observed = numbers(value).toMutableSet()
-        setPointer.matchEntire(ref)?.groupValues?.get(1)?.let { parent ->
-            resolve(input, parent)?.takeIf(JsonElement::isJsonObject)?.asJsonObject?.let { session ->
-                for (key in listOf("date", "setCount")) session.get(key)?.let { observed.addAll(numbers(it)) }
-            }
-        }
-        if (numbers(fact).any { it !in observed }) return false
-        if ("/comparison/" in ref && value.isJsonArray) {
-            val delta = value.asJsonArray.firstOrNull()?.number()?.signum()
-            if (delta != null && ((delta <= 0 && up.containsMatchIn(fact)) ||
-                    (delta >= 0 && down.containsMatchIn(fact)))
-            ) return false
-        }
-        return true
-    }
-
-    internal fun resolve(input: JsonObject, pointer: String): JsonElement? {
-        if (!pointer.startsWith("/") || pointer.length > 160) return null
-        val path = pointer.drop(1).split("/")
-        if (path.size !in 2..15 || path.first() !in setOf(
-                "context", "periods", "evidence", "weekly", "daily", "exposure", "strengthEstimates",
-                "badminton", "ofiAtCutoff", "ofi28d", "tissue", "plan", "personalBaseline", "availability"
-            )
-        ) return null
-        var value: JsonElement = input
-        for (segment in path) {
-            if (Regex("~(?![01])").containsMatchIn(segment)) return null
-            val key = segment.replace("~1", "/").replace("~0", "~")
-            value = when {
-                value.isJsonObject -> value.asJsonObject.get(key)
-                value.isJsonArray && key.matches(Regex("0|[1-9][0-9]*")) ->
-                    key.toIntOrNull()?.takeIf { it < value.asJsonArray.size() }?.let { value.asJsonArray[it] }
-                else -> null
-            } ?: return null
-        }
-        // Prefer an actual metric, row or set rather than an entire high-level evidence container.
-        return value.takeIf { it.toString().length <= 3200 }
-    }
-
-    private fun numbers(text: String) = numeric.findAll(text).mapNotNull { match ->
-        match.value.replace(",", "").replace('−', '-').toBigDecimalOrNull()?.stripTrailingZeros()
-    }.toSet()
-
-    private fun numbers(value: JsonElement): Set<java.math.BigDecimal> = when {
-        value.isJsonArray -> value.asJsonArray.flatMap(::numbers).toSet()
-        value.isJsonObject -> value.asJsonObject.entrySet().flatMap { numbers(it.value) }.toSet()
-        value.isJsonPrimitive && value.asJsonPrimitive.isString -> numbers(value.asString)
-        else -> value.number()?.stripTrailingZeros()?.let(::setOf).orEmpty()
+    fun insight(content: String?): String {
+        if (content.isNullOrBlank()) throw AiCoachFailure(AiCoachError.AnswerEmpty)
+        val response = jsonObject(content) ?: throw AiCoachFailure(AiCoachError.AnswerInvalid)
+        if (response.get("error")?.isJsonNull == false) throw AiCoachFailure(AiCoachError.ServiceError)
+        val message = response.text("insight") ?: throw AiCoachFailure(
+            if (response.get("insight")?.isJsonNull == true) AiCoachError.AnswerEmpty else AiCoachError.AnswerInvalid
+        )
+        return message.trim().ifEmpty { throw AiCoachFailure(AiCoachError.AnswerEmpty) }
     }
 }
 

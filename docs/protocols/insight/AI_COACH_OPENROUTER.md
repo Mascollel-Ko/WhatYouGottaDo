@@ -3,7 +3,7 @@
 | 항목 | 값 |
 |---|---|
 | Protocol ID | `AI-COACH-OPENROUTER` |
-| Protocol version | `1.1.0` |
+| Protocol version | `1.2.0` |
 | Status | `ACTIVE` |
 | Implementation status | `PARTIALLY_IMPLEMENTED` |
 | Implemented from app version | `v0.5.1.5` |
@@ -39,13 +39,13 @@ PKCE는 OAuth 인증 코드와 연결을 시작한 기기를 묶는다. ZDR은 �
 
 사용자가 요청 버튼을 누르고 동의한 뒤에만 무료 경로를 확인한다. OpenRouter `/key`에서 Free 플랜을 확인하고, `/models/user`의 사용자별 목록에서 모델 리비전과 가격을 확인한다. 제공자 목록에서 `meta/muse-ember-1.1:free`의 리비전 `meta/muse-ember-1.1-20261208`, Meta 단일 경로, 요금 0, 현재 상태와 요청 형식을 확인한 뒤 취합 및 전송한다.
 
-요청은 `provider.only=["meta"]`, `allow_fallbacks=false`, `require_parameters=true` 및 지원 가격 상한 0을 지정한다. 보존하는 경로를 걸러 내는 `data_collection=deny`와 앱의 `zdr` 지정은 생략하여 OpenRouter의 계정 및 워크스페이스 설정을 적용받는다. 사용자별 모델 목록이 Meta와 Google의 자격을 개별적으로 알려주지 않으므로 최종 제공자 자격 검사는 OpenRouter가 수행한다. Meta가 제외된 계정에서도 대체 제공자를 사용하지 않는다. 응답은 비용 0, 공유 경로, 실제 모델·제공자와 정상 종료를 검사한다. 생성 토큰 한도 내에서 코칭 본문을 반환할 수 있도록 요청의 추론 강도를 최소로 지정한다. [라우팅과 데이터 정책](https://openrouter.ai/docs/guides/routing/provider-selection)
+요청은 `provider.only=["meta"]`, `allow_fallbacks=false`, `require_parameters=true` 및 지원 가격 상한 0을 지정한다. 보존하는 경로를 걸러 내는 `data_collection=deny`와 앱의 `zdr` 지정은 생략하여 OpenRouter의 계정 및 워크스페이스 설정을 적용받는다. 사용자별 모델 목록이 Meta와 Google의 자격을 개별적으로 알려주지 않으므로 최종 제공자 자격 검사는 OpenRouter가 수행한다. Meta가 제외된 계정에서도 대체 제공자를 사용하지 않는다. 응답은 실제 모델·제공자, 정상 종료, 비용 0 및 BYOK 미사용을 검사한다. Chat 응답에서 비용 또는 BYOK가 누락되면 같은 생성 ID의 `/generation` 메타데이터에서 `total_cost=0` 및 `is_byok=false`를 확인한다. 응답에서 확인된 유료 또는 BYOK 사용을 메타데이터로 덮어쓰지 않는다. [생성 메타데이터 계약](https://openrouter.ai/docs/api/api-reference/generations/get-generation) 생성 토큰 한도 내에서 코칭 본문을 반환할 수 있도록 요청의 추론 강도를 최소로 지정한다. [라우팅과 데이터 정책](https://openrouter.ai/docs/guides/routing/provider-selection)
 
 계정은 시스템 브라우저의 OpenRouter OAuth 화면에서 연결한다. S256 verifier와 일회용 state는 기기 메모리에서만 유지한다. 앱이 임시 IPv4 루프백 포트에서 콜백을 받으며 HTTP Host, 경로, 중복 매개변수와 별도로 전달한 state를 검사한다. 콜백 주소의 고정 `wygd=1` 표지는 쿼리 보존을 확인하는 진단값이다. 이 표지는 state 검증을 대신하지 않는다. 검증된 코드를 한 번 소비해 키로 교환한다. 앱 복귀 링크는 화면만 이동시킨다. 사용자가 먼저 돌아오면 키 발급 및 저장 진행을 표시하고, 암호화해 저장한 키를 다시 읽었을 때 연결을 완료한다.
 
 ## 8. 집계 방식
 
-현지 날짜별로 앱에서 2회까지 허용한다. 전송 시작 직전에 원자적으로 예약한다. 전송 여부가 불확실해진 경우 예약을 유지한다. 연결 취소, 사전 검증 실패, 단순 조회, 취합 중 취소에는 차감하지 않는다. 앱 재실행과 계정 재연결 후에도 제한을 유지한다.
+현지 날짜별로 앱에서 2회까지 허용한다. 요약 요청을 보낼 TLS 연결이 성립한 뒤 본문을 보내기 직전에 원자적으로 예약한다. 연결 실패처럼 본문이 전송되지 않았음이 확실한 경우 차감하지 않는다. 전송 여부가 불확실해진 경우 예약을 유지한다. 연결 취소, 사전 검증 실패, 단순 조회, 취합 중 취소에는 차감하지 않는다. 앱 재실행과 계정 재연결 후에도 제한을 유지한다.
 
 ## 9. 출력과 UI 해석
 
@@ -54,6 +54,8 @@ PKCE는 OAuth 인증 코드와 연결을 시작한 기기를 묶는다. ZDR은 �
 ## 10. 예외 및 fallback
 
 오류 원인을 인증, 개인정보 조건 미충족, 무료 경로 미사용, 요청 제한, 네트워크, 입력·응답·저장 오류로 구분한다. 자동 재시도나 유료 전환은 없다. 실패 후에도 이전 평가를 열 수 있다.
+
+별도의 평가 진단에는 취합 결과 및 UTF-8 크기, 전송 시작, HTTP 상태, 검증된 모델·제공자, 확인용 생성 ID, 종료 상태, 본문 추출, 저장 및 카드 표시를 기록한다. 진단은 최근 요청에 대해 앱 메모리에서만 유지하며 운동 요약, 코칭 본문, API 오류 본문 및 인증 정보를 포함하지 않는다.
 
 계정 연결 진단에는 인증 단계, 확인된 HTTP 상태, 고정 오류 및 네트워크 분류만 표시한다. 원본 인증 URL, state, 코드, verifier, 키, 서버 오류 본문은 기록하지 않는다. 키 교환의 HTTP 거절은 인터넷 연결 실패로 분류하지 않는다. OpenRouter가 코드와 verifier를 구별하지 않는 거절을 보내면 앱에서도 둘을 구별하지 않는다. [OpenRouter 키 교환 오류](https://openrouter.ai/docs/guides/overview/auth/oauth#error-codes)
 
@@ -73,7 +75,7 @@ OpenRouter의 제공자 가격 상한은 사용자가 별도로 연동한 제공
 
 동의 버전 `openrouter-meta-30-days-v2`는 기존 무보존 동의와 호환되지 않는다. 첫 약관 동의에 OpenRouter와 실제 제공자 Meta, 전송 항목, 코칭 목적, 국외 처리, 동의 철회와 정책 링크를 표시한다. OpenRouter 제공자 표에서 Meta는 통상 30일 보존 및 모델 학습 미사용으로 확인했다. Meta 약관은 서비스 제공 및 안전·오남용 검토 목적을 명시한다. OpenRouter 자체의 본문 저장과 제품 개선 이용은 사용자의 계정 설정과 개인정보 처리방침의 적용을 받는다. [제공자 데이터 정책](https://openrouter.ai/providers) · [Meta Model API 이용약관](https://dev.meta.ai/legal/terms-of-service) · [OpenRouter의 데이터 수집](https://openrouter.ai/docs/guides/privacy/data-collection)
 
-결과에는 본문, 생성 일시, 범위, 기준 날짜, 모델·제공자, 프롬프트·엔진 버전, 입력 fingerprint 및 응답 검증 버전을 저장한다. 응답 검증 `json-pointer-literals-v1`은 주요 근거 위치, 인용 숫자와 일부 기간 증감 방향을 검사한다. 미래 훈련 제안의 숫자는 이 근거 검사에서 제외한다.
+결과에는 본문, 생성 일시, 범위, 기준 날짜, 모델·제공자, 프롬프트·엔진 버전, 입력 fingerprint 및 응답 검증 버전을 저장한다. 응답 검증 `completed-insight-v2`는 정상 종료한 무료 응답에서 비어 있지 않은 `insight` 본문을 읽는다. 코칭 길이 200~400자는 한국어 권장 범위다. 줄바꿈과 추가 JSON 필드를 허용하고 부가 근거 필드를 검사하지 않는다. 본문이 비었거나 출력이 잘렸거나 서비스가 오류를 보고하면 유형별 메시지를 표시한다.
 
 ## 14. 알려진 한계
 
@@ -89,11 +91,11 @@ Free 플랜 또는 검토한 리비전·가격이 확인되지 않으면 전송 
 
 ## 17. 검증 테스트
 
-`AiCoachPolicyTest`, `AiCoachControllerTest`에서 콜백·전송 계약·개인정보·동의 철회·비용·사실 근거·로컬 횟수·상태를 검증한다. `AiCoachUiTest`는 동의 고지, 카드와 단계 표시, 애니메이션 및 Android Keystore 저장을 검증한다. 실제 계정의 승인과 실제 운동 평가 화면은 사용자가 본인 기기에서 확인한다.
+`AiCoachPolicyTest`, `AiCoachControllerTest`에서 콜백·전송 계약·개인정보·동의 철회·비용·본문 추출·로컬 횟수·상태를 검증한다. `AiCoachUiTest`는 동의 고지, 카드와 단계 표시, 애니메이션 및 Android Keystore 저장을 검증한다. `AiCoachLiveDeviceTest`는 명시적으로 실행할 때 Android의 합성 기록, 정본 요약, 실제 OpenRouter 무료 호출, 저장 및 코칭 카드 표시를 검증한다. 실제 사용자 기기의 최종 표시 확인은 별도로 진행한다.
 
 ## 18. 권위 자산
 
-`app/src/main/assets/ai-coach/`에 프롬프트 `ai-coach-active-staged-1.0`의 활성 코칭 실험 모듈을 고정한다. `app/src/main/res/raw/ai_coach_gorilla_loading.gif`는 사용자 제공 원본이다.
+`app/src/main/assets/ai-coach/`에 프롬프트 `ai-coach-active-staged-1.1`의 활성 코칭 실험 모듈을 고정한다. `app/src/main/res/raw/ai_coach_gorilla_loading.gif`는 사용자 제공 원본이다.
 
 ## 19. 관련 문서
 
@@ -106,3 +108,5 @@ Free 플랜 또는 검토한 리비전·가격이 확인되지 않으면 전송 
 `1.1.0` 최초 동의 후 제한적 보존 조건의 Meta 무료 경로를 활성화했다.
 
 앱 복귀 중 키 교환 진행 표시, 저장 후 키 재조회, 비밀정보를 제외한 연결 진단을 추가했다.
+
+`1.2.0` 코칭 출력 계약을 간소화하고 무료 응답 검증, 평가 진단 및 전송 전 횟수 차감 조건을 명시했다.

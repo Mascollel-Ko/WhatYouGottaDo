@@ -68,6 +68,16 @@
     <string name="ai_coach_error_input">선택한 운동 요약을 외부 AI에 안전하게 전송할 수 없습니다.</string>
     <string name="ai_coach_error_rate">OpenRouter의 무료 사용량 또는 요청 한도에 도달했습니다.</string>
     <string name="ai_coach_error_network">인터넷 연결을 확인해 주세요.</string>
-    <string name="ai_coach_error_response">AI 평가 결과를 정상적으로 받지 못했습니다.</string>
     <string name="ai_coach_error_storage">기기의 AI 평가 저장소를 사용할 수 없습니다.</string>
+    <string name="ai_coach_error_service_http">OpenRouter가 평가 요청을 거절했습니다. 평가 진단에서 HTTP 상태를 확인할 수 있습니다.</string>
+    <string name="ai_coach_error_service">AI 서비스에서 평가를 완료하지 못했습니다.</string>
+    <string name="ai_coach_error_response">AI 서비스의 응답 형식을 읽을 수 없습니다.</string>
+    <string name="ai_coach_error_route">승인된 무료 모델과 제공자가 응답했는지 확인할 수 없습니다.</string>
+    <string name="ai_coach_error_billing">이 응답이 외부 제공자 키를 사용하지 않은 무료 요청인지 확인할 수 없습니다.</string>
+    <string name="ai_coach_error_truncated">AI 답변이 중간에 잘려 표시할 수 없습니다.</string>
+    <string name="ai_coach_error_incomplete">AI가 답변을 완료하지 못했습니다.</string>
+    <string name="ai_coach_error_empty">AI가 코칭 본문을 보내지 않았습니다.</string>
+    <string name="ai_coach_error_answer">응답에서 코칭 본문을 읽을 수 없습니다.</string>
+    <string name="ai_coach_error_result_storage">받은 AI 평가를 기기에 저장하지 못했습니다.</string>
+    <string name="ai_coach_evaluation_diagnostics">평가 진단</string>
 </resources>

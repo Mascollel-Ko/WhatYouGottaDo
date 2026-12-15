@@ -52,7 +52,7 @@ class AiCoachControllerTest {
             }
             override suspend fun preflight(key: String) = error("No evaluation during sign-in")
             override suspend fun evaluate(
-                key: String, route: AiCoachRoute, input: AiCoachVerifiedInput, prompt: String, korean: Boolean,
+                key: String, route: AiCoachRoute, input: AiCoachVerifiedInput, prompt: String, report: (AiCoachEvaluationEvent) -> Unit,
                 beforePost: () -> Unit
             ) = error("No evaluation during sign-in")
         }
@@ -153,7 +153,7 @@ class AiCoachControllerTest {
             }
             override suspend fun evaluate(
                 key: String, route: AiCoachRoute, input: AiCoachVerifiedInput, prompt: String,
-                korean: Boolean, beforePost: () -> Unit
+                report: (AiCoachEvaluationEvent) -> Unit, beforePost: () -> Unit
             ): AiCoachReply {
                 beforePost()
                 postStarted.complete(Unit)
@@ -195,6 +195,12 @@ class AiCoachControllerTest {
                 val completed = controller.state.first { it.stage == AiCoachStage.Completed }
                 assertEquals(coachInput().payload.payloadFingerprint, completed.result?.fingerprint)
                 assertFalse(completed.stale)
+                assertTrue(completed.evaluationEvents.any {
+                    it.step == AiCoachEvaluationStep.SummaryReady && it.bytes == coachInput().payload.utf8Bytes
+                })
+                assertFalse(completed.evaluationEvents.any { it.step == AiCoachEvaluationStep.ResultDisplayed })
+                controller.resultDisplayed(checkNotNull(completed.result))
+                assertEquals(AiCoachEvaluationStep.ResultDisplayed, controller.state.value.evaluationEvents.last().step)
                 revisions.value = "changed"
                 controller.state.first { it.stale }
                 assertEquals(1, captures)
@@ -217,6 +223,52 @@ class AiCoachControllerTest {
         }
     }
 
+    @Test fun failureBeforeSendingKeepsBothUsesAndUncertainSendKeepsReservation() = runBlocking {
+        val store = AiCoachLocalStore(temporary.newFolder(), fakeCipher)
+        store.connect(key)
+        store.setConsent(true)
+        var reserve = false
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val remote = object : AiCoachRemote {
+            override suspend fun exchange(code: String, verifier: String) = error("No OAuth")
+            override suspend fun preflight(key: String) = route
+            override suspend fun evaluate(
+                key: String, route: AiCoachRoute, input: AiCoachVerifiedInput, prompt: String,
+                report: (AiCoachEvaluationEvent) -> Unit, beforePost: () -> Unit
+            ): AiCoachReply {
+                if (reserve) beforePost()
+                throw AiCoachFailure(AiCoachError.Network, networkCause = AiCoachNetworkCause.Connect)
+            }
+        }
+        fun controller() = AiCoachController(
+            scope, store, remote, capture = { coachInput() }, prompt = { _, _ -> "system" },
+            revisions = MutableStateFlow(null), now = { Instant.parse("2026-12-14T14:00:00Z") },
+            zone = { ZoneId.of("Asia/Seoul") }
+        )
+        try {
+            withTimeout(10_000) {
+                val before = controller()
+                before.state.first { it.ready }
+                before.request(true)
+                val failed = before.state.first { it.stage == AiCoachStage.Error }
+                assertEquals(2, store.remaining(date))
+                assertEquals(AiCoachNetworkCause.Connect, failed.evaluationEvents.last().networkCause)
+                assertTrue(failed.evaluationEvents.none { it.step == AiCoachEvaluationStep.RequestStarted })
+
+                reserve = true
+                val after = controller()
+                after.state.first { it.ready }
+                after.request(true)
+                val uncertain = after.state.first { it.stage == AiCoachStage.Error }
+                assertEquals(1, store.remaining(date))
+                assertTrue(uncertain.evaluationEvents.any { it.step == AiCoachEvaluationStep.RequestStarted })
+                assertNull(store.result())
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
     @Test fun cancellationBeforePostSpendsNothingAndCancellationAfterPostKeepsReservation() = runBlocking {
         val store = AiCoachLocalStore(temporary.newFolder(), fakeCipher)
         store.connect(key)
@@ -230,7 +282,7 @@ class AiCoachControllerTest {
             override suspend fun preflight(key: String) = route
             override suspend fun evaluate(
                 key: String, route: AiCoachRoute, input: AiCoachVerifiedInput, prompt: String,
-                korean: Boolean, beforePost: () -> Unit
+                report: (AiCoachEvaluationEvent) -> Unit, beforePost: () -> Unit
             ): AiCoachReply {
                 beforePost()
                 posted.complete(Unit)

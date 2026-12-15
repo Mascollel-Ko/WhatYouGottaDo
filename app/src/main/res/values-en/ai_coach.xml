@@ -68,6 +68,16 @@
     <string name="ai_coach_error_input">The selected summary could not be verified for external sharing.</string>
     <string name="ai_coach_error_rate">You reached the OpenRouter free usage or request limit.</string>
     <string name="ai_coach_error_network">Check your internet connection.</string>
-    <string name="ai_coach_error_response">The AI assessment did not pass validation.</string>
     <string name="ai_coach_error_storage">AI coaching storage is unavailable on this device.</string>
+    <string name="ai_coach_error_service_http">OpenRouter rejected the assessment request. See assessment diagnostics for the HTTP status.</string>
+    <string name="ai_coach_error_service">The AI service could not complete the assessment.</string>
+    <string name="ai_coach_error_response">The app could not read the AI service response.</string>
+    <string name="ai_coach_error_route">The app could not verify the approved free model and provider.</string>
+    <string name="ai_coach_error_billing">The app could not verify zero cost and no external provider key for this response.</string>
+    <string name="ai_coach_error_truncated">The AI answer was cut off before it finished.</string>
+    <string name="ai_coach_error_incomplete">The AI did not finish its answer.</string>
+    <string name="ai_coach_error_empty">The AI returned an empty coaching answer.</string>
+    <string name="ai_coach_error_answer">The app could not find a readable coaching answer in the response.</string>
+    <string name="ai_coach_error_result_storage">The AI assessment could not be saved to this device.</string>
+    <string name="ai_coach_evaluation_diagnostics">Assessment diagnostics</string>
 </resources>
