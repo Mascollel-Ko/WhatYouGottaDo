@@ -22,6 +22,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -133,7 +135,7 @@ class AiCoachUiTest {
         first.recycle()
         assertTrue("The on-screen loading GIF must display another frame", different)
         compose.runOnIdle {
-            state.value = state.value.copy(stage = AiCoachStage.RequestingAi, remaining = 1)
+            state.value = state.value.copy(stage = AiCoachStage.RequestingAi)
             english.value = true
         }
         compose.onNodeWithTag("aiCoachLoading").assertIsDisplayed()
@@ -154,6 +156,27 @@ class AiCoachUiTest {
         compose.onNodeWithText("External AI", substring = true, ignoreCase = true).assertExists()
         settleWindow()
         snapshot("coach-en-result-dark").recycle()
+    }
+
+    @Test fun displaysAccountUsageWhenKnownAndDoesNotDisableRequestsFromTheSnapshot() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val state = mutableStateOf(AiCoachState(ready = true, connected = true))
+        compose.setContent {
+            MaterialTheme {
+                Box(Modifier.width(320.dp).verticalScroll(rememberScrollState())) {
+                    AiCoachCard(state.value, {}, {}, {}, {}, {}, {}, {})
+                }
+            }
+        }
+        compose.onNodeWithTag("aiCoachFreeUsage").assertTextEquals(context.getString(R.string.ai_coach_free_model))
+        compose.runOnIdle {
+            state.value = state.value.copy(
+                freeUsage = AiCoachFreeUsage(50, 50, 0), stage = AiCoachStage.Error, error = AiCoachError.FreeDailyLimit
+            )
+        }
+        compose.onNodeWithTag("aiCoachFreeUsage").assertTextEquals(context.getString(R.string.ai_coach_free_usage, 50, 50, 0))
+        compose.onNodeWithText(context.getString(R.string.ai_coach_error_rate_daily)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("aiCoachRequest").performScrollTo().assertIsEnabled()
     }
 
     private fun settleWindow() {

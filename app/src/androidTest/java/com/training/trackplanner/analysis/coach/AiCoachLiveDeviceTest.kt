@@ -122,7 +122,11 @@ class AiCoachLiveDeviceTest {
             assertTrue(stored!!.insight.isNotBlank())
             assertEquals(AiCoachPrivacyPolicy.route.providerName, stored.provider)
             assertEquals(stored, outcome.result)
-            assertEquals(1, store.remaining(today))
+            val usage = checkNotNull(outcome.freeUsage) { "OpenRouter did not return account request counts" }
+            assertTrue(usage.limit > 0)
+            assertTrue(usage.remaining in 0..usage.limit)
+            compose.onNodeWithTag("aiCoachFreeUsage").performScrollTo().assertIsDisplayed()
+            Log.i("AiCoachLiveTest", "OpenRouterFreeUsage · ${usage.limit} limit · ${usage.used} used · ${usage.remaining} left")
             compose.onNodeWithTag("aiCoachResult").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText(stored.insight).assertIsDisplayed()
             compose.waitUntil(5_000) {

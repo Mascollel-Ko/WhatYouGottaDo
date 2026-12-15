@@ -8,7 +8,6 @@ import com.training.trackplanner.data.AndroidKeystoreSessionCipher
 import com.training.trackplanner.data.CloudSessionCipher
 import java.io.File
 import java.io.FileNotFoundException
-import java.time.LocalDate
 
 internal class AiCoachLocalStore(
     private val dir: File,
@@ -21,7 +20,6 @@ internal class AiCoachLocalStore(
 
     private companion object {
         val lock = Any()
-        const val DAILY_LIMIT = 2
     }
 
     fun key(): String? = synchronized(lock) {
@@ -52,27 +50,6 @@ internal class AiCoachLocalStore(
 
     fun setConsent(granted: Boolean) = synchronized(lock) {
         if (granted) write("consent", AiCoachPrivacyPolicy.CONSENT_VERSION) else remove("consent")
-    }
-
-    fun remaining(today: LocalDate): Int = synchronized(lock) { DAILY_LIMIT - used(today) }
-
-    fun reserve(today: LocalDate): Boolean = synchronized(lock) {
-        val current = used(today)
-        if (current >= DAILY_LIMIT) return@synchronized false
-        write("quota", "$today/" + (current + 1))
-        true
-    }
-
-    private fun used(today: LocalDate): Int {
-        val fields = read("quota")?.split("/") ?: return 0
-        val previous = fields.firstOrNull()?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-            ?: return DAILY_LIMIT
-        val count = fields.getOrNull(1)?.toIntOrNull()?.takeIf { it in 1..DAILY_LIMIT } ?: return DAILY_LIMIT
-        return when {
-            previous < today -> 0
-            previous > today -> DAILY_LIMIT
-            else -> count
-        }
     }
 
     fun result(): AiCoachResult? = synchronized(lock) {

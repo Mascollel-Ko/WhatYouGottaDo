@@ -10,6 +10,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.net.URI
 import java.net.URLDecoder
+import java.time.Instant
 import javax.net.SocketFactory
 
 private val route = AiCoachPrivacyPolicy.route
@@ -66,7 +67,8 @@ class AiCoachPolicyTest {
                     exchanges++
                     return FAKE_KEY
                 }
-                override suspend fun preflight(key: String): AiCoachRoute = error("No inference during OAuth")
+                override suspend fun freeUsage(key: String): AiCoachFreeUsage? = null
+                override suspend fun preflight(key: String, onUsage: (AiCoachFreeUsage?) -> Unit): AiCoachRoute = error("No inference during OAuth")
                 override suspend fun evaluate(
                     key: String, route: AiCoachRoute, input: AiCoachVerifiedInput, prompt: String,
                     report: (AiCoachEvaluationEvent) -> Unit, beforePost: () -> Unit
@@ -151,6 +153,43 @@ class AiCoachPolicyTest {
         assertEquals(AiCoachError.AnswerInvalid, failure { AiCoachResponsePolicy.insight("{") })
         assertEquals(AiCoachError.AnswerEmpty, failure { AiCoachResponsePolicy.insight(null) })
         assertEquals(AiCoachError.AnswerEmpty, failure { AiCoachResponsePolicy.insight("""{"insight":" "}""") })
+    }
+
+    @Test fun readsOnlyAccountFreeRequestCountersAndNeverUsesCreditFieldsAsCounts() {
+        fun account(body: String) = freeModelDailyRequests(checkNotNull(jsonObject(body)))
+        assertNull(account("""{"usage_daily":0,"limit":100,"limit_remaining":100}"""))
+        assertEquals(AiCoachFreeUsage(50, 7, 43),
+            account("""{"free_model_daily_requests":{"limit":50,"used":7,"remaining":43}}"""))
+        assertEquals(AiCoachFreeUsage(1000, 1004, 0),
+            account("""{"free_model_daily_requests":{"limit":1000,"used":1004,"remaining":0}}"""))
+        for (body in listOf(
+            """{"limit":50,"used":3}""", """{"limit":50,"used":3,"remaining":-1}""",
+            """{"limit":50,"used":3.4,"remaining":47}""", """{"limit":50,"used":3,"remaining":80}"""
+        )) assertNull(account("""{"free_model_daily_requests":$body}"""))
+    }
+
+    @Test fun distinguishesFreeWindowsUpstreamAndUnknownLimitsAndUsesOnlyReportedResetTimes() {
+        val now = Instant.parse("2026-12-14T23:45:00Z")
+        val reset = Instant.parse("2026-12-15T00:00:00Z")
+        fun classify(raw: String, headers: Map<String, String> = emptyMap()) =
+            openRouterRateLimit(jsonObject(raw), headers::get, now)
+        val daily = classify("""{"error":{"metadata":{"limit_source":"openrouter_free_tier_daily",
+            "headers":{"x-ratelimit-reset":"${reset.toEpochMilli()}"}}}}""")
+        assertEquals(AiCoachError.FreeDailyLimit, daily.error)
+        assertEquals(429, daily.httpStatus)
+        assertEquals(reset, daily.retryAt)
+        val minute = classify("""{"error":{"message":"Rate limit exceeded: free-models-per-min."}}""",
+            mapOf("X-RateLimit-Reset" to now.plusSeconds(30).toEpochMilli().toString()))
+        assertEquals(AiCoachError.FreeMinuteLimit, minute.error)
+        assertEquals(now.plusSeconds(30), minute.retryAt)
+        val upstream = classify("""{"error":{"metadata":{"limit_source":"upstream_provider_shared_pool"}}}""",
+            mapOf("Retry-After" to "Mon, 14 Dec 2026 23:45:45 GMT"))
+        assertEquals(AiCoachError.ProviderBusy, upstream.error)
+        assertEquals(now.plusSeconds(45), upstream.retryAt)
+        val generic = classify("{}", mapOf("Retry-After" to "35"))
+        assertEquals(AiCoachError.RateLimit, generic.error)
+        assertEquals(now.plusSeconds(35), generic.retryAt)
+        assertNull(classify("{}", mapOf("X-RateLimit-Reset" to "0", "Retry-After" to "unknown")).retryAt)
     }
 
     @Test fun unverifiableFreePlanStopsBeforeCheckingModelsOrSendingRecords() = runBlocking {

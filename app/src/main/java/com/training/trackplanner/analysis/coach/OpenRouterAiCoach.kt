@@ -12,6 +12,9 @@ import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
+import java.time.Instant
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLException
 import kotlin.coroutines.resume
@@ -73,10 +76,15 @@ internal class AiCoachHttpsTransport : AiCoachTransport {
                     }.getOrNull()
                     throw oauthHttpFailure(status, bodyText?.let(::jsonObject))
                 }
+                if (status == 429) {
+                    val bodyText = runCatching {
+                        connection.errorStream?.use { it.readLimitedText(8192) }
+                    }.getOrNull()
+                    throw openRouterRateLimit(bodyText?.let(::jsonObject), connection::getHeaderField, Instant.now())
+                }
                 if (status !in 200..299) throw AiCoachFailure(when (status) {
                     401, 403 -> AiCoachError.Account
                     402, 404, 503 -> AiCoachError.FreeUnavailable
-                    429 -> AiCoachError.RateLimit
                     else -> AiCoachError.ServiceHttp
                 }, httpStatus = status)
                 val responseError = if (exchangingKey) AiCoachError.AuthKeyResponse else AiCoachError.InvalidResponse
@@ -121,6 +129,55 @@ internal fun oauthHttpFailure(status: Int, response: JsonObject?): AiCoachFailur
     return AiCoachFailure(error, httpStatus = status)
 }
 
+internal fun openRouterRateLimit(
+    response: JsonObject?, header: (String) -> String?, receivedAt: Instant
+): AiCoachFailure {
+    val details = response?.obj("error")
+    val metadata = details?.obj("metadata")
+    val message = details?.text("message").orEmpty()
+    val error = when (metadata?.text("limit_source")) {
+        "openrouter_free_tier_daily" -> AiCoachError.FreeDailyLimit
+        "openrouter_free_tier_per_minute" -> AiCoachError.FreeMinuteLimit
+        "upstream_provider_shared_pool" -> AiCoachError.ProviderBusy
+        else -> when {
+            message.startsWith("Rate limit exceeded: free-models-per-day") -> AiCoachError.FreeDailyLimit
+            message.startsWith("Rate limit exceeded: free-models-per-min") -> AiCoachError.FreeMinuteLimit
+            header("X-OpenRouter-Error-Origin").equals("provider", ignoreCase = true) ||
+                !metadata?.text("provider_name").isNullOrBlank() -> AiCoachError.ProviderBusy
+            else -> AiCoachError.RateLimit
+        }
+    }
+
+    val headers = metadata?.obj("headers")
+    fun headerValues(name: String) = listOfNotNull(
+        header(name),
+        headers?.entrySet()?.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+            ?.takeIf { it.isJsonPrimitive }?.asString
+    )
+    val reset = headerValues("X-RateLimit-Reset").firstNotNullOfOrNull { value ->
+        value.trim().toLongOrNull()?.let(Instant::ofEpochMilli)?.takeIf { it > receivedAt }
+    }
+    val retryAfter = headerValues("Retry-After").firstNotNullOfOrNull { value ->
+        runCatching {
+            value.trim().toLongOrNull()?.let(receivedAt::plusSeconds)
+                ?: ZonedDateTime.parse(value.trim(), DateTimeFormatter.RFC_1123_DATE_TIME).toInstant()
+        }.getOrNull()?.takeIf { it > receivedAt }
+    }
+    return AiCoachFailure(error, httpStatus = 429, retryAt = listOfNotNull(reset, retryAfter).maxOrNull())
+}
+
+internal fun freeModelDailyRequests(account: JsonObject): AiCoachFreeUsage? {
+    val counters = account.obj("free_model_daily_requests") ?: return null
+    fun count(key: String) = counters.get(key)?.takeIf {
+        it.isJsonPrimitive && it.asJsonPrimitive.isNumber
+    }?.number()?.let { runCatching { it.intValueExact() }.getOrNull() }?.takeIf { it >= 0 }
+    val limit = count("limit") ?: return null
+    val used = count("used") ?: return null
+    val remaining = count("remaining") ?: return null
+    if (limit == 0 || remaining > limit) return null
+    return AiCoachFreeUsage(limit, used, remaining)
+}
+
 private fun oauthNetworkCause(error: IOException): AiCoachNetworkCause = when (error) {
     is UnknownHostException -> AiCoachNetworkCause.Dns
     is SocketTimeoutException -> AiCoachNetworkCause.Timeout
@@ -158,7 +215,8 @@ internal object AiCoachPrivacyPolicy {
 
 internal interface AiCoachRemote {
     suspend fun exchange(code: String, verifier: String): String
-    suspend fun preflight(key: String): AiCoachRoute
+    suspend fun freeUsage(key: String): AiCoachFreeUsage?
+    suspend fun preflight(key: String, onUsage: (AiCoachFreeUsage?) -> Unit = {}): AiCoachRoute
     suspend fun evaluate(
         key: String, route: AiCoachRoute, input: AiCoachVerifiedInput, prompt: String,
         report: (AiCoachEvaluationEvent) -> Unit,
@@ -183,9 +241,15 @@ internal class OpenRouterAiCoach(
             ?: throw AiCoachFailure(AiCoachError.AuthKeyResponse, httpStatus = 200)
     }
 
-    override suspend fun preflight(key: String): AiCoachRoute {
+    private suspend fun account(key: String): JsonObject =
+        transport.request("key", key).obj("data") ?: throw AiCoachFailure(AiCoachError.Account)
+
+    override suspend fun freeUsage(key: String): AiCoachFreeUsage? = freeModelDailyRequests(account(key))
+
+    override suspend fun preflight(key: String, onUsage: (AiCoachFreeUsage?) -> Unit): AiCoachRoute {
         // OpenRouter's Free plan excludes BYOK. Provider price limits alone cannot cap separate provider bills.
-        val account = transport.request("key", key).obj("data") ?: throw AiCoachFailure(AiCoachError.Account)
+        val account = account(key)
+        onUsage(freeModelDailyRequests(account))
         if (account.bool("is_free_tier") != true) throw AiCoachFailure(AiCoachError.FreeAccountRequired)
         val path = "models/" + route.model + "/endpoints"
         val listing = transport.request(path).obj("data")

@@ -9,16 +9,17 @@ import com.training.trackplanner.analysis.insight.AiInsightPayload
 import com.training.trackplanner.analysis.insight.AiInsightProjection
 import com.training.trackplanner.analysis.insight.AiInsightSnapshot
 import com.training.trackplanner.analysis.insight.insightSha256
+import java.time.Instant
 
 internal enum class AiCoachStage {
     Idle, AccountConnectionRequired, ConnectingAccount, CompletingAccount, SavingAccount, ConsentRequired, CheckingAvailability,
-    CollectingData, RequestingAi, Completed, DailyLimitReached, Error, Cancelled
+    CollectingData, RequestingAi, Completed, Error, Cancelled
 }
 
 internal enum class AiCoachError {
-    Account, FreeUnavailable, FreeAccountRequired, PrivacyUnavailable, NoRecords, InputRejected, RateLimit,
+    Account, FreeUnavailable, FreeAccountRequired, PrivacyUnavailable, NoRecords, InputRejected, RateLimit, FreeDailyLimit, FreeMinuteLimit, ProviderBusy,
     Network, ServiceHttp, ServiceError, InvalidResponse, RouteMismatch, BillingUnverified,
-    AnswerTruncated, AnswerIncomplete, AnswerEmpty, AnswerInvalid, ResultStorage, Storage, DailyLimit,
+    AnswerTruncated, AnswerIncomplete, AnswerEmpty, AnswerInvalid, ResultStorage, Storage,
     AuthBrowser, AuthCallback, AuthReturn, AuthNetwork, AuthRequest, AuthExchange, AuthCodeRejected, AuthExpired,
     AuthPkce, AuthKeyResponse, AuthKeyStorage, AuthKeyReadback
 }
@@ -81,11 +82,14 @@ internal data class AiCoachResult(
     val dataRevision: String?
 )
 
+internal data class AiCoachFreeUsage(val limit: Int, val used: Int, val remaining: Int)
+
 internal data class AiCoachState(
     val ready: Boolean = false,
     val connected: Boolean = false,
     val stage: AiCoachStage = AiCoachStage.Idle,
-    val remaining: Int = 2,
+    val freeUsage: AiCoachFreeUsage? = null,
+    val retryAt: Instant? = null,
     val domain: AiInsightDomain = AiInsightDomain.TRAINING,
     val result: AiCoachResult? = null,
     val stale: Boolean = false,
@@ -105,7 +109,8 @@ internal data class AiCoachState(
 internal class AiCoachFailure(
     val error: AiCoachError,
     val httpStatus: Int? = null,
-    val networkCause: AiCoachNetworkCause? = null
+    val networkCause: AiCoachNetworkCause? = null,
+    val retryAt: Instant? = null
 ) : Exception()
 internal data class AiCoachVerifiedInput(val payload: AiInsightPayload)
 

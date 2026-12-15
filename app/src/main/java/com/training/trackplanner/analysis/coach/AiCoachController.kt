@@ -17,8 +17,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 internal object AiCoachPrompt {
     const val VERSION = "ai-coach-active-staged-1.1"
@@ -55,7 +55,7 @@ internal class AiCoachController(
     private var task: Job? = null
     private var session: AiCoachOAuth? = null
     @Volatile private var ticket = 0L
-    private var refreshSequence = 0L
+    private var refreshTask: Job? = null
     private var returnedWithoutSession = false
     private var revision: String? = null
 
@@ -70,15 +70,13 @@ internal class AiCoachController(
         scope.launch {
             while (isActive) {
                 val instant = now()
-                val localZone = zone()
-                val midnight = instant.atZone(localZone).toLocalDate().plusDays(1).atStartOfDay(localZone).toInstant()
-                delay(Duration.between(instant, midnight).toMillis().coerceAtLeast(1))
+                val nextUtcDay = instant.truncatedTo(ChronoUnit.DAYS).plus(1, ChronoUnit.DAYS)
+                delay(Duration.between(instant, nextUtcDay).toMillis().coerceAtLeast(1))
+                mutable.update { it.copy(freeUsage = null) }
                 refresh()
             }
         }
     }
-
-    private fun today(): LocalDate = now().atZone(zone()).toLocalDate()
 
     private fun stale(result: AiCoachResult?): Boolean =
         result != null && revision != null && result.dataRevision != revision
@@ -86,31 +84,35 @@ internal class AiCoachController(
     fun refresh() {
         if (mutable.value.busy) return
         val expected = ticket
-        val sequence = ++refreshSequence
-        scope.launch {
-            val stored = runCatching {
-                withContext(Dispatchers.IO) { Triple(store.key() != null, store.remaining(today()), store.result()) }
-            }.getOrElse {
-                if (it is CancellationException) throw it
-                if (ticket == expected && refreshSequence == sequence && mutable.value.stage != AiCoachStage.Error) {
-                    error(AiCoachError.Storage)
-                }
+        refreshTask?.cancel()
+        refreshTask = scope.launch {
+            val (key, result) = try {
+                withContext(Dispatchers.IO) { store.key() to store.result() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (ticket == expected && mutable.value.stage != AiCoachStage.Error) error(AiCoachError.Storage)
                 return@launch
             }
-            if (ticket != expected || refreshSequence != sequence || mutable.value.authenticating) return@launch
+            if (ticket != expected) return@launch
             mutable.update { current -> current.copy(
-                ready = true, connected = stored.first, remaining = stored.second,
-                result = stored.third, stale = stale(stored.third),
-                stage = if (current.stage == AiCoachStage.DailyLimitReached && stored.second > 0) {
-                    AiCoachStage.Idle
-                } else current.stage
+                ready = true, connected = key != null, result = result, stale = stale(result),
+                freeUsage = current.freeUsage.takeIf { key != null }
             ) }
             if (returnedWithoutSession) {
                 returnedWithoutSession = false
-                if (!stored.first && mutable.value.stage == AiCoachStage.Idle) {
+                if (key == null && mutable.value.stage == AiCoachStage.Idle) {
                     authEvent(expected, AiCoachAuthEvent(AiCoachAuthStep.Failed, AiCoachError.AuthReturn))
                     error(AiCoachError.AuthReturn)
                 }
+            }
+            if (key != null) {
+                val usage = try {
+                    remote.freeUsage(key)
+                } catch (_: AiCoachFailure) {
+                    null
+                }
+                if (isActive && ticket == expected) mutable.update { it.copy(freeUsage = usage) }
             }
         }
     }
@@ -133,12 +135,7 @@ internal class AiCoachController(
         start(AiCoachStage.CheckingAvailability) { thisTicket ->
             val key = withContext(Dispatchers.IO) { store.key() }
             if (key == null) {
-                mutable.update { it.copy(connected = false, stage = AiCoachStage.AccountConnectionRequired) }
-                return@start
-            }
-            val remaining = withContext(Dispatchers.IO) { store.remaining(today()) }
-            if (remaining == 0) {
-                advance(AiCoachStage.DailyLimitReached)
+                mutable.update { it.copy(connected = false, freeUsage = null, stage = AiCoachStage.AccountConnectionRequired) }
                 return@start
             }
             if (consent) withContext(Dispatchers.IO) { store.setConsent(true) }
@@ -148,7 +145,9 @@ internal class AiCoachController(
             }
             fun report(event: AiCoachEvaluationEvent) = evaluationEvent(thisTicket, event)
 
-            val route = remote.preflight(key)
+            val route = remote.preflight(key) { usage ->
+                if (ticket == thisTicket) mutable.update { it.copy(freeUsage = usage) }
+            }
             advance(AiCoachStage.CollectingData)
             report(AiCoachEvaluationEvent(AiCoachEvaluationStep.SummaryStarted))
             val request = AiInsightRequest(domains = setOf(domain), now = now(), zone = zone())
@@ -161,7 +160,6 @@ internal class AiCoachController(
             val reply = remote.evaluate(key, route, input, instructions, ::report) {
                 checkTicket(thisTicket)
                 if (!store.hasConsent() || store.key() != key) throw AiCoachFailure(AiCoachError.InputRejected)
-                if (!store.reserve(today())) throw AiCoachFailure(AiCoachError.DailyLimit)
                 report(AiCoachEvaluationEvent(AiCoachEvaluationStep.RequestStarted))
             }
             checkTicket(thisTicket)
@@ -253,7 +251,7 @@ internal class AiCoachController(
 
     fun disconnect() = start(AiCoachStage.Idle) {
         withContext(Dispatchers.IO) { store.disconnect() }
-        mutable.update { it.copy(connected = false) }
+        mutable.update { it.copy(connected = false, freeUsage = null) }
     }
 
     fun withdrawConsent() = start(AiCoachStage.Idle) {
@@ -277,9 +275,10 @@ internal class AiCoachController(
     private fun start(stage: AiCoachStage, action: suspend (Long) -> Unit) {
         if (task?.isActive == true || mutable.value.busy) return
         val currentTicket = ++ticket
+        refreshTask?.cancel()
         if (stage == AiCoachStage.CheckingAvailability) {
             mutable.update { it.copy(
-                stage = stage, error = null,
+                stage = stage, error = null, retryAt = null,
                 evaluationEvents = listOf(AiCoachEvaluationEvent(AiCoachEvaluationStep.CheckingAvailability))
             ) }
         } else advance(stage)
@@ -300,8 +299,7 @@ internal class AiCoachController(
                         AiCoachEvaluationStep.Failed, error = failure.error, httpStatus = failure.httpStatus,
                         networkCause = failure.networkCause
                     ))
-                    if (failure.error == AiCoachError.DailyLimit) advance(AiCoachStage.DailyLimitReached)
-                    else error(failure.error)
+                    error(failure.error, failure.retryAt)
                 }
             } catch (_: Exception) {
                 if (ticket == currentTicket) {
@@ -345,7 +343,8 @@ internal class AiCoachController(
         }
     }
 
-    private fun advance(stage: AiCoachStage) = mutable.update { it.copy(stage = stage, error = null) }
-    private fun error(error: AiCoachError) = mutable.update { it.copy(stage = AiCoachStage.Error, error = error) }
+    private fun advance(stage: AiCoachStage) = mutable.update { it.copy(stage = stage, error = null, retryAt = null) }
+    private fun error(error: AiCoachError, retryAt: Instant? = null) =
+        mutable.update { it.copy(stage = AiCoachStage.Error, error = error, retryAt = retryAt) }
 
 }

@@ -176,18 +176,30 @@ internal fun AiCoachCard(
             Text(stringResource(R.string.ai_coach_disclosure), style = MaterialTheme.typography.bodySmall)
             Text(stringResource(if (state.connected) R.string.ai_coach_connected else R.string.ai_coach_disconnected),
                 style = MaterialTheme.typography.bodySmall)
-            if (state.ready) Text(stringResource(R.string.ai_coach_remaining, state.remaining),
-                style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("aiCoachRemaining"))
+            if (state.connected) {
+                val usage = state.freeUsage
+                Text(
+                    if (usage == null) stringResource(R.string.ai_coach_free_model)
+                    else stringResource(R.string.ai_coach_free_usage, usage.limit, usage.used, usage.remaining),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("aiCoachFreeUsage")
+                )
+            }
             val status = when (state.stage) {
                 AiCoachStage.ConnectingAccount -> R.string.ai_coach_connecting
                 AiCoachStage.CompletingAccount, AiCoachStage.SavingAccount -> R.string.ai_coach_completing_account
                 AiCoachStage.CheckingAvailability -> R.string.ai_coach_checking
-                AiCoachStage.DailyLimitReached -> R.string.ai_coach_limit
                 AiCoachStage.Cancelled -> R.string.ai_coach_cancelled
                 AiCoachStage.Error -> state.error?.let(::errorLabel)
-                else -> if (state.ready && state.remaining == 0) R.string.ai_coach_limit else null
+                else -> null
             }
             status?.let { Text(stringResource(it), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+            state.retryAt?.let { retryAt ->
+                val localTime = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
+                    .withLocale(LocalConfiguration.current.locales[0])
+                    .format(retryAt.atZone(ZoneId.systemDefault()))
+                Text(stringResource(R.string.ai_coach_retry_at, localTime), style = MaterialTheme.typography.bodySmall)
+            }
             if (state.stage in setOf(AiCoachStage.ConnectingAccount, AiCoachStage.CompletingAccount, AiCoachStage.CheckingAvailability)) {
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.ai_coach_cancel)) }
             }
@@ -198,7 +210,7 @@ internal fun AiCoachCard(
                 Text(stringResource(R.string.ai_coach_evaluation_diagnostics))
             }
             Button(
-                onClick = onRequest, enabled = state.ready && !state.busy && state.remaining > 0,
+                onClick = onRequest, enabled = state.ready && !state.busy,
                 modifier = Modifier.fillMaxWidth().testTag("aiCoachRequest")
             ) { Text(stringResource(R.string.ai_coach_request), textAlign = TextAlign.Center) }
             TextButton(enabled = !state.busy, onClick = { chooseDomain = true }) {
@@ -404,6 +416,9 @@ private fun errorLabel(error: AiCoachError): Int = when (error) {
     AiCoachError.NoRecords -> R.string.ai_coach_error_records
     AiCoachError.InputRejected -> R.string.ai_coach_error_input
     AiCoachError.RateLimit -> R.string.ai_coach_error_rate
+    AiCoachError.FreeDailyLimit -> R.string.ai_coach_error_rate_daily
+    AiCoachError.FreeMinuteLimit -> R.string.ai_coach_error_rate_minute
+    AiCoachError.ProviderBusy -> R.string.ai_coach_error_rate_provider
     AiCoachError.Network -> R.string.ai_coach_error_network
     AiCoachError.ServiceHttp -> R.string.ai_coach_error_service_http
     AiCoachError.ServiceError -> R.string.ai_coach_error_service
@@ -416,7 +431,6 @@ private fun errorLabel(error: AiCoachError): Int = when (error) {
     AiCoachError.AnswerInvalid -> R.string.ai_coach_error_answer
     AiCoachError.ResultStorage -> R.string.ai_coach_error_result_storage
     AiCoachError.Storage -> R.string.ai_coach_error_storage
-    AiCoachError.DailyLimit -> R.string.ai_coach_limit
     AiCoachError.AuthBrowser -> R.string.ai_coach_error_auth_browser
     AiCoachError.AuthCallback -> R.string.ai_coach_error_auth_callback
     AiCoachError.AuthReturn -> R.string.ai_coach_error_auth_return
