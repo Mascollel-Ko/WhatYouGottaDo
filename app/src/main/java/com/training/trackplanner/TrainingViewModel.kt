@@ -135,6 +135,11 @@ class TrainingViewModel(application: Application) : AndroidViewModel(application
             }
         )
     }
+    internal val aiPlan by lazy {
+        com.training.trackplanner.analysis.coach.AiPlanController(
+            viewModelScope, application, repository.aiPlan, AiCoachLocalStore(application), OpenRouterAiCoach()
+        )
+    }
     private val communityDatabase = TrainingDatabase.get(application)
     private val authSessionManager = CloudAuthSessionManager.forApplication(application)
     private val authRepository = CloudAuthRepository(application, sessionManager = authSessionManager)

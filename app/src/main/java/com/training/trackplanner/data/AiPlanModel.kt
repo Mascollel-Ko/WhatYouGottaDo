@@ -1,0 +1,305 @@
+package com.training.trackplanner.data
+
+import java.time.LocalDate
+import java.time.ZoneId
+
+internal data class AiPlanWindow(val today: LocalDate, val zone: ZoneId, val weeks: Int) {
+    init { require(weeks in setOf(1, 2, 4)) }
+    val start: LocalDate get() = today.plusDays(1)
+    val end: LocalDate get() = today.plusDays(7L * weeks)
+    val referenceEnd: LocalDate get() = today.plusDays(28)
+    fun allows(date: String): Boolean = runCatching { LocalDate.parse(date) in start..end }.getOrDefault(false)
+}
+
+internal data class AiPlanExercise(
+    val key: String, val ref: String, val localName: String, val publicName: String,
+    val selectable: Boolean, val category: String, val rest: Int,
+    val repetitions: Boolean, val seconds: Boolean, val load: String, val dual: Boolean,
+    val muscle: List<List<Any?>>, val badminton: List<List<Any?>>,
+    val quality: List<List<Any?>>, val core: List<String>
+)
+
+internal data class AiPlanRow(
+    val entry: WorkoutEntry, val sets: List<WorkoutSet>, val link: ProgramWorkoutLink?,
+    val prescriptions: List<ProgramPrescriptionSet>
+) {
+    val protected: Boolean get() = entry.firstConfirmedAt != null || entry.completedAt != null ||
+        entry.performedAt != null || sets.any { it.confirmed }
+}
+
+internal data class AiPlanData(
+    val window: AiPlanWindow, val rows: List<AiPlanRow>, val exercises: List<AiPlanExercise>,
+    val aliases: Map<String, Long>, val knownLoads: Set<String>,
+    val revision: String, val restoreEpoch: String?,
+    val pending: List<ProgressionSuggestion>, val crossing: List<Pair<ProgramWorkoutLink, String>>
+)
+
+internal enum class AiPlanType { ADD_EXERCISE, REMOVE_PLANNED_ITEM, REPLACE_EXERCISE, UPDATE_PRESCRIPTION, MOVE_ITEM, REORDER_ITEM }
+internal enum class AiPlanDecision { CHANGE, NO_CHANGE, INSUFFICIENT_DATA }
+internal enum class AiPlanIssue { RANGE, IDENTITY, PROTECTED, PRESCRIPTION, COLLISION, NO_EFFECT }
+
+internal data class AiPlanSet(
+    val reps: Int?, val seconds: Int?, val loadKg: Double?, val secondaryKg: Double?,
+    val restSeconds: Int, val loadState: ProgramLoadState
+)
+
+internal data class AiPlanCommand(
+    val batch: String, val type: AiPlanType, val date: String, val itemRef: String?, val stableKey: String,
+    val newStableKey: String?, val toDate: String?, val newOrder: Int?, val sets: List<AiPlanSet>
+)
+
+internal data class AiPlanAnswer(
+    val requestId: String, val status: AiPlanDecision, val assessment: String,
+    val proposal: String, val commands: List<AiPlanCommand>
+)
+
+internal data class AiPlanExcluded(val command: AiPlanCommand, val issue: AiPlanIssue)
+
+internal data class AiPlanChange(val before: AiPlanRow?, val after: AiPlanRow?)
+
+internal data class AiPlanPreview(
+    val requestId: String, val data: AiPlanData, val answer: AiPlanAnswer,
+    val rows: List<AiPlanRow>, val changes: List<AiPlanChange>, val excluded: List<AiPlanExcluded>,
+    val pending: List<ProgressionSuggestion>
+)
+
+internal data class AiPlanWeek(
+    val start: String, val end: String, val days: Int, val emptyDays: Int, val visits: Int, val sets: Int,
+    val exercises: Map<String, List<Int>>, val primaryMuscleSets: Map<String, Int>,
+    val badmintonDirectSets: Map<String, Int>, val coreDirectSets: Map<String, Int>,
+    val qualityDirectCapabilitySets: Map<String, Int>
+)
+
+/** Counts scheduled exposure. Prescribed effort does not constitute measured stimulus. */
+internal fun aiPlanWeeks(window: AiPlanWindow, rows: List<AiPlanRow>, exercises: List<AiPlanExercise>): List<AiPlanWeek> {
+    val catalog = exercises.associateBy { it.key }
+    return (0L..3L).map { week ->
+        val start = window.start.plusDays(7 * week)
+        val end = start.plusDays(6)
+        val scheduled = rows.filter { LocalDate.parse(it.entry.date) in start..end }
+        val planned = scheduled.map { row -> row.copy(sets = row.sets.filterNot { it.confirmed }) }.filter { it.sets.isNotEmpty() }
+        val muscles = sortedMapOf<String, Int>()
+        val badminton = sortedMapOf<String, Int>()
+        val core = sortedMapOf<String, Int>()
+        val quality = sortedMapOf<String, Int>()
+        fun count(into: MutableMap<String, Int>, keys: List<String>, sets: Int) {
+            keys.distinct().forEach { into[it] = (into[it] ?: 0) + sets }
+        }
+        planned.forEach { row ->
+            val profile = catalog[row.entry.exerciseStableKey] ?: return@forEach
+            count(muscles, profile.muscle.filter { it[1] == "PRIMARY" }.map { it[0].toString() }, row.sets.size)
+            count(badminton, profile.badminton.filter { it[1] == "DIRECT" }.map { it[0].toString() }, row.sets.size)
+            count(core, profile.core.drop(1).takeIf { profile.core.firstOrNull() == "DIRECT" }.orEmpty(), row.sets.size)
+            count(quality, profile.quality.filter { it[1] == "DIRECT_CAPABILITY" }.map { it[0].toString() }, row.sets.size)
+        }
+        val days = planned.map { it.entry.date }.distinct().size
+        AiPlanWeek(start.toString(), end.toString(), days, 7 - scheduled.map { it.entry.date }.distinct().size,
+            planned.size, planned.sumOf { it.sets.size },
+            planned.groupBy { it.entry.exerciseStableKey }.mapKeys { (key, _) -> catalog.getValue(key).ref }
+                .mapValues { (_, items) -> listOf(items.size, items.sumOf { it.sets.size }) }.toSortedMap(),
+            muscles, badminton, core, quality)
+    }
+}
+
+internal object AiPlanSimulation {
+    private class Blocked(val issue: AiPlanIssue) : RuntimeException()
+    private fun check(allowed: Boolean, issue: AiPlanIssue) { if (!allowed) throw Blocked(issue) }
+
+
+    fun build(data: AiPlanData, answer: AiPlanAnswer): AiPlanPreview {
+        val original = data.rows.associateBy { it.entry.id }
+        var current = original
+        var nextId = -1L
+        val rejected = mutableListOf<AiPlanExcluded>()
+        val catalog = data.exercises.associateBy { it.ref }
+        val touched = mutableSetOf<Long>()
+        for ((_, batch) in answer.commands.groupBy { it.batch }) {
+            val draft = current.toMutableMap()
+            val targetIds = mutableSetOf<Long>()
+
+            try {
+                for (command in batch) {
+                    val target = command.itemRef?.let(data.aliases::get)
+                    check(target == null || target !in touched && targetIds.add(target), AiPlanIssue.COLLISION)
+                    apply(data, draft, command, target, catalog, nextId--)
+                }
+                check(draft != current, AiPlanIssue.NO_EFFECT)
+                current = draft
+                touched += targetIds
+            } catch (failure: Blocked) {
+                rejected += batch.map { AiPlanExcluded(it, failure.issue) }
+            }
+        }
+        val changes = (original.keys + current.keys).mapNotNull { id ->
+            val before = original[id]
+            val after = current[id]
+            if (before == after) null else AiPlanChange(before, after)
+        }
+        val revised = changes.filter { it.before?.entry?.date != it.after?.entry?.date || it.before?.sets != it.after?.sets }
+        val changedIds = revised.mapNotNull { it.before?.entry?.id }.toSet()
+        val chainFrom = revised.mapNotNull { it.before?.link }.groupBy { it.applicationId to it.trackId }
+            .mapValues { (_, links) -> links.minOf { it.sequence } }
+        val chainIds = data.crossing.filter { (link, _) ->
+            chainFrom[link.applicationId to link.trackId]?.let { link.sequence >= it } == true
+        }.map { it.first.entryId }.toSet()
+        val removed = changes.filter { it.after == null }.mapNotNull { it.before?.entry?.id }.toSet()
+        val pending = data.pending.filter {
+            it.sourceEntryId in removed || it.targetEntryId in removed ||
+            it.resolution == ProgressionResolution.PENDING &&
+                (it.sourceEntryId in changedIds || it.targetEntryId in changedIds || it.targetEntryId in chainIds)
+        }
+        return AiPlanPreview(answer.requestId, data, answer, current.values.toList(), changes, rejected, pending)
+    }
+
+    private fun apply(
+        data: AiPlanData, draft: MutableMap<Long, AiPlanRow>, command: AiPlanCommand, target: Long?,
+        catalog: Map<String, AiPlanExercise>, newId: Long
+    ) {
+        val kind = command.type
+        check(data.window.allows(command.date) && (command.toDate?.let(data.window::allows) ?: true), AiPlanIssue.RANGE)
+        val before = target?.let(draft::get)
+        if (kind == AiPlanType.ADD_EXERCISE) {
+            check(command.itemRef == null, AiPlanIssue.IDENTITY)
+        } else {
+            check(before != null && before.entry.date == command.date &&
+                before.entry.exerciseStableKey == catalog[command.stableKey]?.key, AiPlanIssue.IDENTITY)
+            check(before?.protected == false, AiPlanIssue.PROTECTED)
+        }
+        val profile = catalog[command.newStableKey ?: command.stableKey] ?: throw Blocked(AiPlanIssue.IDENTITY)
+        val creates = kind == AiPlanType.ADD_EXERCISE || kind == AiPlanType.REPLACE_EXERCISE
+        val writesSets = creates || kind == AiPlanType.UPDATE_PRESCRIPTION
+        check(!creates || profile.selectable, AiPlanIssue.IDENTITY)
+        check((kind == AiPlanType.MOVE_ITEM) == (command.toDate != null) &&
+            (kind == AiPlanType.REPLACE_EXERCISE) == (command.newStableKey != null) &&
+            (kind != AiPlanType.REORDER_ITEM || command.newOrder != null) &&
+            (kind !in setOf(AiPlanType.REMOVE_PLANNED_ITEM, AiPlanType.UPDATE_PRESCRIPTION) || command.newOrder == null) &&
+            writesSets == command.sets.isNotEmpty(), AiPlanIssue.PRESCRIPTION)
+        if (kind == AiPlanType.REPLACE_EXERCISE) check(profile.key != before?.entry?.exerciseStableKey, AiPlanIssue.IDENTITY)
+        if (kind == AiPlanType.REMOVE_PLANNED_ITEM) {
+            draft.remove(target)
+            return
+        }
+        val date = command.toDate ?: command.date
+        if (kind == AiPlanType.MOVE_ITEM) check(date != command.date, AiPlanIssue.NO_EFFECT)
+        val row = if (creates) {
+            check(draft.values.none { it.entry.date == date && it.entry.exerciseStableKey == profile.key &&
+                it.entry.id != target }, AiPlanIssue.COLLISION)
+            val position = before?.entry?.displayOrder ?: appendOrder(draft, date)
+            val entry = WorkoutEntry(id = newId, date = date, exerciseStableKey = profile.key,
+                exerciseName = profile.localName, category = profile.category, displayOrder = position,
+                restSeconds = profile.rest, createdAt = Long.MAX_VALUE + newId, sessionStableKey = "preview:$newId")
+            val planned = applySets(entry.id, profile, null, command.sets, profile.key in data.knownLoads)
+            before?.let { draft.remove(it.entry.id) }
+            AiPlanRow(entry, planned, null, emptyList())
+        } else {
+            val old = checkNotNull(before)
+            val sets = if (writesSets) applySets(old.entry.id, profile, old, command.sets, true) else old.sets
+            val link = if (kind == AiPlanType.MOVE_ITEM) movedLink(old, date, data.crossing) else old.link
+            val changedLink = if (writesSets && link?.anchorSetIndex?.let { it > sets.size } == true) {
+                link.copy(needsReview = true)
+            } else link
+            old.copy(entry = old.entry.copy(date = date, displayOrder =
+                if (date == command.date) old.entry.displayOrder else appendOrder(draft, date)),
+                sets = sets, link = changedLink,
+                prescriptions = if (writesSets && changedLink != null) currentPrescriptions(old, sets) else old.prescriptions)
+        }
+        draft[row.entry.id] = row
+        if (command.newOrder != null) reorder(draft, row, command.newOrder)
+    }
+
+    private fun appendOrder(rows: Map<Long, AiPlanRow>, date: String): Int {
+        val last = rows.values.filter { it.entry.date == date }.maxOfOrNull { it.entry.displayOrder } ?: 0
+        check(last < Int.MAX_VALUE, AiPlanIssue.COLLISION)
+        return last + 1
+    }
+
+    private fun reorder(rows: MutableMap<Long, AiPlanRow>, row: AiPlanRow, oneBased: Int) {
+        val rowsOnDate = rows.values.filter { it.entry.date == row.entry.date }.associateBy { it.entry.id }
+        val siblings = RecordEntryOrdering.ordered(rowsOnDate.values.map { WorkoutEntryWithSets(it.entry, it.sets) })
+            .map { rowsOnDate.getValue(it.entry.id) }
+        check(oneBased in 1..siblings.size, AiPlanIssue.COLLISION)
+        val list = siblings.filter { it.entry.id != row.entry.id }.toMutableList()
+        list.add(oneBased - 1, row)
+        if (list == siblings) return
+        // Rotate existing slots where possible, leaving every protected row and its order untouched.
+        val existing = siblings.map { it.entry.displayOrder }
+        val slots = if (existing.all { it > 0 } && existing.distinct().size == existing.size) existing else {
+            check(siblings.none { it.protected }, AiPlanIssue.PROTECTED)
+            (1..siblings.size).toList()
+        }
+        list.forEachIndexed { index, item ->
+            val nextOrder = slots[index]
+            check(!item.protected || item.entry.displayOrder == nextOrder, AiPlanIssue.PROTECTED)
+            rows[item.entry.id] = item.copy(entry = item.entry.copy(displayOrder = nextOrder))
+        }
+    }
+
+    private fun movedLink(old: AiPlanRow, newDate: String, chain: List<Pair<ProgramWorkoutLink, String>>): ProgramWorkoutLink? {
+        val link = old.link ?: return null
+        val orderConflict = chain.any { (other, date) ->
+            other.entryId != link.entryId && other.applicationId == link.applicationId && other.trackId == link.trackId &&
+                (other.sequence < link.sequence && date > newDate || other.sequence > link.sequence && date < newDate)
+        }
+        return if (orderConflict) link.copy(needsReview = true) else link
+    }
+
+    private fun applySets(
+        entry: Long, profile: AiPlanExercise, old: AiPlanRow?, desired: List<AiPlanSet>, hasKnownLoad: Boolean
+    ): List<WorkoutSet> {
+        check(desired.size in 1..20, AiPlanIssue.PRESCRIPTION)
+        return desired.mapIndexed { i, set ->
+            val current = old?.sets?.getOrNull(i)
+            val repsAllowed = profile.repetitions || current?.reps?.let { it > 0 } == true
+            val secondsAllowed = profile.seconds || current?.seconds?.let { it > 0 } == true
+            check((set.reps != null || set.seconds != null) &&
+                (set.reps == null || repsAllowed && set.reps in 1..1000) &&
+                (set.seconds == null || secondsAllowed && set.seconds in 1..86_400) &&
+                set.restSeconds in 0..1800, AiPlanIssue.PRESCRIPTION)
+            check(set.loadKg?.let { it.isFinite() && it in 0.0..1500.0 } != false &&
+                set.secondaryKg?.let { profile.dual && it.isFinite() && it in 0.0..1500.0 } != false,
+                AiPlanIssue.PRESCRIPTION)
+            val validLoad = when (set.loadState) {
+                ProgramLoadState.EXPLICIT_LOAD -> set.loadKg?.let { it > 0 || profile.dual } == true &&
+                    (hasKnownLoad || current?.weightKg == set.loadKg) &&
+                    (profile.load != "NO_NUMERIC_LOAD_DECLARED" || current?.weightKg == set.loadKg) &&
+                    (!profile.dual || set.secondaryKg != null)
+                ProgramLoadState.REAL_ZERO_LOAD -> set.loadKg == 0.0 && (!profile.dual || set.secondaryKg == 0.0)
+                ProgramLoadState.USER_CALIBRATION_REQUIRED -> set.loadKg == null && set.secondaryKg == null &&
+                    (profile.load != "NO_NUMERIC_LOAD_DECLARED" || current?.weightKg?.let { it > 0 } == true)
+                ProgramLoadState.NOT_APPLICABLE -> set.loadKg == null && set.secondaryKg == null &&
+                    (!profile.dual || current?.loadState == ProgramLoadState.NOT_APPLICABLE)
+            }
+            check(validLoad, AiPlanIssue.PRESCRIPTION)
+            val base = current ?: WorkoutSet(entryId = entry, setIndex = i + 1)
+            val changed = base.copy(reps = set.reps ?: 0, seconds = set.seconds ?: 0, weightKg = set.loadKg ?: 0.0,
+                secondaryWeightKg = set.secondaryKg, loadState = set.loadState, restSecondsOverride = set.restSeconds)
+            val loadWasChanged = current == null || base.weightKg != changed.weightKg ||
+                base.secondaryWeightKg != changed.secondaryWeightKg || base.loadState != changed.loadState
+            val prescriptionChanged = loadWasChanged || base.reps != changed.reps || base.seconds != changed.seconds
+            if (!prescriptionChanged) changed else changed.copy(
+                manualWeight = if (loadWasChanged) set.loadState == ProgramLoadState.EXPLICIT_LOAD else base.manualWeight,
+                loadSource = if (!loadWasChanged) base.loadSource else when (set.loadState) {
+                    ProgramLoadState.EXPLICIT_LOAD -> ProgramLoadSource.USER_FIXED
+                    ProgramLoadState.USER_CALIBRATION_REQUIRED -> ProgramLoadSource.CALIBRATION_REQUIRED
+                    else -> ProgramLoadSource.NON_LOAD_METRIC
+                }, estimatedLoadKg = null, freshRir = null, expectedRir = null, relativeIntensity = null, evidenceVersion = null)
+        }
+    }
+
+    private fun currentPrescriptions(old: AiPlanRow, sets: List<WorkoutSet>): List<ProgramPrescriptionSet> {
+        val existing = old.prescriptions.map { row ->
+            val set = row.plannedSetIndex?.let { i -> sets.getOrNull(i - 1) }
+            if (set == null) row.copy(plannedSetIndex = null) else row.copy(
+                plannedReps = set.reps, plannedKg = set.weightKg, plannedSeconds = set.seconds,
+                plannedTargetRpeMin = set.targetRpeMin, plannedLoadState = set.loadState)
+        }
+        val recorded = existing.mapNotNull { it.plannedSetIndex }.toSet()
+        val lastIndex = existing.maxOfOrNull { it.setIndex } ?: 0
+        return existing + sets.filter { it.setIndex !in recorded }.mapIndexed { index, set ->
+            ProgramPrescriptionSet(old.entry.id, lastIndex + index + 1, 0, 0.0, 0,
+                plannedReps = set.reps, plannedKg = set.weightKg, plannedSeconds = set.seconds,
+                plannedSetIndex = set.setIndex, originalExists = false, plannedTargetRpeMin = set.targetRpeMin,
+                plannedLoadState = set.loadState)
+        }
+    }
+}

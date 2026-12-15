@@ -45,12 +45,19 @@ internal class AiCoachLocalStore(
     fun disconnect() = synchronized(lock) {
         remove("key")
         remove("consent")
+        remove("plan-consent")
     }
 
     fun hasConsent(): Boolean = synchronized(lock) { read("consent") == AiCoachPrivacyPolicy.CONSENT_VERSION }
 
     fun setConsent(granted: Boolean) = synchronized(lock) {
         if (granted) write("consent", AiCoachPrivacyPolicy.CONSENT_VERSION) else remove("consent")
+    }
+
+    fun hasPlanConsent(): Boolean = synchronized(lock) { read("plan-consent") == "plan-v1" }
+
+    fun setPlanConsent(granted: Boolean) = synchronized(lock) {
+        if (granted) write("plan-consent", "plan-v1") else remove("plan-consent")
     }
 
     fun result(): AiCoachResult? = synchronized(lock) {

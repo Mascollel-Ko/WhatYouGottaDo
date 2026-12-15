@@ -69,6 +69,7 @@ internal class BackupRestoreImportService(
                     "Restore preflight fingerprint no longer matches the target database."
                 )
             }
+            appMetaDao.upsert(AppMeta(AI_PLAN_RESTORE_EPOCH, java.util.UUID.randomUUID().toString()))
             val seedByStableKey = seedExercisesByStableKey()
             val isFormat12 = (data.manifest?.formatVersion ?: 0) >= 12
             val runtimeMetadataByKey = data.runtimeMetadataRows.associateBy(RuntimeExerciseMetadata::stableKey)

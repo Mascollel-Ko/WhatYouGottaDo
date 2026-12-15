@@ -137,7 +137,7 @@ internal fun AiCoachConsentDialog(
     )
 }
 
-private fun openWeb(context: Context, address: String) {
+internal fun openWeb(context: Context, address: String) {
     context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(address)))
 }
 
@@ -445,7 +445,7 @@ private fun domainLabel(domain: AiInsightDomain): String = stringResource(when (
     AiInsightDomain.PLAN -> R.string.ai_coach_plan
 })
 
-private fun errorLabel(error: AiCoachError): Int = when (error) {
+internal fun errorLabel(error: AiCoachError): Int = when (error) {
     AiCoachError.Account -> R.string.ai_coach_error_account
     AiCoachError.FreeUnavailable -> R.string.ai_coach_error_free
     AiCoachError.FreeAccountRequired -> R.string.ai_coach_error_free_account

@@ -670,6 +670,11 @@ class TrainingRepository internal constructor(
         homeSummaryService.build(todayStatus)
 
     /** On-demand capture of the same authorities used by the analysis screens. */
+    internal val aiPlan by lazy {
+        AiPlanStore(db, canonicalMetadataRepository, strengthPerformanceRegistry,
+            workoutSourceIdentityProvider, ::aiInsightSnapshot)
+    }
+
     internal suspend fun aiInsightSnapshot(
         request: AiInsightRequest
     ): AiInsightSnapshot = withContext(Dispatchers.IO) {

@@ -1,0 +1,256 @@
+package com.training.trackplanner.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.training.trackplanner.analysis.coach.AiCoachFailure
+import com.training.trackplanner.analysis.coach.AiPlanWire
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.SQLiteMode
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
+@SQLiteMode(SQLiteMode.Mode.NATIVE)
+class AiPlanStoreTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val today = LocalDate.parse("2026-12-06")
+    private val zone = ZoneId.of("Asia/Seoul")
+    private val squat = "barbell_back_squat"
+    private val bench = "barbell_bench_press"
+    private val curl = "ex_2822ec2e"
+
+    @Test fun realProgramApplicationKeepsExecutionGraphAndSupportsAllSixCommands() = runBlocking {
+        fixture { db, repository, program ->
+            val window = AiPlanWindow(today, zone, 4)
+            val capture = repository.aiPlan.capture(window, Instant.parse("2026-12-06T13:00:00Z"))
+            val source = capture.data
+            val confirmed = db.workoutDao().entriesWithSets("2026-12-04").single()
+            assertEquals(140.0, confirmed.sets.first().weightKg, 0.0)
+            assertEquals(28, aiPlanWeeks(window, source.rows, source.exercises).sumOf { it.days + it.emptyDays })
+            val before = source.rows
+            val week1Squats = before.filter { it.entry.exerciseStableKey == squat }.take(3)
+            val week1Bench = before.first { it.entry.exerciseStableKey == bench }
+            val lastInWeek2 = before.last { it.entry.exerciseStableKey == bench && it.entry.date <= "2026-12-20" }
+            val retainedSetIds = week1Squats[0].sets.map { it.id }
+            val applyCommands = listOf(
+                command(source, week1Squats[0], AiPlanType.UPDATE_PRESCRIPTION, sets = List(4) {
+                    AiPlanSet(6, null, 142.5, null, 105, ProgramLoadState.EXPLICIT_LOAD)
+                }),
+                command(source, week1Bench, AiPlanType.REORDER_ITEM, order = 1),
+                command(source, week1Squats[1], AiPlanType.MOVE_ITEM, to = "2026-12-10"),
+                command(source, week1Squats[2], AiPlanType.REMOVE_PLANNED_ITEM),
+                command(source, lastInWeek2, AiPlanType.REPLACE_EXERCISE, replacement = curl, sets = calibrationSets()),
+                AiPlanCommand("add", AiPlanType.ADD_EXERCISE, "2026-12-12", null, curl, null, null, null, calibrationSets())
+            )
+            val originalProgram = db.programDao().findProgram(program)
+            val originalTemplate = db.programDao().itemsForProgram(program)
+            val untouched = db.workoutDao().entriesWithSets("2027-02-08")
+            val beforeRecord = db.workoutDao().allEntriesWithSets()
+            val beforeLinks = db.programProgressionDao().links().sortedBy { it.entryId }
+            val beforePrescriptions = db.programProgressionDao().prescriptions().sortedWith(compareBy({ it.entryId }, { it.setIndex }))
+            val pending = db.programProgressionDao().suggestions().single { it.targetEntryId == week1Squats[0].entry.id }
+            val preview = preview(source, applyCommands)
+            assertTrue(preview.excluded.toString(), preview.excluded.isEmpty())
+            assertTrue(pending in preview.pending)
+            assertEquals(beforeRecord, db.workoutDao().allEntriesWithSets())
+            repository.aiPlan.apply(preview, today, zone)
+            assertThrows(AiPlanConflict::class.java) { runBlocking { repository.aiPlan.apply(preview, today, zone) } }
+
+            val adjusted = db.workoutDao().setsForEntry(week1Squats[0].entry.id)
+            assertEquals(retainedSetIds, adjusted.take(3).map { it.id })
+            assertTrue(adjusted.all { !it.confirmed && it.weightKg == 142.5 && it.reps == 6 && it.restSecondsOverride == 105 })
+            val link = db.programProgressionDao().link(week1Squats[0].entry.id)
+            assertEquals(week1Squats[0].link, link)
+            assertTrue(db.programProgressionDao().prescriptions(week1Squats[0].entry.id).take(3).all {
+                it.originalKg == 145.0 && it.originalReps == 5 && it.plannedKg == 142.5 && it.plannedReps == 6
+            })
+            assertFalse(db.programProgressionDao().prescriptions(week1Squats[0].entry.id).last().originalExists)
+            val moved = db.workoutDao().findEntryById(week1Squats[1].entry.id)
+            assertEquals("2026-12-10", moved?.date)
+            assertEquals(week1Squats[1].entry.sessionStableKey, moved?.sessionStableKey)
+            assertEquals(week1Squats[1].link, db.programProgressionDao().link(week1Squats[1].entry.id))
+            assertNull(db.workoutDao().findEntryById(week1Squats[2].entry.id))
+            assertNull(db.workoutDao().findEntryById(lastInWeek2.entry.id))
+            assertEquals(week1Bench.link, db.programProgressionDao().link(week1Bench.entry.id))
+            assertEquals(week1Bench.entry.id, RecordEntryOrdering.ordered(db.workoutDao().entriesWithSets(week1Bench.entry.date)).first().entry.id)
+            val added = db.workoutDao().allEntriesWithSets().filter { it.entry.exerciseStableKey == curl }
+            assertEquals(2, added.size)
+            for (entry in added) {
+                assertNull(db.programProgressionDao().link(entry.entry.id))
+                assertTrue(entry.sets.all { it.loadState == ProgramLoadState.USER_CALIBRATION_REQUIRED && !it.confirmed })
+            }
+            assertEquals(confirmed, db.workoutDao().entriesWithSets("2026-12-04").single())
+            assertEquals(untouched, db.workoutDao().entriesWithSets("2027-02-08"))
+            assertEquals(originalProgram, db.programDao().findProgram(program))
+            assertEquals(originalTemplate, db.programDao().itemsForProgram(program))
+            assertEquals(ProgressionResolution.STALE, db.programProgressionDao().suggestions().single { it.id == pending.id }.resolution)
+            assertFalse(ProgramProgressionService(db).resolve(pending.id, ProgressionResolution.ACCEPTED))
+            val reviewer = TrainingRepository(db, context).aiPlan
+            reviewer.undo(today)
+            assertEquals(beforeRecord, db.workoutDao().allEntriesWithSets())
+            assertEquals(beforeLinks, db.programProgressionDao().links().sortedBy { it.entryId })
+            assertEquals(beforePrescriptions, db.programProgressionDao().prescriptions().sortedWith(compareBy({ it.entryId }, { it.setIndex })))
+            assertEquals(pending, db.programProgressionDao().suggestions().single { it.id == pending.id })
+            assertFalse(reviewer.hasUndo(today))
+        }
+    }
+
+    @Test fun rejectsDependentConflictsAndPreservesProtectedEntriesWhileKeepingIndependentChanges() = runBlocking {
+        fixture { db, repository, _ ->
+            val window = AiPlanWindow(today, zone, 1)
+            val initial = repository.aiPlan.read(window)
+            val protected = initial.rows.first { it.entry.exerciseStableKey == squat }
+            db.workoutDao().updateSet(protected.sets.first().copy(confirmed = true, rpe = 8.0))
+            val captured = repository.aiPlan.read(window)
+            val other = captured.rows.first { it.entry.exerciseStableKey == bench }
+            val unrelated = captured.rows.first { it.entry.date == "2026-12-09" }
+            val valid = command(captured, other, AiPlanType.UPDATE_PRESCRIPTION, sets = List(3) {
+                AiPlanSet(5, null, 145.0, null, 110, ProgramLoadState.EXPLICIT_LOAD)
+            })
+            val blocked = command(captured, protected, AiPlanType.REMOVE_PLANNED_ITEM).copy(batch = "dependent")
+            val dependent = command(captured, unrelated, AiPlanType.REMOVE_PLANNED_ITEM).copy(batch = "dependent")
+            val outOfRange = command(captured, captured.rows.last(), AiPlanType.REMOVE_PLANNED_ITEM)
+            val preview = preview(captured, listOf(valid, blocked, dependent, outOfRange))
+            assertEquals(listOf(AiPlanIssue.PROTECTED, AiPlanIssue.PROTECTED, AiPlanIssue.RANGE), preview.excluded.map { it.issue })
+            assertEquals(listOf(other.entry.id), preview.changes.map { it.before?.entry?.id })
+            repository.aiPlan.apply(preview, today, zone)
+            assertEquals(captured.rows.first { it.entry.id == protected.entry.id }.sets, db.workoutDao().setsForEntry(protected.entry.id))
+            assertNotNull(db.workoutDao().findEntryById(unrelated.entry.id))
+            val set = db.workoutDao().setsForEntry(other.entry.id).first()
+            db.workoutDao().updateSet(set.copy(confirmed = true))
+            assertThrows(AiPlanConflict::class.java) { runBlocking { repository.aiPlan.undo(today) } }
+            assertTrue(db.workoutDao().findSetById(set.id)?.confirmed == true)
+        }
+    }
+
+    @Test fun approvalRechecksRestoreEpochAndRelatedDataButAllowsAnOutsidePlanEdit() = runBlocking {
+        fixture { db, repository, _ ->
+            val window = AiPlanWindow(today, zone, 1)
+            val input = repository.aiPlan.read(window)
+            val target = input.rows.first { it.entry.exerciseStableKey == bench }
+            val remove = command(input, target, AiPlanType.REMOVE_PLANNED_ITEM)
+            val proposal = preview(input, listOf(remove))
+            val unrelated = db.workoutDao().entriesWithSets("2027-02-08").first().sets.first()
+            db.workoutDao().updateSet(unrelated.copy(reps = 11))
+            repository.aiPlan.apply(proposal, today, zone)
+            repository.aiPlan.undo(today)
+            val newInput = repository.aiPlan.read(window)
+            val retry = preview(newInput, listOf(command(newInput, target, AiPlanType.REMOVE_PLANNED_ITEM)))
+            db.appMetaDao().upsert(AppMeta(AI_PLAN_RESTORE_EPOCH, "new-restore"))
+            assertThrows(AiPlanConflict::class.java) { runBlocking { repository.aiPlan.apply(retry, today, zone) } }
+            assertNotNull(db.workoutDao().findEntryById(target.entry.id))
+            assertFalse(BackupAppMetaPolicy.isSourceOverwriteAllowed("local.ai-plan.journal.v1.any"))
+        }
+    }
+
+
+    @Test fun transactionFailureRollsBackAnEarlierCommandWithoutConsumingApproval() = runBlocking {
+        fixture { db, repository, _ ->
+            val window = AiPlanWindow(today, zone, 1)
+            val input = repository.aiPlan.read(window)
+            val first = input.rows.first()
+            val target = input.rows.first { it.entry.exerciseStableKey == bench }
+            val source = db.workoutDao().allEntriesWithSets()
+            val commands = listOf(
+                command(input, first, AiPlanType.UPDATE_PRESCRIPTION, sets = List(3) {
+                    AiPlanSet(6, null, 142.5, null, 120, ProgramLoadState.EXPLICIT_LOAD)
+                }),
+                command(input, target, AiPlanType.REMOVE_PLANNED_ITEM)
+            )
+            val proposed = preview(input, commands)
+            assertEquals(2, proposed.changes.size)
+            val sql = db.openHelper.writableDatabase
+            sql.execSQL("CREATE TRIGGER reject_test_removal BEFORE DELETE ON workout_entries WHEN OLD.id = " +
+                target.entry.id + " BEGIN SELECT RAISE(ABORT, 'synthetic store failure'); END")
+            try {
+                assertThrows(android.database.sqlite.SQLiteConstraintException::class.java) {
+                    runBlocking { repository.aiPlan.apply(proposed, today, zone) }
+                }
+                assertEquals(source, db.workoutDao().allEntriesWithSets())
+                assertFalse(repository.aiPlan.hasUndo(today))
+            } finally {
+                sql.execSQL("DROP TRIGGER reject_test_removal")
+            }
+            repository.aiPlan.apply(proposed, today, zone)
+            assertTrue(repository.aiPlan.hasUndo(today))
+            repository.aiPlan.undo(today)
+            assertEquals(source, db.workoutDao().allEntriesWithSets())
+        }
+    }
+
+
+    @Test fun boundaryAndUntrustedWireValidation() {
+        for (weeks in listOf(1, 2, 4)) {
+            val window = AiPlanWindow(LocalDate.parse("2026-12-30"), zone, weeks)
+            assertEquals("2026-12-31", window.start.toString())
+            assertEquals("2027-01-27", window.referenceEnd.toString())
+            assertTrue(window.allows(window.end.toString()))
+            assertFalse(window.allows(window.end.plusDays(1).toString()))
+        }
+        val response = """{"requestId":"req","status":"NO_CHANGE","assessment":"1","proposal":"2","commands":[]}"""
+        assertEquals(AiPlanDecision.NO_CHANGE, AiPlanWire.answer(response, "req").status)
+        for (wrong in listOf(response.dropLast(1), response.replace("\"proposal\"", "\"assessment\""),
+            response.replace("NO_CHANGE", "CHANGE"), response.replace("\"req\"", "\"wrong\""))
+        ) assertThrows(AiCoachFailure::class.java) { AiPlanWire.answer(wrong, "req") }
+    }
+
+    private suspend fun fixture(block: suspend (TrainingDatabase, TrainingRepository, Long) -> Unit) {
+        val db = Room.inMemoryDatabaseBuilder(context, TrainingDatabase::class.java).build()
+        try {
+            db.exerciseDao().insertAll(SeedData.exercises(context))
+            val template = manualSessionDraft(145.0)
+            val items = (1..12).flatMap { week ->
+                template.items.map { item ->
+                    val key = if (item.exerciseStableKey == "squat") squat else bench
+                    item.copy(localId = item.localId + "-" + week, weekNumber = week, exerciseStableKey = key,
+                        progressionBinding = null)
+                }
+            }
+            val generated = template.copy(durationDays = 84, items = items, progressionSessions = emptyList())
+                .reconcileProgression(setOf(squat, bench))
+            val workout = db.workoutDao()
+            val source = WorkoutSourceIdentityProvider(db, db.appMetaDao(), workout)
+            val plan = ProgramPlanService(db, db.exerciseDao(), workout, db.programDao(), { it }, { emptySet() },
+                workoutSourceIdentityProvider = source)
+            val program = plan.saveGeneratedProgram(null, generated)
+            // Apply the full 12-week template through the normal program pipeline.
+            plan.applyProgramToDates(program, "2026-11-30", ProgramApplyMode.Append)
+            val confirmed = workout.entriesWithSets("2026-12-04").single()
+            val links = db.programProgressionDao().links()
+            val target = workout.entriesWithSets("2026-12-07").first { it.entry.exerciseStableKey == squat }
+            assertTrue(links.size >= 40)
+            val targetLink = links.single { it.entryId == target.entry.id }
+            confirmed.sets.forEach { workout.updateSet(it.copy(confirmed = true, weightKg = 140.0, rpe = 7.0)) }
+            val completed = workout.entriesWithSets("2026-12-04").single()
+            val sourceLink = links.single { it.entryId == completed.entry.id }
+            assertEquals(targetLink.trackId, sourceLink.trackId)
+            db.programProgressionDao().putSuggestion(ProgressionSuggestion(applicationId = targetLink.applicationId,
+                trackId = targetLink.trackId, sourceEntryId = completed.entry.id, targetEntryId = target.entry.id,
+                previousActualKg = 140.0, currentPlanKg = 145.0, suggestedKg = 142.5, judgmentRpe = 7.0,
+                direction = ProgressionDirection.INCREASE, reasons = "test", evidenceHash = "test", rule = targetLink.rule))
+            block(db, TrainingRepository(db, context), program)
+        } finally {
+            db.close()
+        }
+    }
+
+    private fun calibrationSets() = List(2) { AiPlanSet(10, null, null, null, 80, ProgramLoadState.USER_CALIBRATION_REQUIRED) }
+
+    private fun preview(data: AiPlanData, commands: List<AiPlanCommand>) = AiPlanSimulation.build(data,
+        AiPlanAnswer(UUID.randomUUID().toString(), AiPlanDecision.CHANGE, "Synthetic", "Synthetic", commands))
+
+    private fun command(
+        data: AiPlanData, target: AiPlanRow, type: AiPlanType, to: String? = null, order: Int? = null,
+        replacement: String? = null, sets: List<AiPlanSet> = emptyList()
+    ) = AiPlanCommand("change-" + target.entry.id, type, target.entry.date,
+        data.aliases.entries.single { it.value == target.entry.id }.key, target.entry.exerciseStableKey, replacement, to, order, sets)
+}

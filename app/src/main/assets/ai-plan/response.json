@@ -1,0 +1,151 @@
+{
+  "type": "json_schema",
+  "json_schema": {
+    "name": "ai_plan_adjustment",
+    "strict": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "CHANGE",
+            "NO_CHANGE",
+            "INSUFFICIENT_DATA"
+          ]
+        },
+        "assessment": {
+          "type": "string"
+        },
+        "proposal": {
+          "type": "string"
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "batch": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "ADD_EXERCISE",
+                  "REMOVE_PLANNED_ITEM",
+                  "REPLACE_EXERCISE",
+                  "UPDATE_PRESCRIPTION",
+                  "MOVE_ITEM",
+                  "REORDER_ITEM"
+                ]
+              },
+              "date": {
+                "type": "string"
+              },
+              "itemRef": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "stableKey": {
+                "type": "string"
+              },
+              "newStableKey": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "toDate": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "newOrder": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "sets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "reps": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "seconds": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "loadKg": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "secondaryKg": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "restSeconds": {
+                      "type": "integer"
+                    },
+                    "loadState": {
+                      "enum": [
+                        "EXPLICIT_LOAD",
+                        "USER_CALIBRATION_REQUIRED",
+                        "REAL_ZERO_LOAD",
+                        "NOT_APPLICABLE"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "reps",
+                    "seconds",
+                    "loadKg",
+                    "secondaryKg",
+                    "restSeconds",
+                    "loadState"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "batch",
+              "type",
+              "date",
+              "itemRef",
+              "stableKey",
+              "newStableKey",
+              "toDate",
+              "newOrder",
+              "sets"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "requestId",
+        "status",
+        "assessment",
+        "proposal",
+        "commands"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

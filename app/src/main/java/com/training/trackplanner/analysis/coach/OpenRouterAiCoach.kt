@@ -287,9 +287,33 @@ internal class OpenRouterAiCoach(
         report: (AiCoachEvaluationEvent) -> Unit,
         beforePost: () -> Unit
     ): AiCoachReply {
+        val (message, model) = completedGeneration(key, route, request(route, prompt, input.payload.json), report, beforePost)
+        val content = message.get("content")
+        if (content != null && !content.isJsonNull && message.text("content") == null) {
+            throw AiCoachFailure(AiCoachError.AnswerInvalid)
+        }
+        val assessment = AiCoachResponsePolicy.parse(message.text("content"))
+        report(AiCoachEvaluationEvent(AiCoachEvaluationStep.InsightExtracted))
+        return AiCoachReply(assessment, model, route.providerName)
+    }
+
+    internal suspend fun plan(
+        key: String, route: AiCoachRoute, user: String, prompt: String, responseFormat: JsonObject,
+        beforePost: () -> Unit
+    ): String {
+        val body = request(route, prompt, user)
+        body.add("response_format", responseFormat)
+        val (message, _) = completedGeneration(key, route, body, {}, beforePost)
+        return message.text("content")?.takeIf { it.isNotBlank() } ?: throw AiCoachFailure(AiCoachError.AnswerEmpty)
+    }
+
+    private suspend fun completedGeneration(
+        key: String, route: AiCoachRoute, body: JsonObject,
+        report: (AiCoachEvaluationEvent) -> Unit, beforePost: () -> Unit
+    ): Pair<JsonObject, String> {
         check(route == this.route)
         val response = transport.request(
-            "chat/completions", key, request(route, prompt, input.payload.json),
+            "chat/completions", key, body,
             onStatus = { report(AiCoachEvaluationEvent(AiCoachEvaluationStep.HttpStatus, httpStatus = it)) },
             beforePost = beforePost
         )
@@ -327,13 +351,7 @@ internal class OpenRouterAiCoach(
         verifyBilling(key, id, response.obj("usage"))
         report(AiCoachEvaluationEvent(AiCoachEvaluationStep.BillingVerified))
         val message = choice.obj("message") ?: throw AiCoachFailure(AiCoachError.InvalidResponse)
-        val content = message.get("content")
-        if (content != null && !content.isJsonNull && message.text("content") == null) {
-            throw AiCoachFailure(AiCoachError.AnswerInvalid)
-        }
-        val assessment = AiCoachResponsePolicy.parse(message.text("content"))
-        report(AiCoachEvaluationEvent(AiCoachEvaluationStep.InsightExtracted))
-        return AiCoachReply(assessment, model, route.providerName)
+        return message to model
     }
 
     private suspend fun verifyBilling(key: String, id: String?, usage: JsonObject?) {

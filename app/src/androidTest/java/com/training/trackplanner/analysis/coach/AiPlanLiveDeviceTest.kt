@@ -1,0 +1,201 @@
+package com.training.trackplanner.analysis.coach
+
+import android.content.res.Configuration
+import android.os.LocaleList
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
+
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.google.gson.JsonObject
+import com.training.trackplanner.data.AndroidKeystoreSessionCipher
+import com.training.trackplanner.data.InitialUserProfile
+import com.training.trackplanner.data.SeedData
+import com.training.trackplanner.data.TrainingDatabase
+import com.training.trackplanner.data.TrainingRepository
+import com.training.trackplanner.data.WorkoutEntry
+import com.training.trackplanner.data.WorkoutSet
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.time.LocalDate
+import java.util.Locale
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class AiPlanLiveDeviceTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test fun optInFreeSyntheticRequestAppliesAndUndoesInRoom() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("aiPlanLive") == "true")
+        verify(live = true)
+    }
+
+    @Test fun narrowLargeTextPlanFlowKeepsApprovalAndUndoAccessible() = verify(live = false)
+
+    private fun verify(live: Boolean) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File(context.filesDir, "ai-plan-live-test-key")
+        val key = if (live && file.isFile) file.readText().trim().also { check(file.delete()) }
+            else if (live) "" else "sk-or-v1-" + "a".repeat(32)
+        check(isOpenRouterKey(key))
+        val dir = context.noBackupFilesDir.resolve("ai-plan-test-" + UUID.randomUUID())
+        val cipher = AndroidKeystoreSessionCipher("whatyougottado.ai-plan.live-test", "synthetic")
+        val local = AiCoachLocalStore(dir, cipher)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val db = Room.inMemoryDatabaseBuilder(context, TrainingDatabase::class.java).build()
+        val repository = TrainingRepository(db, context)
+        val today = LocalDate.now()
+        val tomorrow = today.plusDays(1).toString()
+        val squat = "barbell_back_squat"
+        try {
+            local.connect(key)
+            runBlocking {
+                db.exerciseDao().insertAll(SeedData.exercises(context))
+                db.initialUserProfileDao().upsert(InitialUserProfile(primaryGoal = "STRENGTH_GAIN"))
+                val workouts = db.workoutDao()
+                for (offset in listOf(1L, 8L, 15L, 22L)) {
+                    val row = workouts.insertEntry(WorkoutEntry(date = today.minusDays(offset).toString(),
+                        exerciseStableKey = squat, exerciseName = "스쿼트", category = "근력운동"))
+                    workouts.insertSet(WorkoutSet(entryId = row, setIndex = 1, reps = 5, weightKg = 110.0, rpe = 7.0, confirmed = true))
+                }
+                repeat(2) { index ->
+                    val row = workouts.insertEntry(WorkoutEntry(date = tomorrow, exerciseStableKey = squat,
+                        exerciseName = "스쿼트", category = "근력운동", displayOrder = index + 1, restSeconds = 150))
+                    repeat(4) { set -> workouts.insertSet(WorkoutSet(entryId = row, setIndex = set + 1,
+                        reps = 5, weightKg = 110.0)) }
+                }
+            }
+            val before = runBlocking { db.workoutDao().allEntriesWithSets() }
+            val https = AiCoachHttpsTransport()
+            val assets = checkNotNull(context.getExternalFilesDir(null))
+            val transport = if (!live) AiPlanFixtureTransport(tomorrow, squat) else object : AiCoachTransport {
+                override suspend fun request(
+                    path: String, key: String?, body: JsonObject?, onStatus: (Int) -> Unit, beforePost: () -> Unit
+                ): JsonObject {
+                    val started = System.nanoTime()
+                    val response = https.request(path, key, body, onStatus, beforePost)
+                    if (path == "chat/completions") {
+                        assets.resolve("ai-plan-synthetic-request.json").writeText(checkNotNull(body).toString())
+                        val safe = JsonObject().apply {
+                            for (field in listOf("id", "model", "provider", "usage")) add(field, response.get(field))
+                            addProperty("elapsedMs", (System.nanoTime() - started) / 1_000_000)
+                            val choice = response.array("choices")?.firstOrNull()?.asJsonObject
+                            addProperty("finish", choice?.text("finish_reason"))
+                            addProperty("content", choice?.obj("message")?.text("content"))
+                        }
+                        assets.resolve("ai-plan-synthetic-response.json").writeText(safe.toString())
+                    }
+                    return response
+                }
+            }
+            val coach = OpenRouterAiCoach(transport)
+            val oauth = AiCoachController(scope, local, coach, capture = { error("not used") },
+                prompt = { _, _, _ -> "" }, revisions = emptyFlow())
+            val controller = AiPlanController(scope, context, repository.aiPlan, local, coach)
+            val configuration = Configuration(context.resources.configuration).apply {
+                setLocales(LocaleList(Locale.KOREAN))
+                fontScale = 1.3f
+            }
+            compose.setContent {
+                val localized = LocalContext.current.createConfigurationContext(configuration)
+                val density = LocalDensity.current.density
+                CompositionLocalProvider(LocalContext provides localized, LocalConfiguration provides configuration,
+                    LocalDensity provides Density(density, 1.3f)) {
+                    MaterialTheme { Box(Modifier.width(320.dp)) { AiPlanEntry(controller, oauth) } }
+                }
+            }
+            compose.onNodeWithText("AI 계획 조율").performClick()
+            compose.onNodeWithText("AI 계획 평가받기").assertIsDisplayed().performClick()
+            compose.waitUntil(10_000) { controller.state.value.stage == AiPlanStage.Consent }
+            compose.onNodeWithText("동의하고 평가받기").performScrollTo().performClick()
+            compose.waitUntil(100_000) { !controller.state.value.busy }
+            val view = controller.state.value
+            assertNotNull(view.toString(), view.preview)
+            assertEquals("Live reply must offer a verified adjustment to exercise approval", true, view.preview?.changes?.isNotEmpty())
+            assertEquals(before, runBlocking { db.workoutDao().allEntriesWithSets() })
+            val approve = compose.onNodeWithText("변경 승인하고 반영").assertIsDisplayed()
+            compose.waitForIdle()
+            val screenshot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            val filename = if (live) "ai-plan-320dp-preview.png" else "ai-plan-320dp-fixture-preview.png"
+            assets.resolve(filename).outputStream().use {
+                screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            }
+            screenshot.recycle()
+            approve.performClick()
+            compose.waitUntil(10_000) { controller.state.value.stage == AiPlanStage.Applied }
+            assertNotEquals(before, runBlocking { db.workoutDao().allEntriesWithSets() })
+            compose.onNodeWithText("최근 조율 되돌리기").performScrollTo().assertIsDisplayed().performClick()
+            compose.onNodeWithText("되돌리기 확인").performClick()
+            compose.waitUntil(10_000) { controller.state.value.stage == AiPlanStage.Restored }
+            assertEquals(before, runBlocking { db.workoutDao().allEntriesWithSets() })
+        } finally {
+            scope.cancel()
+            local.disconnect()
+            dir.deleteRecursively()
+            db.close()
+        }
+    }
+}
+
+private class AiPlanFixtureTransport(private val date: String, private val exercise: String) : AiCoachTransport {
+    override suspend fun request(path: String, key: String?, body: JsonObject?, onStatus: (Int) -> Unit,
+        beforePost: () -> Unit): JsonObject {
+        val model = "meta/muse-ember-1.1:free"
+        val revision = "meta/muse-ember-1.1-20261208"
+        val zero = """{"prompt":"0","completion":"0"}"""
+        val result = when (path) {
+            "key" -> """{"data":{"is_free_tier":true}}"""
+            "models/user" -> """{"data":[{"id":"$model","canonical_slug":"$revision","pricing":$zero}]}"""
+            "models/$model/endpoints" -> """
+                {"data":{"id":"$model","endpoints":[{"tag":"meta","provider_name":"Meta","model_id":"$model",
+                "name":"Meta | $revision:free","context_length":1048576,"status":0,"pricing":$zero,
+                "supported_parameters":["temperature","max_tokens","structured_outputs","response_format","reasoning"]}]}}
+            """.trimIndent()
+            "chat/completions" -> {
+                beforePost()
+                val input = checkNotNull(jsonObject(checkNotNull(body).getAsJsonArray("messages")[1].asJsonObject.text("content")!!))
+                val id = input.text("requestId")
+                val text = """
+                    {"requestId":"$id","status":"CHANGE","assessment":"스쿼트 처방이 같은 날 겹칩니다.",
+                    "proposal":"두 번째 스쿼트만 제거합니다.","commands":[{"batch":"duplicate",
+                    "type":"REMOVE_PLANNED_ITEM","date":"$date","itemRef":"p2","stableKey":"$exercise",
+                    "newStableKey":null,"toDate":null,"newOrder":null,"sets":[]}]}
+                """.trimIndent()
+                val response = checkNotNull(jsonObject("""
+                    {"id":"gen-synthetic","model":"$model","provider":"Meta","usage":{"cost":0,"is_byok":false},
+                    "choices":[{"finish_reason":"stop","message":{}}]}
+                """.trimIndent()))
+                response.getAsJsonArray("choices")[0].asJsonObject.getAsJsonObject("message").addProperty("content", text)
+                onStatus(200)
+                return response
+            }
+            else -> error("Unexpected test route")
+        }
+        onStatus(200)
+        return checkNotNull(jsonObject(result))
+    }
+}
