@@ -3,6 +3,7 @@ package com.training.trackplanner.analysis.coach
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.LocaleList
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -127,7 +128,10 @@ class AiCoachLiveDeviceTest {
             compose.waitUntil(5_000) {
                 controller.state.value.evaluationEvents.any { it.step == AiCoachEvaluationStep.ResultDisplayed }
             }
+            compose.onNodeWithTag("aiCoachLoading").assertDoesNotExist()
             for (event in controller.state.value.evaluationEvents) Log.i("AiCoachLiveTest", event.label())
+            // Android finishes the dialog window's exit animation after its Compose nodes are gone.
+            SystemClock.sleep(450)
             val screenshot = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
             try {
                 checkNotNull(context.getExternalFilesDir(null)).resolve("ai-coach-live-synthetic.png")
@@ -137,15 +141,18 @@ class AiCoachLiveDeviceTest {
             }
 
             // Probe actual API error and output limit with the same route and synthetic payload.
-            // Only the test changes the token limit. Production never retries a failed generation.
+            // Only the test changes the request. Production never retries a failed generation.
             runBlocking {
                 val request = AiInsightRequest(domains = setOf(AiInsightDomain.TRAINING))
                 val input = repository.aiInsightSnapshot(request).toCoachInput()
                 val prompt = AiCoachPrompt.compose(request.domains.single(), true) { file ->
                     context.assets.open("ai-coach/$file").bufferedReader().use { it.readText() }
                 }
-                assertOpenRouterFailure(key, input, prompt, -1, AiCoachError.ServiceHttp)
-                assertOpenRouterFailure(key, input, prompt, 1, AiCoachError.AnswerTruncated)
+                assertOpenRouterFailure(key, input, prompt, AiCoachError.ServiceHttp) { it.remove("messages") }
+                assertOpenRouterFailure(key, input, prompt, AiCoachError.AnswerTruncated) {
+                    it.addProperty("max_tokens", 1)
+                    it.addProperty("max_completion_tokens", 1)
+                }
             }
         } finally {
             scope.cancel()
@@ -157,7 +164,7 @@ class AiCoachLiveDeviceTest {
     }
 
     private suspend fun assertOpenRouterFailure(
-        key: String, input: AiCoachVerifiedInput, prompt: String, maxTokens: Int, expected: AiCoachError
+        key: String, input: AiCoachVerifiedInput, prompt: String, expected: AiCoachError, change: (JsonObject) -> Unit
     ) {
         val https = AiCoachHttpsTransport()
         val client = OpenRouterAiCoach(object : AiCoachTransport {
@@ -165,7 +172,7 @@ class AiCoachLiveDeviceTest {
                 path: String, key: String?, body: JsonObject?, onStatus: (Int) -> Unit, beforePost: () -> Unit
             ): JsonObject {
                 assertEquals("chat/completions", path)
-                checkNotNull(body).addProperty("max_tokens", maxTokens)
+                change(checkNotNull(body))
                 return https.request(path, key, body, onStatus, beforePost)
             }
         })
