@@ -37,7 +37,7 @@ class AiCoachControllerTest {
         override fun decrypt(ciphertext: String): String = ciphertext.reversed()
     }
 
-    @Test fun browserReturnAndRefreshKeepExchangePendingUntilKeyIsReadBack() = runBlocking {
+    @Test fun browserReturnAndRefreshKeepExchangePendingUntilKeyIsReadBack() = runBlocking<Unit> {
         val dir = temporary.newFolder()
         val store = AiCoachLocalStore(dir, fakeCipher)
         val exchangeStarted = CompletableDeferred<Unit>()
