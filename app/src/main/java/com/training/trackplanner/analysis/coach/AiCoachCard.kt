@@ -15,6 +15,7 @@ import androidx.annotation.RequiresApi
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -44,8 +45,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -166,8 +170,7 @@ internal fun AiCoachCard(
                 val date = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
                     .withLocale(LocalConfiguration.current.locales[0])
                     .format(Instant.ofEpochMilli(result.timeMillis).atZone(ZoneId.systemDefault()))
-                Text(result.insight, modifier = Modifier.testTag("aiCoachResult")
-                    .semantics { liveRegion = LiveRegionMode.Polite })
+                AiCoachAssessmentContent(result.assessment)
                 Text("$date · " + domainLabel(result.domain), style = MaterialTheme.typography.bodySmall)
                 Text(stringResource(R.string.ai_coach_based_on, result.cutoff), style = MaterialTheme.typography.bodySmall)
                 if (state.stale) Text(stringResource(R.string.ai_coach_stale), style = MaterialTheme.typography.bodySmall)
@@ -292,6 +295,40 @@ internal fun AiCoachCard(
         },
         confirmButton = { TextButton(onClick = { details = false }) { Text(stringResource(R.string.ai_coach_close)) } }
     )
+}
+
+@Composable
+private fun AiCoachAssessmentContent(assessment: AiCoachAssessment) {
+    val modifier = Modifier.fillMaxWidth().testTag("aiCoachResult").semantics { liveRegion = LiveRegionMode.Polite }
+    when (assessment) {
+        is AiCoachAssessment.Paragraph -> Text(assessment.text, modifier)
+        is AiCoachAssessment.Sections -> Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (assessment.diagnosis.isNotEmpty()) {
+                AiCoachAssessmentSection(R.string.ai_coach_diagnosis, assessment.diagnosis, "aiCoachDiagnosis")
+            }
+            if (assessment.improvement.isNotEmpty()) {
+                AiCoachAssessmentSection(R.string.ai_coach_improvement, assessment.improvement, "aiCoachImprovement")
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiCoachAssessmentSection(title: Int, items: List<String>, tag: String) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            stringResource(title),
+            modifier = Modifier.testTag(tag).semantics { heading() },
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold
+        )
+        items.forEach { item ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Text("•", modifier = Modifier.clearAndSetSemantics {})
+                Text(item, modifier = Modifier.weight(1f))
+            }
+        }
+    }
 }
 
 @Composable

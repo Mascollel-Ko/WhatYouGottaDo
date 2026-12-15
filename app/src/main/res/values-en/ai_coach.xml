@@ -84,4 +84,6 @@
     <string name="ai_coach_error_rate_daily">Your OpenRouter account has used its daily free allowance.</string>
     <string name="ai_coach_error_rate_minute">You reached OpenRouter’s per-minute limit for free models. Try again shortly.</string>
     <string name="ai_coach_error_rate_provider">The model provider is busy. Try again shortly.</string>
+    <string name="ai_coach_diagnosis">Diagnosis</string>
+    <string name="ai_coach_improvement">Improvement</string>
 </resources>

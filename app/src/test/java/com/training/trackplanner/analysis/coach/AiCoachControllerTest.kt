@@ -54,7 +54,7 @@ class AiCoachControllerTest {
             ) = error("No evaluation during sign-in")
         }
         fun controller() = AiCoachController(controllerScope, AiCoachLocalStore(dir, fakeCipher), gateway,
-            capture = { error("No data capture during sign-in") }, prompt = { _, _ -> "" },
+            capture = { error("No data capture during sign-in") }, prompt = { _, _, _ -> "" },
             revisions = MutableStateFlow(null))
         val subject = controller()
         try {
@@ -119,6 +119,20 @@ class AiCoachControllerTest {
         assertFalse(second.hasConsent())
     }
 
+    @Test fun legacyParagraphRemainsReadableAndNewSectionsRoundTripInTheSameStore() {
+        val dir = temporary.newFolder()
+        val store = AiCoachLocalStore(dir, fakeCipher)
+        dir.resolve("result").writeText("""{"insight":"Legacy paragraph","timeMillis":1000,"domain":"STRENGTH",
+            "cutoff":"2026-12-14","model":"sample/coach:free","provider":"Sample","promptVersion":"old",
+            "engineVersion":"1.2.0","fingerprint":"sample","validation":"completed-insight-v2"}""")
+        val original = checkNotNull(store.result())
+        assertEquals(AiCoachAssessment.Paragraph("Legacy paragraph"), original.assessment)
+        val updated = original.copy(assessment = AiCoachAssessment.Sections(listOf("First", "Second"), listOf("Action")))
+        store.save(updated)
+        assertEquals(updated, AiCoachLocalStore(dir, fakeCipher).result())
+        assertFalse(checkNotNull(jsonObject(dir.resolve("result").readText())).has("insight"))
+    }
+
     @Test fun userConsentDrivesTwoRealStagesAndSavedResultBecomesStaleWithoutNewCapture() = runBlocking {
         val dir = temporary.newFolder()
         val store = AiCoachLocalStore(dir, fakeCipher)
@@ -145,7 +159,7 @@ class AiCoachControllerTest {
                 beforePost()
                 postStarted.complete(Unit)
                 completePost.await()
-                return AiCoachReply("Synthetic coaching result", route.model, route.providerName)
+                return AiCoachReply(AiCoachAssessment.Sections(listOf("Synthetic diagnosis"), listOf("Synthetic improvement")), route.model, route.providerName)
             }
         }
         fun setup(controllerScope: CoroutineScope, local: AiCoachLocalStore) = AiCoachController(
@@ -155,7 +169,7 @@ class AiCoachControllerTest {
                 captureStarted.complete(Unit)
                 completeCapture.await()
                 coachInput()
-            }, prompt = { _, _ -> "system instruction" }, revisions = revisions,
+            }, prompt = { _, _, _ -> "system instruction" }, revisions = revisions,
             now = { Instant.parse("2026-12-14T14:00:00Z") }, zone = { ZoneId.of("Asia/Seoul") }
         )
         val controller = setup(scope, store)
@@ -230,7 +244,7 @@ class AiCoachControllerTest {
             }
         }
         fun controller() = AiCoachController(
-            scope, store, remote, capture = { coachInput() }, prompt = { _, _ -> "system" },
+            scope, store, remote, capture = { coachInput() }, prompt = { _, _, _ -> "system" },
             revisions = MutableStateFlow(null), now = { Instant.parse("2026-12-14T14:00:00Z") },
             zone = { ZoneId.of("Asia/Seoul") }
         )
@@ -286,11 +300,11 @@ class AiCoachControllerTest {
                 sends++
                 if (used == 50) throw AiCoachFailure(AiCoachError.FreeDailyLimit, 429, retryAt = retryAt)
                 used++
-                return AiCoachReply("Coaching $sends", route.model, route.providerName)
+                return AiCoachReply(AiCoachAssessment.Paragraph("Coaching $sends"), route.model, route.providerName)
             }
         }
         val controller = AiCoachController(scope, store, remote, capture = { captures++; coachInput() },
-            prompt = { _, _ -> "system" }, revisions = MutableStateFlow(null),
+            prompt = { _, _, _ -> "system" }, revisions = MutableStateFlow(null),
             now = { Instant.parse("2026-12-14T14:00:00Z") })
         try {
             withTimeout(10_000) {
@@ -317,7 +331,7 @@ class AiCoachControllerTest {
                 assertEquals(retryAt, limited.retryAt)
                 assertEquals(429, limited.evaluationEvents.last().httpStatus)
                 assertEquals(4, sends)
-                assertEquals("Coaching 3", limited.result?.insight)
+                assertEquals(AiCoachAssessment.Paragraph("Coaching 3"), limited.result?.assessment)
             }
         } finally {
             scope.cancel()
@@ -350,7 +364,7 @@ class AiCoachControllerTest {
                 capturing.complete(Unit)
                 captured.await()
                 coachInput()
-            }, prompt = { _, _ -> "system" }, revisions = MutableStateFlow(null),
+            }, prompt = { _, _, _ -> "system" }, revisions = MutableStateFlow(null),
             now = { Instant.parse("2026-12-14T14:00:00Z") }, zone = { ZoneId.of("Asia/Seoul") }
         )
         try {

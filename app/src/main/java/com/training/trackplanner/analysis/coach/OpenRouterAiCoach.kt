@@ -224,7 +224,7 @@ internal interface AiCoachRemote {
     ): AiCoachReply
 }
 
-internal data class AiCoachReply(val insight: String, val model: String, val provider: String)
+internal data class AiCoachReply(val assessment: AiCoachAssessment, val model: String, val provider: String)
 
 internal class OpenRouterAiCoach(
     private val transport: AiCoachTransport = AiCoachHttpsTransport()
@@ -331,9 +331,9 @@ internal class OpenRouterAiCoach(
         if (content != null && !content.isJsonNull && message.text("content") == null) {
             throw AiCoachFailure(AiCoachError.AnswerInvalid)
         }
-        val insight = AiCoachResponsePolicy.insight(message.text("content"))
+        val assessment = AiCoachResponsePolicy.parse(message.text("content"))
         report(AiCoachEvaluationEvent(AiCoachEvaluationStep.InsightExtracted))
-        return AiCoachReply(insight, model, route.providerName)
+        return AiCoachReply(assessment, model, route.providerName)
     }
 
     private suspend fun verifyBilling(key: String, id: String?, usage: JsonObject?) {
@@ -389,8 +389,9 @@ internal class OpenRouterAiCoach(
 
     private companion object {
         const val RESPONSE_FORMAT = """{"type":"json_schema","json_schema":{"name":"ai_coach","strict":true,
-          "schema":{"type":"object","additionalProperties":false,"required":["insight"],
-          "properties":{"insight":{"type":"string"}}}}}"""
+          "schema":{"type":"object","additionalProperties":false,"required":["diagnosis","improvement"],
+          "properties":{"diagnosis":{"type":"array","items":{"type":"string"}},
+          "improvement":{"type":"array","items":{"type":"string"}}}}}}"""
     }
 }
 

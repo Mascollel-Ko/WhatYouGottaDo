@@ -68,8 +68,13 @@ internal data class AiCoachEvaluationEvent(
     ).joinToString(" · ")
 }
 
+internal sealed interface AiCoachAssessment {
+    data class Sections(val diagnosis: List<String>, val improvement: List<String>) : AiCoachAssessment
+    data class Paragraph(val text: String) : AiCoachAssessment
+}
+
 internal data class AiCoachResult(
-    val insight: String,
+    val assessment: AiCoachAssessment,
     val timeMillis: Long,
     val domain: AiInsightDomain,
     val cutoff: String,
@@ -112,7 +117,7 @@ internal class AiCoachFailure(
     val networkCause: AiCoachNetworkCause? = null,
     val retryAt: Instant? = null
 ) : Exception()
-internal data class AiCoachVerifiedInput(val payload: AiInsightPayload)
+internal data class AiCoachVerifiedInput(val payload: AiInsightPayload, val hypertrophyGoal: Boolean)
 
 internal fun AiInsightSnapshot.toCoachInput(): AiCoachVerifiedInput {
     val compact = project(AiInsightLevel.COMPACT)
@@ -151,7 +156,9 @@ internal object AiCoachInputPolicy {
         if (data.obj("context")?.text("firstWorkoutDate") == null) {
             throw AiCoachFailure(AiCoachError.NoRecords)
         }
-        return AiCoachVerifiedInput(payload)
+        return AiCoachVerifiedInput(
+            payload, data.obj("context")?.text("declaredPrimaryGoal") == "HYPERTROPHY_PHYSIQUE"
+        )
     }
 
     private fun allowedKeys(element: JsonElement): Boolean = when {
@@ -164,15 +171,39 @@ internal object AiCoachInputPolicy {
 }
 
 internal object AiCoachResponsePolicy {
-    fun insight(content: String?): String {
-        if (content.isNullOrBlank()) throw AiCoachFailure(AiCoachError.AnswerEmpty)
-        val response = jsonObject(content) ?: throw AiCoachFailure(AiCoachError.AnswerInvalid)
-        if (response.get("error")?.isJsonNull == false) throw AiCoachFailure(AiCoachError.ServiceError)
-        val message = response.text("insight") ?: throw AiCoachFailure(
-            if (response.get("insight")?.isJsonNull == true) AiCoachError.AnswerEmpty else AiCoachError.AnswerInvalid
-        )
-        return message.trim().ifEmpty { throw AiCoachFailure(AiCoachError.AnswerEmpty) }
+    fun parse(content: String?): AiCoachAssessment {
+        val text = content?.trim().orEmpty()
+        if (text.isEmpty()) throw AiCoachFailure(AiCoachError.AnswerEmpty)
+        val json = if (text.startsWith("```") && text.endsWith("```")) {
+            text.substringAfter('\n').dropLast(3).trim()
+        } else text
+        return read(jsonObject(json) ?: throw AiCoachFailure(AiCoachError.AnswerInvalid))
     }
+
+    fun read(response: JsonObject): AiCoachAssessment {
+        if (response.get("error")?.isJsonNull == false) throw AiCoachFailure(AiCoachError.ServiceError)
+        val diagnosis = items(response.get("diagnosis"))
+        val improvement = items(response.get("improvement"))
+        if (diagnosis.isNotEmpty() || improvement.isNotEmpty()) {
+            return AiCoachAssessment.Sections(diagnosis, improvement)
+        }
+
+        text(response.get("insight"))?.let { return AiCoachAssessment.Paragraph(it) }
+        val fields = listOfNotNull(response.get("diagnosis"), response.get("improvement"), response.get("insight"))
+        val empty = fields.isNotEmpty() && fields.all { field ->
+            field.isJsonNull || string(field)?.isBlank() == true ||
+                (field.isJsonArray && field.asJsonArray.all { it.isJsonNull || string(it)?.isBlank() == true })
+        }
+        throw AiCoachFailure(if (empty) AiCoachError.AnswerEmpty else AiCoachError.AnswerInvalid)
+    }
+
+    private fun items(value: JsonElement?): List<String> =
+        if (value?.isJsonArray == true) value.asJsonArray.mapNotNull(::text) else listOfNotNull(text(value))
+
+    private fun text(value: JsonElement?): String? = string(value)?.trim()?.takeIf(String::isNotEmpty)
+
+    private fun string(value: JsonElement?): String? =
+        value?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
 }
 
 internal fun jsonObject(text: String): JsonObject? = runCatching {

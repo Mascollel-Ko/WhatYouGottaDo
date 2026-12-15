@@ -84,4 +84,6 @@
     <string name="ai_coach_error_rate_daily">OpenRouter 계정의 일일 무료 한도를 모두 사용했습니다.</string>
     <string name="ai_coach_error_rate_minute">OpenRouter 무료 모델의 분당 요청 한도에 도달했습니다. 잠시 후 다시 시도할 수 있습니다.</string>
     <string name="ai_coach_error_rate_provider">AI 모델 제공자가 혼잡합니다. 잠시 후 다시 시도할 수 있습니다.</string>
+    <string name="ai_coach_diagnosis">진단</string>
+    <string name="ai_coach_improvement">개선</string>
 </resources>

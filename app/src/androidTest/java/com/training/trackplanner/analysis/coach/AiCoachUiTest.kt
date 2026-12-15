@@ -144,8 +144,9 @@ class AiCoachUiTest {
         snapshot("coach-en-requesting-dark").recycle()
         compose.runOnIdle {
             state.value = state.value.copy(stage = AiCoachStage.Completed, result = AiCoachResult(
-                "Your squat performance improved across the recorded sessions. Check whether you can keep " +
-                    "the same effort at the next load before adjusting the rest of the session.",
+                AiCoachAssessment.Paragraph(
+                    "Your performance improved across the recorded sessions. Compare effort at the next load."
+                ),
                 Instant.parse("2026-12-14T14:00:00Z").toEpochMilli(), AiInsightDomain.STRENGTH,
                 "2026-12-14", "sample/coach:free", "Sample", AiCoachPrompt.VERSION, "1.2.0",
                 "sample-result", AiCoachPrompt.VALIDATION, null
@@ -156,6 +157,20 @@ class AiCoachUiTest {
         compose.onNodeWithText("External AI", substring = true, ignoreCase = true).assertExists()
         settleWindow()
         snapshot("coach-en-result-dark").recycle()
+        val diagnosis = "동일한 중량과 강도에서 반복수가 늘어 근력 수행이 개선됐고, 확정 기록은 세 번으로 제한적입니다."
+        val improvement = "현재 중량과 반복수를 유지하고 여유가 확인되면 한 세트를 추가한 뒤 다음 증량을 결정하세요."
+        compose.runOnIdle {
+            english.value = false
+            state.value = state.value.copy(result = checkNotNull(state.value.result).copy(
+                assessment = AiCoachAssessment.Sections(listOf(diagnosis), listOf(improvement))
+            ))
+        }
+        compose.onNodeWithTag("aiCoachDiagnosis").performScrollTo().assertTextEquals("진단").assertIsDisplayed()
+        compose.onNodeWithText(diagnosis).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("aiCoachImprovement").performScrollTo().assertTextEquals("개선").assertIsDisplayed()
+        compose.onNodeWithText(improvement).performScrollTo().assertIsDisplayed()
+        settleWindow()
+        snapshot("coach-ko-sections-320dp-130percent").recycle()
     }
 
     @Test fun displaysAccountUsageWhenKnownAndDoesNotDisableRequestsFromTheSnapshot() {

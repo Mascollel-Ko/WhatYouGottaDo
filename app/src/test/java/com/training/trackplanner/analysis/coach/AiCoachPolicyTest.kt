@@ -1,6 +1,7 @@
 package com.training.trackplanner.analysis.coach
 
 import com.google.gson.JsonObject
+import com.training.trackplanner.analysis.insight.AiInsightDomain
 import com.training.trackplanner.analysis.insight.AiInsightPayload
 import com.training.trackplanner.analysis.insight.AiInsightSnapshot
 import com.training.trackplanner.analysis.insight.insightSha256
@@ -144,15 +145,59 @@ class AiCoachPolicyTest {
         assertTrue(long.length > 400)
         for (insight in listOf(message, short, long, multiline)) {
             val clean = JsonObject().apply { addProperty("insight", insight) }
-            assertEquals(insight, AiCoachResponsePolicy.insight(clean.toString()))
+            assertEquals(AiCoachAssessment.Paragraph(insight), AiCoachResponsePolicy.parse(clean.toString()))
             clean.addProperty("evidence", "not a pointer, with an unrelated number 357")
             clean.addProperty("extra", "ignored")
-            assertEquals(insight, AiCoachResponsePolicy.insight(clean.toString()))
+            assertEquals(AiCoachAssessment.Paragraph(insight), AiCoachResponsePolicy.parse(clean.toString()))
         }
-        assertEquals(AiCoachError.AnswerInvalid, failure { AiCoachResponsePolicy.insight("{}") })
-        assertEquals(AiCoachError.AnswerInvalid, failure { AiCoachResponsePolicy.insight("{") })
-        assertEquals(AiCoachError.AnswerEmpty, failure { AiCoachResponsePolicy.insight(null) })
-        assertEquals(AiCoachError.AnswerEmpty, failure { AiCoachResponsePolicy.insight("""{"insight":" "}""") })
+        assertEquals(AiCoachError.AnswerInvalid, failure { AiCoachResponsePolicy.parse("{}") })
+        assertEquals(AiCoachError.AnswerInvalid, failure { AiCoachResponsePolicy.parse("{") })
+        assertEquals(AiCoachError.AnswerEmpty, failure { AiCoachResponsePolicy.parse(null) })
+        assertEquals(AiCoachError.AnswerEmpty, failure { AiCoachResponsePolicy.parse("""{"insight":" "}""") })
+    }
+
+    @Test fun structuredCoachingIgnoresExtraFieldsAndKeepsEveryUsableItemWithoutSplittingIt() {
+        val long = message.repeat(3)
+        val expected = AiCoachAssessment.Sections(listOf("변화\n조건", long), listOf("Action"))
+        val obj = JsonObject().apply {
+            add("diagnosis", com.google.gson.JsonArray().apply {
+                add("변화\n조건")
+                add(" ")
+                add(123)
+                add(long)
+            })
+            addProperty("improvement", "Action")
+            addProperty("extra", true)
+        }
+        val fence = "```"
+        assertEquals(expected, AiCoachResponsePolicy.parse(fence + "json\n$obj\n" + fence))
+        assertEquals(AiCoachAssessment.Sections(emptyList(), listOf("계속 유지하세요.")),
+            AiCoachResponsePolicy.parse("""{"improvement":["계속 유지하세요."]}"""))
+        assertEquals(AiCoachError.AnswerEmpty, failure {
+            AiCoachResponsePolicy.parse("""{"diagnosis":[],"improvement":[" ",null]}""")
+        })
+    }
+
+    @Test fun promptsUseOnlyTheSelectedScopeAndAnExplicitHypertrophyGoal() {
+        val input = coachInput()
+        assertFalse(input.hypertrophyGoal)
+        val goalPayload = coachFixture(input.payload.json.replace("\"context\":{",
+            "\"context\":{\"declaredPrimaryGoal\":\"HYPERTROPHY_PHYSIQUE\","))
+        assertTrue(AiCoachInputPolicy.inspect(goalPayload).hypertrophyGoal)
+        fun modules(domain: AiInsightDomain, hypertrophy: Boolean): List<String> = buildList {
+            AiCoachPrompt.compose(domain, true, hypertrophy) { name ->
+                add(name)
+                name
+            }
+        }
+        assertEquals(listOf("common.txt", "overall.txt", "output_format.txt"), modules(AiInsightDomain.TRAINING, false))
+        assertEquals(listOf("common.txt", "strength.txt", "hypertrophy.txt", "output_format.txt"),
+            modules(AiInsightDomain.STRENGTH, true))
+        assertEquals(listOf("common.txt", "badminton.txt", "output_format.txt"), modules(AiInsightDomain.BADMINTON, true))
+        val english = AiCoachPrompt.compose(AiInsightDomain.PLAN, false, false) {
+            if (it == "output_format.txt") "한국어 존댓말로 평가 결과를 진단과 개선으로 구분하라." else it
+        }
+        assertTrue("natural English" in english)
     }
 
     @Test fun readsOnlyAccountFreeRequestCountersAndNeverUsesCreditFieldsAsCounts() {
@@ -236,7 +281,10 @@ class AiCoachPolicyTest {
                     "chat/completions" -> {
                         beforePost()
                         callCount++
-                        assertNotNull(body?.obj("response_format")?.obj("json_schema")?.obj("schema"))
+                        val schema = checkNotNull(body?.obj("response_format")?.obj("json_schema")?.obj("schema"))
+                        assertEquals(setOf("diagnosis", "improvement"), schema.array("required")!!.map { it.asString }.toSet())
+                        assertEquals("array", schema.obj("properties")?.obj("diagnosis")?.text("type"))
+                        assertEquals("string", schema.obj("properties")?.obj("improvement")?.obj("items")?.text("type"))
                         val routing = checkNotNull(body?.obj("provider"))
                         assertEquals(route.model, body?.text("model"))
                         assertNull(body?.get("models"))
@@ -269,7 +317,8 @@ class AiCoachPolicyTest {
             .exceptionOrNull() as AiCoachFailure).error)
         endpointPrice = "0"
         assertEquals(0, callCount)
-        assertEquals(message, gateway.evaluate(FAKE_KEY, route, coachInput(), "system", {}) { beforeSend++ }.insight)
+        assertEquals(AiCoachAssessment.Paragraph(message),
+            gateway.evaluate(FAKE_KEY, route, coachInput(), "system", {}) { beforeSend++ }.assessment)
         cost = "0.01"
         assertEquals(AiCoachError.BillingUnverified, (runCatching {
             gateway.evaluate(FAKE_KEY, route, coachInput(), "system", {}) { beforeSend++ }
@@ -322,13 +371,13 @@ class AiCoachPolicyTest {
         val events = mutableListOf<AiCoachEvaluationEvent>()
         suspend fun call() = gateway.evaluate(FAKE_KEY, route, coachInput(), "system", events::add) {}
         suspend fun failed() = (runCatching { call() }.exceptionOrNull() as AiCoachFailure).error
-        assertEquals(message, call().insight)
+        assertEquals(AiCoachAssessment.Paragraph(message), call().assessment)
         assertTrue(events.any { it.httpStatus == 200 })
         assertTrue(events.any { it.generationId == responseId })
         assertTrue(events.any { it.step == AiCoachEvaluationStep.BillingVerified })
         assertEquals(1, lookups)
         completionCost = null
-        assertEquals(message, call().insight)
+        assertEquals(AiCoachAssessment.Paragraph(message), call().assessment)
         assertEquals(2, lookups)
         generationMetadata = generationMetadata.replace("false", "true")
         assertEquals(AiCoachError.BillingUnverified, failed())

@@ -2,6 +2,7 @@ package com.training.trackplanner.analysis.coach
 
 import android.content.Context
 import android.util.AtomicFile
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.training.trackplanner.analysis.insight.AiInsightDomain
 import com.training.trackplanner.data.AndroidKeystoreSessionCipher
@@ -56,7 +57,7 @@ internal class AiCoachLocalStore(
         val data = read("result")?.let(::jsonObject) ?: return@synchronized null
         runCatching {
             AiCoachResult(
-                insight = checkNotNull(data.text("insight")),
+                assessment = AiCoachResponsePolicy.read(data),
                 timeMillis = data.get("timeMillis").asLong,
                 domain = AiInsightDomain.valueOf(checkNotNull(data.text("domain"))),
                 cutoff = checkNotNull(data.text("cutoff")),
@@ -73,7 +74,13 @@ internal class AiCoachLocalStore(
 
     fun save(result: AiCoachResult) = synchronized(lock) {
         val data = JsonObject().apply {
-            addProperty("insight", result.insight)
+            when (val assessment = result.assessment) {
+                is AiCoachAssessment.Paragraph -> addProperty("insight", assessment.text)
+                is AiCoachAssessment.Sections -> {
+                    add("diagnosis", JsonArray().apply { assessment.diagnosis.forEach { add(it) } })
+                    add("improvement", JsonArray().apply { assessment.improvement.forEach { add(it) } })
+                }
+            }
             addProperty("timeMillis", result.timeMillis)
             addProperty("domain", result.domain.name)
             addProperty("cutoff", result.cutoff)

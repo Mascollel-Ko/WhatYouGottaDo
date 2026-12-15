@@ -5,30 +5,39 @@ import android.graphics.Bitmap
 import android.os.LocaleList
 import android.os.SystemClock
 import android.util.Log
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.gson.JsonObject
 import com.training.trackplanner.R
+import com.training.trackplanner.analysis.badminton.BadmintonPracticeCatalog
 import com.training.trackplanner.analysis.insight.AiInsightDomain
 import com.training.trackplanner.analysis.insight.AiInsightRequest
 import com.training.trackplanner.data.AndroidKeystoreSessionCipher
+import com.training.trackplanner.data.InitialUserProfile
+import com.training.trackplanner.data.SmashSpeedRecord
 import com.training.trackplanner.data.SeedData
 import com.training.trackplanner.data.TrainingDatabase
 import com.training.trackplanner.data.TrainingRepository
@@ -58,8 +67,12 @@ class AiCoachLiveDeviceTest {
 
     @Test fun syntheticSummaryReachesOpenRouterAndIsSavedAndDisplayed() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("aiCoachLive") == "true")
+        val badminton = InstrumentationRegistry.getArguments().getString("aiCoachCase") == "badminton"
+        val caseName = if (badminton) "badminton" else "matched"
+        val domain = if (badminton) AiInsightDomain.BADMINTON else AiInsightDomain.TRAINING
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
+        val artifacts = checkNotNull(context.getExternalFilesDir(null))
         val keyFile = File(context.filesDir, "ai-coach-live-test-key")
         val key = if (keyFile.isFile) keyFile.readText().trim().also { check(keyFile.delete()) } else ""
         check(isOpenRouterKey(key)) { "Provision the opt-in free test credential in the app-private file" }
@@ -76,41 +89,62 @@ class AiCoachLiveDeviceTest {
             val repository = TrainingRepository(db, context)
             runBlocking {
                 db.exerciseDao().insertAll(SeedData.exercises(context))
-                for ((daysAgo, reps) in listOf(35L to 5, 15L to 6, 1L to 7)) {
-                    val day = today.minusDays(daysAgo)
-                    val time = day.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
-                    val dao = db.workoutDao()
-                    val entry = dao.insertEntry(WorkoutEntry(
-                        date = day.toString(), exerciseStableKey = "barbell_back_squat", exerciseName = "Squat",
-                        category = "근력운동", createdAt = time, performedAt = time,
-                        firstConfirmedAt = time, completedAt = time
-                    ))
-                    dao.insertSet(WorkoutSet(entryId = entry, setIndex = 1, reps = reps, weightKg = 92.0,
-                        rpe = 8.5, confirmed = true))
+                populate(db, today, zone, badminton)
+            }
+            val https = AiCoachHttpsTransport()
+            val recorder = object : AiCoachTransport {
+                override suspend fun request(
+                    path: String, key: String?, body: JsonObject?, onStatus: (Int) -> Unit, beforePost: () -> Unit
+                ): JsonObject {
+                    val response = https.request(path, key, body, onStatus, beforePost)
+                    if (path == "chat/completions") {
+                        // This opt-in test sends only the synthetic Room fixture.
+                        artifacts.resolve("$caseName-request.json").writeText(checkNotNull(body).toString())
+                        val sample = JsonObject().apply {
+                            for (field in listOf("id", "model", "provider", "usage")) add(field, response.get(field))
+                            val choice = response.array("choices")?.firstOrNull()?.asJsonObject
+                            addProperty("finish", choice?.text("finish_reason"))
+                            addProperty("content", choice?.obj("message")?.text("content"))
+                        }
+                        artifacts.resolve("$caseName-response.json").writeText(sample.toString())
+                    }
+                    return response
                 }
             }
             val controller = AiCoachController(
-                scope, store, OpenRouterAiCoach(),
+                scope, store, OpenRouterAiCoach(recorder),
                 capture = { request -> repository.aiInsightSnapshot(request).toCoachInput() },
-                prompt = { domain, korean ->
-                    AiCoachPrompt.compose(domain, korean) { file ->
+                prompt = { scope, korean, hypertrophyGoal ->
+                    AiCoachPrompt.compose(scope, korean, hypertrophyGoal) { file ->
                         context.assets.open("ai-coach/$file").bufferedReader().use { it.readText() }
                     }
                 },
                 revisions = emptyFlow()
             )
-            val configuration = Configuration(context.resources.configuration).apply { setLocales(LocaleList(Locale.KOREAN)) }
+            val configuration = Configuration(context.resources.configuration).apply {
+                setLocales(LocaleList(Locale.KOREAN))
+                fontScale = 1.3f
+            }
             compose.setContent {
                 val localized = LocalContext.current.createConfigurationContext(configuration)
-                CompositionLocalProvider(LocalContext provides localized, LocalConfiguration provides configuration) {
+                val density = LocalDensity.current.density
+                CompositionLocalProvider(
+                    LocalContext provides localized, LocalConfiguration provides configuration,
+                    LocalDensity provides Density(density, 1.3f)
+                ) {
                     MaterialTheme {
-                        Surface(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())) {
-                            AiCoachEntry(controller)
+                        Surface(Modifier.fillMaxSize().safeDrawingPadding()) {
+                            Box(contentAlignment = Alignment.TopCenter) {
+                                Box(Modifier.width(320.dp).verticalScroll(rememberScrollState())) {
+                                    AiCoachEntry(controller)
+                                }
+                            }
                         }
                     }
                 }
             }
             compose.waitUntil(10_000) { controller.state.value.ready }
+            compose.runOnIdle { controller.select(domain) }
             compose.onNodeWithTag("aiCoachRequest").performScrollTo().performClick()
             compose.onNodeWithText(context.createConfigurationContext(configuration).getString(R.string.ai_coach_agree))
                 .performClick()
@@ -119,7 +153,8 @@ class AiCoachLiveDeviceTest {
             assertEquals(outcome.evaluationEvents.joinToString { it.label() }, AiCoachStage.Completed, outcome.stage)
             val stored = AiCoachLocalStore(dir, cipher).result()
             assertNotNull(stored)
-            assertTrue(stored!!.insight.isNotBlank())
+            val sections = checkNotNull(stored!!.assessment as? AiCoachAssessment.Sections)
+            assertTrue(sections.diagnosis.isNotEmpty() && sections.improvement.isNotEmpty())
             assertEquals(AiCoachPrivacyPolicy.route.providerName, stored.provider)
             assertEquals(stored, outcome.result)
             val usage = checkNotNull(outcome.freeUsage) { "OpenRouter did not return account request counts" }
@@ -128,7 +163,8 @@ class AiCoachLiveDeviceTest {
             compose.onNodeWithTag("aiCoachFreeUsage").performScrollTo().assertIsDisplayed()
             Log.i("AiCoachLiveTest", "OpenRouterFreeUsage · ${usage.limit} limit · ${usage.used} used · ${usage.remaining} left")
             compose.onNodeWithTag("aiCoachResult").performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText(stored.insight).assertIsDisplayed()
+            compose.onNodeWithText(sections.diagnosis.first()).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText(sections.improvement.first()).performScrollTo().assertIsDisplayed()
             compose.waitUntil(5_000) {
                 controller.state.value.evaluationEvents.any { it.step == AiCoachEvaluationStep.ResultDisplayed }
             }
@@ -136,26 +172,31 @@ class AiCoachLiveDeviceTest {
             for (event in controller.state.value.evaluationEvents) Log.i("AiCoachLiveTest", event.label())
             // Android finishes the dialog window's exit animation after its Compose nodes are gone.
             SystemClock.sleep(450)
-            val screenshot = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
-            try {
-                checkNotNull(context.getExternalFilesDir(null)).resolve("ai-coach-live-synthetic.png")
-                    .outputStream().use { screenshot.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            } finally {
-                screenshot.recycle()
+            for (section in listOf("Diagnosis", "Improvement")) {
+                compose.onNodeWithTag("aiCoach$section").performScrollTo().assertIsDisplayed()
+                val screenshot = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+                try {
+                    artifacts.resolve("$caseName-$section.png").outputStream().use {
+                        screenshot.compress(Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                } finally {
+                    screenshot.recycle()
+                }
             }
 
-            // Probe actual API error and output limit with the same route and synthetic payload.
-            // Only the test changes the request. Production never retries a failed generation.
-            runBlocking {
-                val request = AiInsightRequest(domains = setOf(AiInsightDomain.TRAINING))
-                val input = repository.aiInsightSnapshot(request).toCoachInput()
-                val prompt = AiCoachPrompt.compose(request.domains.single(), true) { file ->
-                    context.assets.open("ai-coach/$file").bufferedReader().use { it.readText() }
-                }
-                assertOpenRouterFailure(key, input, prompt, AiCoachError.ServiceHttp) { it.remove("messages") }
-                assertOpenRouterFailure(key, input, prompt, AiCoachError.AnswerTruncated) {
-                    it.addProperty("max_tokens", 1)
-                    it.addProperty("max_completion_tokens", 1)
+            if (!badminton) {
+                // These explicit probes use the same free route. The app does not retry failed requests.
+                runBlocking {
+                    val request = AiInsightRequest(domains = setOf(domain))
+                    val input = repository.aiInsightSnapshot(request).toCoachInput()
+                    val prompt = AiCoachPrompt.compose(domain, true, input.hypertrophyGoal) { file ->
+                        context.assets.open("ai-coach/$file").bufferedReader().use { it.readText() }
+                    }
+                    assertOpenRouterFailure(key, input, prompt, AiCoachError.ServiceHttp) { it.remove("messages") }
+                    assertOpenRouterFailure(key, input, prompt, AiCoachError.AnswerTruncated) {
+                        it.addProperty("max_tokens", 1)
+                        it.addProperty("max_completion_tokens", 1)
+                    }
                 }
             }
         } finally {
@@ -164,6 +205,36 @@ class AiCoachLiveDeviceTest {
             store.disconnect()
             store.deleteResult()
             dir.deleteRecursively()
+        }
+    }
+
+    private suspend fun populate(db: TrainingDatabase, today: LocalDate, zone: ZoneId, badminton: Boolean) {
+        suspend fun workout(daysAgo: Long, key: String, category: String, reps: Int, kg: Double, rpe: Double, seconds: Int) {
+            val day = today.minusDays(daysAgo)
+            val time = day.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+            val dao = db.workoutDao()
+            val entry = dao.insertEntry(WorkoutEntry(
+                date = day.toString(), exerciseStableKey = key, exerciseName = key,
+                category = category, createdAt = time, performedAt = time, firstConfirmedAt = time, completedAt = time
+            ))
+            dao.insertSet(WorkoutSet(
+                entryId = entry, setIndex = 1, reps = reps, weightKg = kg, rpe = rpe, seconds = seconds, confirmed = true
+            ))
+        }
+        if (badminton) {
+            db.initialUserProfileDao().upsert(InitialUserProfile(primaryGoal = "BADMINTON_PERFORMANCE"))
+            // Reuse the regular-practice and smash-measurement patterns from AiInsightRepositoryTest.
+            for (week in 0L..7L) {
+                workout(week * 7 + 1, BadmintonPracticeCatalog.BADMINTON_STABLE_KEY, "스포츠", 0, 0.0, 6.5, 75 * 60)
+                if (week < 4) {
+                    workout(week * 7 + 3, BadmintonPracticeCatalog.BADMINTON_LESSON_STABLE_KEY, "스포츠", 0, 0.0, 6.0, 40 * 60)
+                }
+            }
+            db.smashSpeedDao().upsert(SmashSpeedRecord(date = today.minusDays(15).toString(), speedKmh = 160.0))
+        } else {
+            for ((daysAgo, reps) in listOf(35L to 5, 15L to 6, 1L to 7)) {
+                workout(daysAgo, "barbell_back_squat", "근력운동", reps, 92.0, 8.5, 0)
+            }
         }
     }
 
