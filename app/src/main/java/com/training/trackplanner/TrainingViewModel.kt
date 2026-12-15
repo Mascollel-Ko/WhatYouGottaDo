@@ -124,7 +124,7 @@ class TrainingViewModel(application: Application) : AndroidViewModel(application
             scope = viewModelScope,
             store = AiCoachLocalStore(application),
             remote = OpenRouterAiCoach(),
-            capture = { request -> repository.aiInsightSnapshot(request).toCoachInput() },
+            capture = { request -> repository.aiInsightSnapshot(request).toCoachInput(request) },
             prompt = { domain, korean, hypertrophyGoal ->
                 AiCoachPrompt.compose(domain, korean, hypertrophyGoal) { name ->
                     application.assets.open("ai-coach/$name").bufferedReader(Charsets.UTF_8).use { it.readText() }

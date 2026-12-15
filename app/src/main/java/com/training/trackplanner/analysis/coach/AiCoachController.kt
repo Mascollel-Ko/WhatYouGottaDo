@@ -1,6 +1,5 @@
 package com.training.trackplanner.analysis.coach
 
-import com.training.trackplanner.analysis.insight.AiInsightDomain
 import com.training.trackplanner.analysis.insight.AiInsightRequest
 import com.training.trackplanner.analysis.insight.AiInsightSnapshot
 import kotlinx.coroutines.CancellationException
@@ -19,20 +18,18 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
-import java.util.Locale
 
 internal object AiCoachPrompt {
-    const val VERSION = "ai-coach-diagnosis-improvement-1.0"
+    const val VERSION = "ai-coach-focused-1.0"
     const val VALIDATION = "completed-coaching-v3"
 
     fun compose(
-        domain: AiInsightDomain, korean: Boolean, hypertrophyGoal: Boolean, read: (String) -> String
+        assessment: AiCoachScope, korean: Boolean, hypertrophyGoal: Boolean, read: (String) -> String
     ): String {
-        val scope = if (domain == AiInsightDomain.TRAINING) "overall" else domain.name.lowercase(Locale.ROOT)
         val modules = buildList {
             add("common")
-            add(scope)
-            if (hypertrophyGoal && domain in setOf(AiInsightDomain.TRAINING, AiInsightDomain.STRENGTH)) add("hypertrophy")
+            add(assessment.promptName)
+            if (hypertrophyGoal && assessment != AiCoachScope.BADMINTON) add("hypertrophy")
             add("output_format")
         }
         return modules.joinToString("\n\n") { name ->
@@ -49,7 +46,7 @@ internal class AiCoachController(
     private val store: AiCoachLocalStore,
     private val remote: AiCoachRemote,
     private val capture: suspend (AiInsightRequest) -> AiCoachVerifiedInput,
-    private val prompt: (AiInsightDomain, Boolean, Boolean) -> String,
+    private val prompt: (AiCoachScope, Boolean, Boolean) -> String,
     revisions: Flow<String?>,
     private val now: () -> Instant = Instant::now,
     private val zone: () -> ZoneId = ZoneId::systemDefault
@@ -121,8 +118,8 @@ internal class AiCoachController(
         }
     }
 
-    fun select(domain: AiInsightDomain) {
-        if (!mutable.value.busy) mutable.update { it.copy(domain = domain) }
+    fun select(assessment: AiCoachScope) {
+        if (!mutable.value.busy) mutable.update { it.copy(scope = assessment) }
     }
 
     fun request(korean: Boolean) {
@@ -135,7 +132,7 @@ internal class AiCoachController(
     }
 
     private fun evaluate(korean: Boolean, consent: Boolean) {
-        val domain = mutable.value.domain
+        val assessment = mutable.value.scope
         start(AiCoachStage.CheckingAvailability) { thisTicket ->
             val key = withContext(Dispatchers.IO) { store.key() }
             if (key == null) {
@@ -154,11 +151,11 @@ internal class AiCoachController(
             }
             advance(AiCoachStage.CollectingData)
             report(AiCoachEvaluationEvent(AiCoachEvaluationStep.SummaryStarted))
-            val request = AiInsightRequest(domains = setOf(domain), now = now(), zone = zone())
+            val request = assessment.request(now(), zone())
             val captureRevision = revision
             val input = withContext(Dispatchers.IO) { capture(request) }
             report(AiCoachEvaluationEvent(AiCoachEvaluationStep.SummaryReady, bytes = input.payload.utf8Bytes))
-            val instructions = withContext(Dispatchers.IO) { prompt(domain, korean, input.hypertrophyGoal) }
+            val instructions = withContext(Dispatchers.IO) { prompt(assessment, korean, input.hypertrophyGoal) }
             checkTicket(thisTicket)
             advance(AiCoachStage.RequestingAi)
             val reply = remote.evaluate(key, route, input, instructions, ::report) {
@@ -168,7 +165,7 @@ internal class AiCoachController(
             }
             checkTicket(thisTicket)
             val result = AiCoachResult(
-                reply.assessment, now().toEpochMilli(), domain, request.endDate.toString(), reply.model, reply.provider,
+                reply.assessment, now().toEpochMilli(), assessment.savedDomain, request.endDate.toString(), reply.model, reply.provider,
                 AiCoachPrompt.VERSION, AiInsightSnapshot.ENGINE_VERSION, input.payload.payloadFingerprint,
                 AiCoachPrompt.VALIDATION, captureRevision
             )

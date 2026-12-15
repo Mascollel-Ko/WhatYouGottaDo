@@ -7,9 +7,24 @@ import com.training.trackplanner.analysis.insight.AiInsightDomain
 import com.training.trackplanner.analysis.insight.AiInsightLevel
 import com.training.trackplanner.analysis.insight.AiInsightPayload
 import com.training.trackplanner.analysis.insight.AiInsightProjection
+import com.training.trackplanner.analysis.insight.AiInsightRequest
 import com.training.trackplanner.analysis.insight.AiInsightSnapshot
 import com.training.trackplanner.analysis.insight.insightSha256
 import java.time.Instant
+import java.time.ZoneId
+
+internal enum class AiCoachScope(val savedDomain: AiInsightDomain, val promptName: String) {
+    OVERALL(AiInsightDomain.TRAINING, "overall"),
+    BADMINTON(AiInsightDomain.BADMINTON, "badminton"),
+    STRENGTH(AiInsightDomain.STRENGTH, "strength");
+
+    fun request(now: Instant, zone: ZoneId): AiInsightRequest =
+        if (this == OVERALL) AiInsightRequest(domains = setOf(AiInsightDomain.TRAINING), now = now, zone = zone)
+        else AiInsightRequest(
+            domains = setOf(savedDomain, AiInsightDomain.FATIGUE, AiInsightDomain.TISSUE, AiInsightDomain.PLAN),
+            now = now, zone = zone, primaryTrainingDomain = savedDomain
+        )
+}
 
 internal enum class AiCoachStage {
     Idle, AccountConnectionRequired, ConnectingAccount, CompletingAccount, SavingAccount, ConsentRequired, CheckingAvailability,
@@ -95,7 +110,7 @@ internal data class AiCoachState(
     val stage: AiCoachStage = AiCoachStage.Idle,
     val freeUsage: AiCoachFreeUsage? = null,
     val retryAt: Instant? = null,
-    val domain: AiInsightDomain = AiInsightDomain.TRAINING,
+    val scope: AiCoachScope = AiCoachScope.OVERALL,
     val result: AiCoachResult? = null,
     val stale: Boolean = false,
     val error: AiCoachError? = null,
@@ -119,9 +134,14 @@ internal class AiCoachFailure(
 ) : Exception()
 internal data class AiCoachVerifiedInput(val payload: AiInsightPayload, val hypertrophyGoal: Boolean)
 
-internal fun AiInsightSnapshot.toCoachInput(): AiCoachVerifiedInput {
-    val compact = project(AiInsightLevel.COMPACT)
-    val projection = if (compact is AiInsightProjection.NeedsMoreRoom) project(AiInsightLevel.STANDARD) else compact
+internal fun AiInsightSnapshot.toCoachInput(request: AiInsightRequest): AiCoachVerifiedInput {
+    val standard = AiInsightLevel.STANDARD
+    val compact = AiInsightLevel.COMPACT
+    val focused = request.primaryTrainingDomain != null
+    val primary = project(if (focused) standard else compact)
+    val projection = if (primary is AiInsightProjection.NeedsMoreRoom) {
+        if (focused) project(compact, standard.maxBytes) else project(standard)
+    } else primary
     val ready = projection as? AiInsightProjection.Ready ?: throw AiCoachFailure(AiCoachError.InputRejected)
     return AiCoachInputPolicy.inspect(ready.payload)
 }

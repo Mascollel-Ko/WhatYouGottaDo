@@ -194,6 +194,26 @@ class AiCoachUiTest {
         compose.onNodeWithTag("aiCoachRequest").performScrollTo().assertIsEnabled()
     }
 
+    @Test fun pickerShowsOnlyThreeCurrentScopes() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val state = mutableStateOf(AiCoachState(ready = true, connected = true))
+        compose.setContent {
+            MaterialTheme {
+                AiCoachCard(state.value, {}, { state.value = state.value.copy(scope = it) }, {}, {}, {}, {}, {})
+            }
+        }
+        val overall = context.getString(R.string.ai_coach_overall)
+        val badminton = context.getString(R.string.ai_coach_badminton)
+        val strength = context.getString(R.string.ai_coach_strength)
+        compose.onNodeWithText(context.getString(R.string.ai_coach_scope, overall)).performClick()
+        for (label in listOf(overall, badminton, strength)) compose.onNodeWithText(label).assertIsDisplayed()
+        for (removed in listOf(R.string.ai_coach_fatigue, R.string.ai_coach_tissue, R.string.ai_coach_plan)) {
+            compose.onNodeWithText(context.getString(removed)).assertDoesNotExist()
+        }
+        compose.onNodeWithText(badminton).performClick()
+        compose.onNodeWithText(context.getString(R.string.ai_coach_scope, badminton)).assertIsDisplayed()
+    }
+
     private fun settleWindow() {
         compose.waitForIdle()
         Thread.sleep(450)

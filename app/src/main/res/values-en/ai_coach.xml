@@ -40,9 +40,9 @@
     <string name="ai_coach_collecting_body">Preparing your workout and analysis summary.</string>
     <string name="ai_coach_requesting">The AI is reviewing your summary.</string>
     <string name="ai_coach_requesting_body">Generating coaching based on your workouts.</string>
-    <string name="ai_coach_overall">Overall training</string>
-    <string name="ai_coach_strength">Strength</string>
-    <string name="ai_coach_badminton">Badminton</string>
+    <string name="ai_coach_overall">Overall</string>
+    <string name="ai_coach_strength">Strength-focused</string>
+    <string name="ai_coach_badminton">Badminton-focused</string>
     <string name="ai_coach_fatigue">Fatigue</string>
     <string name="ai_coach_tissue">Connective tissue</string>
     <string name="ai_coach_plan">Plan adherence</string>

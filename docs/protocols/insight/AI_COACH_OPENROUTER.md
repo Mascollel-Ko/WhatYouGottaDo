@@ -3,7 +3,7 @@
 | 항목 | 값 |
 |---|---|
 | Protocol ID | `AI-COACH-OPENROUTER` |
-| Protocol version | `1.4.0` |
+| Protocol version | `1.5.0` |
 | Status | `ACTIVE` |
 | Implementation status | `PARTIALLY_IMPLEMENTED` |
 | Implemented from app version | `v0.5.1.5` |
@@ -21,7 +21,7 @@
 
 ## 3. 적용 범위
 
-분석 탭의 종합, 근력, 배드민턴, 피로도, 연결조직, 계획 수행을 지원한다. 각 평가의 날짜와 시간대는 요청 시 기기 설정을 따른다.
+사용자 선택지는 종합, 배드민턴 중심, 근력운동 중심이다. 피로도·연결조직·계획 수행은 모든 선택지에서 함께 참고한다. 기존에 생성된 해당 범위 결과의 레이블과 본문은 읽을 수 있다.
 
 ## 4. 비적용 범위
 
@@ -33,7 +33,7 @@ PKCE는 OAuth 인증 코드와 연결을 시작한 기기를 묶는다. ZDR은 �
 
 ## 6. 입력 데이터
 
-[AI Insight 데이터 계약](AI_INSIGHT_DATA_CONTRACT.md)의 Schema 3.0.0 외부 전송용 요약만 사용한다. Compact를 만들 수 없을 때만 Standard를 시도한다. 확정 기록이 없으면 입력을 전송하지 않는다. 추가로 허용된 최상위 필드, 개인정보 키, 인증정보 패턴, UTF-8 크기와 fingerprint를 검사한다.
+[AI Insight 데이터 계약](AI_INSIGHT_DATA_CONTRACT.md)의 Schema 3.0.0 외부 전송용 요약만 사용한다. 종합은 Compact를 우선하고 필요 시 Standard를 사용한다. 중심형은 기존 48KB 내에서 Standard 16주를 우선하고, 필요한 경우 같은 상한 내에서 Compact를 시도한다. 배드민턴 중심은 연습·레슨, 실측, 목적별 근거, 관련 근력 운동과 근력 부하 요약을 남긴다. 근력운동 중심은 실제 근력 세트와 근육별·강도·볼륨·효율 추세 및 추정 근력을 우선하고 배드민턴 시간과 가중 부하를 함께 보낸다. 중심형 모두 OFI·연결조직·계획 참고자료를 보낸다. 내부 분석 범위와 수치 계약은 유지한다. 확정 기록이 없으면 입력을 전송하지 않는다. 추가로 허용된 최상위 필드, 개인정보 키, 인증정보 패턴, UTF-8 크기와 fingerprint를 검사한다.
 
 ## 7. 계산 또는 분류 계약
 
@@ -95,7 +95,7 @@ Free 플랜 또는 검토한 리비전·가격이 확인되지 않으면 전송 
 
 ## 18. 권위 자산
 
-`app/src/main/assets/ai-coach/`에 프롬프트 `ai-coach-diagnosis-improvement-1.0`의 공통·영역·출력 및 근비대 보조 모듈을 둔다. `app/src/main/res/raw/ai_coach_gorilla_loading.gif`는 사용자 제공 원본이다.
+`app/src/main/assets/ai-coach/`에 프롬프트 `ai-coach-focused-1.0`의 공통·세 평가 영역·출력 및 근비대 보조 모듈을 둔다. `app/src/main/res/raw/ai_coach_gorilla_loading.gif`는 사용자 제공 원본이다.
 
 ## 19. 관련 문서
 
@@ -114,3 +114,5 @@ Free 플랜 또는 검토한 리비전·가격이 확인되지 않으면 전송 
 `1.3.0` OpenRouter 계정 무료 사용량 표시로 전환하고 HTTP 429의 유형과 제공된 초기화 시각을 보여준다.
 
 `1.4.0` 공통·영역 프롬프트를 정리하고 진단·개선 목록으로 응답을 구조화했다. 기존 문단형 결과를 계속 지원한다.
+
+`1.5.0` UI 선택지를 세 가지로 줄이고 내부 데이터 요청과 초점 우선순위를 분리했다. 비교 창과 실제 관측일의 해석을 프롬프트에 명시했다.

@@ -1,7 +1,6 @@
 package com.training.trackplanner.analysis.coach
 
 import com.google.gson.JsonObject
-import com.training.trackplanner.analysis.insight.AiInsightDomain
 import com.training.trackplanner.analysis.insight.AiInsightPayload
 import com.training.trackplanner.analysis.insight.AiInsightSnapshot
 import com.training.trackplanner.analysis.insight.insightSha256
@@ -184,17 +183,17 @@ class AiCoachPolicyTest {
         val goalPayload = coachFixture(input.payload.json.replace("\"context\":{",
             "\"context\":{\"declaredPrimaryGoal\":\"HYPERTROPHY_PHYSIQUE\","))
         assertTrue(AiCoachInputPolicy.inspect(goalPayload).hypertrophyGoal)
-        fun modules(domain: AiInsightDomain, hypertrophy: Boolean): List<String> = buildList {
-            AiCoachPrompt.compose(domain, true, hypertrophy) { name ->
+        fun modules(scope: AiCoachScope, hypertrophy: Boolean): List<String> = buildList {
+            AiCoachPrompt.compose(scope, true, hypertrophy) { name ->
                 add(name)
                 name
             }
         }
-        assertEquals(listOf("common.txt", "overall.txt", "output_format.txt"), modules(AiInsightDomain.TRAINING, false))
+        assertEquals(listOf("common.txt", "overall.txt", "output_format.txt"), modules(AiCoachScope.OVERALL, false))
         assertEquals(listOf("common.txt", "strength.txt", "hypertrophy.txt", "output_format.txt"),
-            modules(AiInsightDomain.STRENGTH, true))
-        assertEquals(listOf("common.txt", "badminton.txt", "output_format.txt"), modules(AiInsightDomain.BADMINTON, true))
-        val english = AiCoachPrompt.compose(AiInsightDomain.PLAN, false, false) {
+            modules(AiCoachScope.STRENGTH, true))
+        assertEquals(listOf("common.txt", "badminton.txt", "output_format.txt"), modules(AiCoachScope.BADMINTON, true))
+        val english = AiCoachPrompt.compose(AiCoachScope.OVERALL, false, false) {
             if (it == "output_format.txt") "한국어 존댓말로 평가 결과를 진단과 개선으로 구분하라." else it
         }
         assertTrue("natural English" in english)

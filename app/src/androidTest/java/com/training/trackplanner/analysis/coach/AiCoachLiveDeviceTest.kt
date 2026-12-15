@@ -33,10 +33,15 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.google.gson.JsonObject
 import com.training.trackplanner.R
 import com.training.trackplanner.analysis.badminton.BadmintonPracticeCatalog
-import com.training.trackplanner.analysis.insight.AiInsightDomain
-import com.training.trackplanner.analysis.insight.AiInsightRequest
 import com.training.trackplanner.data.AndroidKeystoreSessionCipher
 import com.training.trackplanner.data.InitialUserProfile
+import com.training.trackplanner.data.ProgramApplication
+import com.training.trackplanner.data.ProgramPrescriptionSet
+import com.training.trackplanner.data.ProgramWorkoutLink
+import com.training.trackplanner.data.ProgressionBase
+import com.training.trackplanner.data.ProgressionMode
+import com.training.trackplanner.data.ProgressionRole
+import com.training.trackplanner.data.ProgressionRule
 import com.training.trackplanner.data.SmashSpeedRecord
 import com.training.trackplanner.data.SeedData
 import com.training.trackplanner.data.TrainingDatabase
@@ -57,6 +62,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
@@ -67,9 +73,10 @@ class AiCoachLiveDeviceTest {
 
     @Test fun syntheticSummaryReachesOpenRouterAndIsSavedAndDisplayed() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("aiCoachLive") == "true")
-        val badminton = InstrumentationRegistry.getArguments().getString("aiCoachCase") == "badminton"
-        val caseName = if (badminton) "badminton" else "matched"
-        val domain = if (badminton) AiInsightDomain.BADMINTON else AiInsightDomain.TRAINING
+        val args = InstrumentationRegistry.getArguments()
+        val mixed = args.getString("aiCoachCase") == "mixed"
+        val assessment = args.getString("aiCoachScope")?.let(AiCoachScope::valueOf) ?: AiCoachScope.OVERALL
+        val caseName = if (mixed) "mixed-" + assessment.promptName else "matched"
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val artifacts = checkNotNull(context.getExternalFilesDir(null))
@@ -81,15 +88,17 @@ class AiCoachLiveDeviceTest {
         val cipher = AndroidKeystoreSessionCipher("whatyougottado.ai-coach.live-test", "synthetic")
         val store = AiCoachLocalStore(dir, cipher)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        val zone = ZoneId.systemDefault()
-        val today = LocalDate.now(zone)
+        val zone = ZoneId.of("Asia/Seoul")
+        val clock = Instant.parse("2026-12-07T03:00:00Z")
+        val today = clock.atZone(zone).toLocalDate()
         val db = Room.inMemoryDatabaseBuilder(context, TrainingDatabase::class.java).build()
         try {
             store.connect(key)
             val repository = TrainingRepository(db, context)
             runBlocking {
                 db.exerciseDao().insertAll(SeedData.exercises(context))
-                populate(db, today, zone, badminton)
+                populate(db, today, zone, mixed)
+                if (mixed) repository.rebuildStrengthAnalysisFromRawHistory()
             }
             val https = AiCoachHttpsTransport()
             val recorder = object : AiCoachTransport {
@@ -113,13 +122,13 @@ class AiCoachLiveDeviceTest {
             }
             val controller = AiCoachController(
                 scope, store, OpenRouterAiCoach(recorder),
-                capture = { request -> repository.aiInsightSnapshot(request).toCoachInput() },
+                capture = { request -> repository.aiInsightSnapshot(request).toCoachInput(request) },
                 prompt = { scope, korean, hypertrophyGoal ->
                     AiCoachPrompt.compose(scope, korean, hypertrophyGoal) { file ->
                         context.assets.open("ai-coach/$file").bufferedReader().use { it.readText() }
                     }
                 },
-                revisions = emptyFlow()
+                revisions = emptyFlow(), now = { clock }, zone = { zone }
             )
             val configuration = Configuration(context.resources.configuration).apply {
                 setLocales(LocaleList(Locale.KOREAN))
@@ -144,7 +153,13 @@ class AiCoachLiveDeviceTest {
                 }
             }
             compose.waitUntil(10_000) { controller.state.value.ready }
-            compose.runOnIdle { controller.select(domain) }
+            val locale = context.createConfigurationContext(configuration)
+            if (assessment != AiCoachScope.OVERALL) {
+                compose.onNodeWithText(locale.getString(R.string.ai_coach_scope, locale.getString(R.string.ai_coach_overall)))
+                    .performScrollTo().performClick()
+                val label = if (assessment == AiCoachScope.BADMINTON) R.string.ai_coach_badminton else R.string.ai_coach_strength
+                compose.onNodeWithText(locale.getString(label)).performClick()
+            }
             compose.onNodeWithTag("aiCoachRequest").performScrollTo().performClick()
             compose.onNodeWithText(context.createConfigurationContext(configuration).getString(R.string.ai_coach_agree))
                 .performClick()
@@ -157,6 +172,7 @@ class AiCoachLiveDeviceTest {
             assertTrue(sections.diagnosis.isNotEmpty() && sections.improvement.isNotEmpty())
             assertEquals(AiCoachPrivacyPolicy.route.providerName, stored.provider)
             assertEquals(stored, outcome.result)
+            assertEquals(assessment.savedDomain, stored.domain)
             val usage = checkNotNull(outcome.freeUsage) { "OpenRouter did not return account request counts" }
             assertTrue(usage.limit > 0)
             assertTrue(usage.remaining in 0..usage.limit)
@@ -174,6 +190,10 @@ class AiCoachLiveDeviceTest {
             SystemClock.sleep(450)
             for (section in listOf("Diagnosis", "Improvement")) {
                 compose.onNodeWithTag("aiCoach$section").performScrollTo().assertIsDisplayed()
+                if (section == "Improvement") {
+                    compose.onNodeWithText(sections.improvement[minOf(1, sections.improvement.lastIndex)])
+                        .performScrollTo().assertIsDisplayed()
+                }
                 val screenshot = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
                 try {
                     artifacts.resolve("$caseName-$section.png").outputStream().use {
@@ -184,12 +204,12 @@ class AiCoachLiveDeviceTest {
                 }
             }
 
-            if (!badminton) {
+            if (!mixed) {
                 // These explicit probes use the same free route. The app does not retry failed requests.
                 runBlocking {
-                    val request = AiInsightRequest(domains = setOf(domain))
-                    val input = repository.aiInsightSnapshot(request).toCoachInput()
-                    val prompt = AiCoachPrompt.compose(domain, true, input.hypertrophyGoal) { file ->
+                    val request = assessment.request(clock, zone)
+                    val input = repository.aiInsightSnapshot(request).toCoachInput(request)
+                    val prompt = AiCoachPrompt.compose(assessment, true, input.hypertrophyGoal) { file ->
                         context.assets.open("ai-coach/$file").bufferedReader().use { it.readText() }
                     }
                     assertOpenRouterFailure(key, input, prompt, AiCoachError.ServiceHttp) { it.remove("messages") }
@@ -208,8 +228,8 @@ class AiCoachLiveDeviceTest {
         }
     }
 
-    private suspend fun populate(db: TrainingDatabase, today: LocalDate, zone: ZoneId, badminton: Boolean) {
-        suspend fun workout(daysAgo: Long, key: String, category: String, reps: Int, kg: Double, rpe: Double, seconds: Int) {
+    private suspend fun populate(db: TrainingDatabase, today: LocalDate, zone: ZoneId, mixed: Boolean) {
+        suspend fun workout(daysAgo: Long, key: String, category: String, reps: Int, kg: Double, rpe: Double, seconds: Int): Long {
             val day = today.minusDays(daysAgo)
             val time = day.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
             val dao = db.workoutDao()
@@ -220,17 +240,39 @@ class AiCoachLiveDeviceTest {
             dao.insertSet(WorkoutSet(
                 entryId = entry, setIndex = 1, reps = reps, weightKg = kg, rpe = rpe, seconds = seconds, confirmed = true
             ))
+            return entry
         }
-        if (badminton) {
-            db.initialUserProfileDao().upsert(InitialUserProfile(primaryGoal = "BADMINTON_PERFORMANCE"))
-            // Reuse the regular-practice and smash-measurement patterns from AiInsightRepositoryTest.
-            for (week in 0L..7L) {
-                workout(week * 7 + 1, BadmintonPracticeCatalog.BADMINTON_STABLE_KEY, "스포츠", 0, 0.0, 6.5, 75 * 60)
-                if (week < 4) {
-                    workout(week * 7 + 3, BadmintonPracticeCatalog.BADMINTON_LESSON_STABLE_KEY, "스포츠", 0, 0.0, 6.0, 40 * 60)
-                }
+        if (mixed) {
+            db.initialUserProfileDao().upsert(InitialUserProfile(primaryGoal = "STRENGTH_GAIN"))
+            // The same weekly pattern used by the mixed AI Insight repository fixture.
+            for (week in 19L downTo 0L) {
+                workout(week * 7 + 5, "barbell_back_squat", "근력운동", 5, 125.0 - week, 7.0, 0)
+                workout(week * 7 + 3, BadmintonPracticeCatalog.BADMINTON_STABLE_KEY, "스포츠", 0, 0.0, 6.5,
+                    if (week < 4) 110 * 60 else 70 * 60)
+                workout(week * 7 + 1, BadmintonPracticeCatalog.BADMINTON_LESSON_STABLE_KEY, "스포츠", 0, 0.0, 6.0, 40 * 60)
+                workout(week * 7 + 2, "ex_a61f1e96", "근력운동", 5, 60.0, 7.5, 0)
             }
-            db.smashSpeedDao().upsert(SmashSpeedRecord(date = today.minusDays(15).toString(), speedKmh = 160.0))
+            val entry = workout(5, "barbell_back_squat", "근력운동", 1, 145.0, 10.0, 0)
+            workout(12, "dumbbell_single_leg_rdl", "근력운동", 8, 20.0, 6.0, 0)
+            workout(9, "cable_hip_adduction", "근력운동", 10, 10.0, 6.0, 0)
+            db.smashSpeedDao().upsert(SmashSpeedRecord(date = today.minusDays(18).toString(), speedKmh = 158.0))
+            db.smashSpeedDao().upsert(SmashSpeedRecord(date = today.minusDays(4).toString(), speedKmh = 165.0))
+            val progression = db.programProgressionDao()
+            progression.putApplication(ProgramApplication(
+                id = "synthetic-app", programStableKey = "synthetic-program", programName = "Synthetic",
+                startDate = today.minusDays(7).toString(), appliedAt = today.minusDays(8).atStartOfDay(zone).toInstant().toEpochMilli()
+            ))
+            progression.putLink(ProgramWorkoutLink(
+                entryId = entry, applicationId = "synthetic-app", sourceProgramStableKey = "synthetic-program",
+                sourceItemId = "synthetic-item", programName = "Synthetic", weekNumber = 1, dayOfWeek = 1,
+                trackId = "untracked", trackLabel = "Synthetic", sequence = 0, role = ProgressionRole.MAIN,
+                mode = ProgressionMode.DIRECT, basePolicy = ProgressionBase.UNIFORM, anchorSetIndex = null,
+                needsReview = false, rule = ProgressionRule()
+            ))
+            progression.putPrescription(ProgramPrescriptionSet(
+                entry, 1, originalReps = 1, originalKg = 142.5, originalSeconds = 0, plannedKg = 145.0,
+                originalTargetRpeMin = 9.0, plannedTargetRpeMin = 9.5
+            ))
         } else {
             for ((daysAgo, reps) in listOf(35L to 5, 15L to 6, 1L to 7)) {
                 workout(daysAgo, "barbell_back_squat", "근력운동", reps, 92.0, 8.5, 0)

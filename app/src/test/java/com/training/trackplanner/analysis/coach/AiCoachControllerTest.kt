@@ -165,7 +165,9 @@ class AiCoachControllerTest {
         fun setup(controllerScope: CoroutineScope, local: AiCoachLocalStore) = AiCoachController(
             controllerScope, local, gateway, capture = {
                 captures++
-                assertEquals(setOf(AiInsightDomain.STRENGTH), it.domains)
+                assertEquals(AiInsightDomain.STRENGTH, it.primaryTrainingDomain)
+                assertTrue(it.includes(AiInsightDomain.FATIGUE))
+                assertFalse(it.focuses(AiInsightDomain.FATIGUE))
                 captureStarted.complete(Unit)
                 completeCapture.await()
                 coachInput()
@@ -176,7 +178,7 @@ class AiCoachControllerTest {
         try {
             withTimeout(10_000) {
                 controller.state.first { it.ready }
-                controller.select(AiInsightDomain.STRENGTH)
+                controller.select(AiCoachScope.STRENGTH)
                 assertEquals(0, captures)
                 controller.request(true)
                 controller.state.first { it.stage == AiCoachStage.ConsentRequired }
@@ -309,7 +311,7 @@ class AiCoachControllerTest {
         try {
             withTimeout(10_000) {
                 controller.state.first { it.freeUsage?.used == 7 }
-                controller.select(AiInsightDomain.STRENGTH)
+                controller.select(AiCoachScope.STRENGTH)
                 assertEquals(0, sends)
                 assertEquals(0, captures)
                 for (updated in 8..10) {

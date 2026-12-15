@@ -40,7 +40,8 @@ internal class AiInsightRequest(
     cutoff: LocalDate? = null,
     val domains: Set<AiInsightDomain> = AiInsightDomain.entries.toSet(),
     now: Instant = Instant.now(),
-    val zone: ZoneId = ZoneId.systemDefault()
+    val zone: ZoneId = ZoneId.systemDefault(),
+    val primaryTrainingDomain: AiInsightDomain? = null
 ) {
     private val today = now.atZone(zone).toLocalDate()
     val endDate = cutoff ?: today
@@ -52,11 +53,16 @@ internal class AiInsightRequest(
     init {
         require(endDate <= today)
         require(domains.isNotEmpty())
+        if (primaryTrainingDomain != null) {
+            require(primaryTrainingDomain == AiInsightDomain.STRENGTH || primaryTrainingDomain == AiInsightDomain.BADMINTON)
+            require(primaryTrainingDomain in domains && AiInsightDomain.TRAINING !in domains)
+        }
     }
 
     fun includes(domain: AiInsightDomain): Boolean = domain in domains || AiInsightDomain.TRAINING in domains
 
-    fun focuses(domain: AiInsightDomain): Boolean = domain in domains && AiInsightDomain.TRAINING !in domains
+    fun focuses(domain: AiInsightDomain): Boolean =
+        primaryTrainingDomain?.let { it == domain } ?: (domain in domains && AiInsightDomain.TRAINING !in domains)
 }
 
 internal data class AiInsightExercise(

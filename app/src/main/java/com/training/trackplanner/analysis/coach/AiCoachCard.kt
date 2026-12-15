@@ -145,7 +145,7 @@ private fun openWeb(context: Context, address: String) {
 internal fun AiCoachCard(
     state: AiCoachState,
     onRequest: () -> Unit,
-    onDomain: (AiInsightDomain) -> Unit,
+    onDomain: (AiCoachScope) -> Unit,
     onDisconnect: () -> Unit,
     onWithdraw: () -> Unit,
     onDelete: () -> Unit,
@@ -217,7 +217,7 @@ internal fun AiCoachCard(
                 modifier = Modifier.fillMaxWidth().testTag("aiCoachRequest")
             ) { Text(stringResource(R.string.ai_coach_request), textAlign = TextAlign.Center) }
             TextButton(enabled = !state.busy, onClick = { chooseDomain = true }) {
-                Text(stringResource(R.string.ai_coach_scope, domainLabel(state.domain)))
+                Text(stringResource(R.string.ai_coach_scope, domainLabel(state.scope.savedDomain)))
             }
             if (state.connected && !state.busy) TextButton(onClick = { accountOptions = true }) {
                 Text(stringResource(R.string.ai_coach_account_options))
@@ -253,8 +253,8 @@ internal fun AiCoachCard(
         title = { Text(stringResource(R.string.ai_coach_scope_title)) },
         text = {
             Column {
-                AiInsightDomain.entries.forEach { domain ->
-                    TextButton(onClick = { onDomain(domain); chooseDomain = false }) { Text(domainLabel(domain)) }
+                AiCoachScope.entries.forEach { scope ->
+                    TextButton(onClick = { onDomain(scope); chooseDomain = false }) { Text(domainLabel(scope.savedDomain)) }
                 }
             }
         },
