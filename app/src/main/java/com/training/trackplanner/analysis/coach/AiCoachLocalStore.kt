@@ -31,8 +31,16 @@ internal class AiCoachLocalStore(
     }
 
     fun connect(key: String) = synchronized(lock) {
-        require(isOpenRouterKey(key))
-        write("key", cipher.encrypt(key))
+        if (!isOpenRouterKey(key)) throw AiCoachFailure(AiCoachError.AuthKeyResponse)
+        try {
+            write("key", cipher.encrypt(key))
+        } catch (_: Exception) {
+            throw AiCoachFailure(AiCoachError.AuthKeyStorage)
+        }
+        if (runCatching { key() }.getOrNull() != key) {
+            runCatching { remove("key") }
+            throw AiCoachFailure(AiCoachError.AuthKeyReadback)
+        }
     }
 
     fun disconnect() = synchronized(lock) {

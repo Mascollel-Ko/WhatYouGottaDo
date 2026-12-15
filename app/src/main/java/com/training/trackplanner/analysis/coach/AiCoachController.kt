@@ -55,6 +55,8 @@ internal class AiCoachController(
     private var task: Job? = null
     private var session: AiCoachOAuth? = null
     @Volatile private var ticket = 0L
+    private var refreshSequence = 0L
+    private var returnedWithoutSession = false
     private var revision: String? = null
 
     init {
@@ -82,16 +84,20 @@ internal class AiCoachController(
         result != null && revision != null && result.dataRevision != revision
 
     fun refresh() {
+        if (mutable.value.authenticating) return
         val expected = ticket
+        val sequence = ++refreshSequence
         scope.launch {
             val stored = runCatching {
                 withContext(Dispatchers.IO) { Triple(store.key() != null, store.remaining(today()), store.result()) }
             }.getOrElse {
                 if (it is CancellationException) throw it
-                if (ticket == expected) error(AiCoachError.Storage)
+                if (ticket == expected && refreshSequence == sequence && mutable.value.stage != AiCoachStage.Error) {
+                    error(AiCoachError.Storage)
+                }
                 return@launch
             }
-            if (ticket != expected) return@launch
+            if (ticket != expected || refreshSequence != sequence || mutable.value.authenticating) return@launch
             mutable.update { current -> current.copy(
                 ready = true, connected = stored.first, remaining = stored.second,
                 result = stored.third, stale = stale(stored.third),
@@ -99,6 +105,13 @@ internal class AiCoachController(
                     AiCoachStage.Idle
                 } else current.stage
             ) }
+            if (returnedWithoutSession) {
+                returnedWithoutSession = false
+                if (!stored.first && mutable.value.stage == AiCoachStage.Idle) {
+                    authEvent(expected, AiCoachAuthEvent(AiCoachAuthStep.Failed, AiCoachError.AuthReturn))
+                    error(AiCoachError.AuthReturn)
+                }
+            }
         }
     }
 
@@ -165,22 +178,65 @@ internal class AiCoachController(
     fun connect(korean: Boolean, openBrowser: (String) -> Unit) {
         if (!mutable.value.ready) return
         start(AiCoachStage.ConnectingAccount) { thisTicket ->
-            val pending = AiCoachOAuth.open(korean)
+            returnedWithoutSession = false
+            mutable.update { it.copy(authEvents = emptyList()) }
+            val pending = try {
+                AiCoachOAuth.open(korean) { step -> authEvent(thisTicket, AiCoachAuthEvent(step)) }
+            } catch (_: java.io.IOException) {
+                throw AiCoachFailure(AiCoachError.AuthCallback)
+            }
             session = pending
             try {
-                openBrowser(pending.authorizationUrl)
-                val key = pending.connect(remote)
+                authEvent(thisTicket, AiCoachAuthEvent(AiCoachAuthStep.ListenerReady))
+                try {
+                    openBrowser(pending.authorizationUrl)
+                } catch (_: Exception) {
+                    throw AiCoachFailure(AiCoachError.AuthBrowser)
+                }
+                authEvent(thisTicket, AiCoachAuthEvent(AiCoachAuthStep.BrowserOpened))
+                val key = pending.connect(remote) {
+                    checkTicket(thisTicket)
+                    advance(AiCoachStage.CompletingAccount)
+                    authEvent(thisTicket, AiCoachAuthEvent(AiCoachAuthStep.KeyExchangeStarted))
+                }
                 checkTicket(thisTicket)
+                authEvent(thisTicket, AiCoachAuthEvent(AiCoachAuthStep.KeyResponseAccepted, httpStatus = 200))
+                advance(AiCoachStage.SavingAccount)
+                authEvent(thisTicket, AiCoachAuthEvent(AiCoachAuthStep.KeyStorageStarted))
                 withContext(Dispatchers.IO) {
                     checkTicket(thisTicket)
                     store.connect(key)
                 }
                 checkTicket(thisTicket)
+                authEvent(thisTicket, AiCoachAuthEvent(AiCoachAuthStep.KeyReadbackVerified))
                 mutable.update { it.copy(connected = true, stage = AiCoachStage.Idle) }
+                authEvent(thisTicket, AiCoachAuthEvent(AiCoachAuthStep.Connected))
             } finally {
                 pending.close()
                 if (session === pending) session = null
             }
+        }
+    }
+
+    fun browserReturned() {
+        val current = mutable.value
+        authEvent(ticket, AiCoachAuthEvent(AiCoachAuthStep.AppReturned))
+        if (current.stage == AiCoachStage.ConnectingAccount &&
+            current.authEvents.none { it.step == AiCoachAuthStep.CallbackCodeAccepted } &&
+            current.authEvents.any { it.step in setOf(
+                AiCoachAuthStep.CallbackRequestRejected, AiCoachAuthStep.CallbackHostRejected,
+                AiCoachAuthStep.CallbackStateMissing, AiCoachAuthStep.CallbackStateRejected,
+                AiCoachAuthStep.CallbackCodeRejected
+            ) }
+        ) {
+            ++ticket
+            task?.cancel()
+            session?.close()
+            authEvent(ticket, AiCoachAuthEvent(AiCoachAuthStep.Failed, AiCoachError.AuthCallback))
+            error(AiCoachError.AuthCallback)
+        } else if (!current.authenticating && !current.connected && current.stage == AiCoachStage.Idle) {
+            returnedWithoutSession = true
+            refresh()
         }
     }
 
@@ -199,6 +255,7 @@ internal class AiCoachController(
     }
 
     fun cancel() {
+        if (mutable.value.stage == AiCoachStage.SavingAccount) return
         ++ticket
         task?.cancel()
         session?.close()
@@ -218,12 +275,20 @@ internal class AiCoachController(
                 throw cancelled
             } catch (failure: AiCoachFailure) {
                 if (ticket == currentTicket) {
+                    if (stage == AiCoachStage.ConnectingAccount) {
+                        authEvent(currentTicket, AiCoachAuthEvent(
+                            AiCoachAuthStep.Failed, failure.error, failure.httpStatus, failure.networkCause
+                        ))
+                    }
                     if (failure.error == AiCoachError.DailyLimit) advance(AiCoachStage.DailyLimitReached)
                     else error(failure.error)
                 }
             } catch (_: Exception) {
-                if (ticket == currentTicket) error(if (stage == AiCoachStage.ConnectingAccount)
-                    AiCoachError.Account else AiCoachError.Storage)
+                if (ticket == currentTicket) {
+                    val issue = if (stage == AiCoachStage.ConnectingAccount) AiCoachError.AuthCallback else AiCoachError.Storage
+                    if (stage == AiCoachStage.ConnectingAccount) authEvent(currentTicket, AiCoachAuthEvent(AiCoachAuthStep.Failed, issue))
+                    error(issue)
+                }
             } finally {
                 if (ticket == currentTicket) refresh()
             }
@@ -232,6 +297,13 @@ internal class AiCoachController(
 
     private fun checkTicket(expected: Long) {
         if (ticket != expected) throw CancellationException()
+    }
+
+    private fun authEvent(expected: Long, event: AiCoachAuthEvent) {
+        mutable.update { current ->
+            if (ticket != expected || event in current.authEvents) current
+            else current.copy(authEvents = (current.authEvents + event).takeLast(24))
+        }
     }
 
     private fun advance(stage: AiCoachStage) = mutable.update { it.copy(stage = stage, error = null) }

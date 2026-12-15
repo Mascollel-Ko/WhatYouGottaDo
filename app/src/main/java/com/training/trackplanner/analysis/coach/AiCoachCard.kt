@@ -150,6 +150,7 @@ internal fun AiCoachCard(
     var chooseDomain by rememberSaveable { mutableStateOf(false) }
     var accountOptions by rememberSaveable { mutableStateOf(false) }
     var details by rememberSaveable { mutableStateOf(false) }
+    var authDetails by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     OutlinedCard(Modifier.fillMaxWidth().testTag("aiCoachCard")) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -173,6 +174,7 @@ internal fun AiCoachCard(
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("aiCoachRemaining"))
             val status = when (state.stage) {
                 AiCoachStage.ConnectingAccount -> R.string.ai_coach_connecting
+                AiCoachStage.CompletingAccount, AiCoachStage.SavingAccount -> R.string.ai_coach_completing_account
                 AiCoachStage.CheckingAvailability -> R.string.ai_coach_checking
                 AiCoachStage.DailyLimitReached -> R.string.ai_coach_limit
                 AiCoachStage.Cancelled -> R.string.ai_coach_cancelled
@@ -180,8 +182,11 @@ internal fun AiCoachCard(
                 else -> if (state.ready && state.remaining == 0) R.string.ai_coach_limit else null
             }
             status?.let { Text(stringResource(it), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-            if (state.stage == AiCoachStage.ConnectingAccount || state.stage == AiCoachStage.CheckingAvailability) {
+            if (state.stage in setOf(AiCoachStage.ConnectingAccount, AiCoachStage.CompletingAccount, AiCoachStage.CheckingAvailability)) {
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.ai_coach_cancel)) }
+            }
+            if (state.authEvents.isNotEmpty() && !state.busy) TextButton(onClick = { authDetails = true }) {
+                Text(stringResource(R.string.ai_coach_auth_diagnostics))
             }
             Button(
                 onClick = onRequest, enabled = state.ready && !state.busy && state.remaining > 0,
@@ -195,6 +200,18 @@ internal fun AiCoachCard(
             }
         }
     }
+    if (authDetails) AlertDialog(
+        onDismissRequest = { authDetails = false },
+        title = { Text(stringResource(R.string.ai_coach_auth_diagnostics)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                state.authEvents.forEach { event ->
+                    Text(event.label(), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { authDetails = false }) { Text(stringResource(R.string.ai_coach_close)) } }
+    )
     if (chooseDomain) AlertDialog(
         onDismissRequest = { chooseDomain = false },
         title = { Text(stringResource(R.string.ai_coach_scope_title)) },
@@ -370,4 +387,16 @@ private fun errorLabel(error: AiCoachError): Int = when (error) {
     AiCoachError.Response -> R.string.ai_coach_error_response
     AiCoachError.Storage -> R.string.ai_coach_error_storage
     AiCoachError.DailyLimit -> R.string.ai_coach_limit
+    AiCoachError.AuthBrowser -> R.string.ai_coach_error_auth_browser
+    AiCoachError.AuthCallback -> R.string.ai_coach_error_auth_callback
+    AiCoachError.AuthReturn -> R.string.ai_coach_error_auth_return
+    AiCoachError.AuthNetwork -> R.string.ai_coach_error_auth_network
+    AiCoachError.AuthRequest -> R.string.ai_coach_error_auth_request
+    AiCoachError.AuthExchange -> R.string.ai_coach_error_auth_exchange
+    AiCoachError.AuthCodeRejected -> R.string.ai_coach_error_auth_code
+    AiCoachError.AuthExpired -> R.string.ai_coach_error_auth_expired
+    AiCoachError.AuthPkce -> R.string.ai_coach_error_auth_pkce
+    AiCoachError.AuthKeyResponse -> R.string.ai_coach_error_auth_key_response
+    AiCoachError.AuthKeyStorage -> R.string.ai_coach_error_auth_key_storage
+    AiCoachError.AuthKeyReadback -> R.string.ai_coach_error_auth_key_readback
 }

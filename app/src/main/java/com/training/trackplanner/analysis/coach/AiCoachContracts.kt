@@ -11,13 +11,36 @@ import com.training.trackplanner.analysis.insight.AiInsightSnapshot
 import com.training.trackplanner.analysis.insight.insightSha256
 
 internal enum class AiCoachStage {
-    Idle, AccountConnectionRequired, ConnectingAccount, ConsentRequired, CheckingAvailability,
+    Idle, AccountConnectionRequired, ConnectingAccount, CompletingAccount, SavingAccount, ConsentRequired, CheckingAvailability,
     CollectingData, RequestingAi, Completed, DailyLimitReached, Error, Cancelled
 }
 
 internal enum class AiCoachError {
     Account, FreeUnavailable, FreeAccountRequired, PrivacyUnavailable, NoRecords, InputRejected, RateLimit,
-    Network, Response, Storage, DailyLimit
+    Network, Response, Storage, DailyLimit,
+    AuthBrowser, AuthCallback, AuthReturn, AuthNetwork, AuthRequest, AuthExchange, AuthCodeRejected, AuthExpired,
+    AuthPkce, AuthKeyResponse, AuthKeyStorage, AuthKeyReadback
+}
+
+internal enum class AiCoachAuthStep {
+    ListenerReady, BrowserOpened, CallbackReceived, CallbackRequestRejected, CallbackHostRejected,
+    CallbackHostVerified, CallbackQueryPreserved, CallbackQueryMissing, CallbackStateMissing,
+    CallbackStateRejected, CallbackStateVerified, CallbackCodeRejected, CallbackCodeAccepted,
+    CallbackPageFailed, AppReturned, KeyExchangeStarted, KeyResponseAccepted, KeyStorageStarted,
+    KeyReadbackVerified, Connected, Failed
+}
+
+internal enum class AiCoachNetworkCause { Dns, Connect, Timeout, Tls, Io }
+
+internal data class AiCoachAuthEvent(
+    val step: AiCoachAuthStep,
+    val error: AiCoachError? = null,
+    val httpStatus: Int? = null,
+    val networkCause: AiCoachNetworkCause? = null
+) {
+    fun label(): String = listOfNotNull(
+        step.name, error?.name, httpStatus?.let { "HTTP $it" }, networkCause?.name
+    ).joinToString(" · ")
 }
 
 internal data class AiCoachResult(
@@ -42,15 +65,23 @@ internal data class AiCoachState(
     val domain: AiInsightDomain = AiInsightDomain.TRAINING,
     val result: AiCoachResult? = null,
     val stale: Boolean = false,
-    val error: AiCoachError? = null
+    val error: AiCoachError? = null,
+    val authEvents: List<AiCoachAuthEvent> = emptyList()
 ) {
-    val busy: Boolean get() = stage in setOf(
-        AiCoachStage.ConnectingAccount, AiCoachStage.CheckingAvailability,
+    val authenticating: Boolean get() = stage in setOf(
+        AiCoachStage.ConnectingAccount, AiCoachStage.CompletingAccount, AiCoachStage.SavingAccount
+    )
+    val busy: Boolean get() = authenticating || stage in setOf(
+        AiCoachStage.CheckingAvailability,
         AiCoachStage.CollectingData, AiCoachStage.RequestingAi
     )
 }
 
-internal class AiCoachFailure(val error: AiCoachError) : Exception()
+internal class AiCoachFailure(
+    val error: AiCoachError,
+    val httpStatus: Int? = null,
+    val networkCause: AiCoachNetworkCause? = null
+) : Exception()
 internal data class AiCoachVerifiedInput(val payload: AiInsightPayload, val data: JsonObject)
 
 internal fun AiInsightSnapshot.toCoachInput(): AiCoachVerifiedInput {

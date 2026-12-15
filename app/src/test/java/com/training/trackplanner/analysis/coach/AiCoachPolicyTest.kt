@@ -40,10 +40,18 @@ class AiCoachPolicyTest {
         assertNull(AiCoachOAuth.acceptedCode(path + "valid&state=valid HTTP/1.1", "valid"))
         assertNull(AiCoachOAuth.acceptedCode(path + "valid#fragment HTTP/1.1", "valid"))
         assertNull(AiCoachOAuth.acceptedCode(path.replace("/openrouter/callback", "/wrong") + "valid HTTP/1.1", "valid"))
+        val steps = mutableListOf<AiCoachAuthStep>()
+        assertNull(AiCoachOAuth.acceptedCode(
+            "GET /openrouter/callback?wygd=1&code=mock-code-123 HTTP/1.1", "valid", steps::add
+        ))
+        assertTrue(AiCoachAuthStep.CallbackQueryPreserved in steps)
+        assertTrue(AiCoachAuthStep.CallbackStateMissing in steps)
+        assertFalse(AiCoachAuthStep.CallbackCodeAccepted in steps)
     }
 
     @Test fun loopbackRejectsWrongHostAndStateThenConsumesCorrectCodeOnce() = runBlocking<Unit> {
-        AiCoachOAuth.open(false).use { oauth ->
+        val steps = mutableListOf<AiCoachAuthStep>()
+        AiCoachOAuth.open(false, steps::add).use { oauth ->
             val url = URI(oauth.authorizationUrl).rawQuery.split('&').associate {
                 it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8")
             }
@@ -68,7 +76,7 @@ class AiCoachPolicyTest {
                 SocketFactory.getDefault().createSocket(callback.host, callback.port).use { socket ->
                     socket.soTimeout = 2500
                     socket.getOutputStream().write(("GET " + callback.path +
-                        "?code=fake-callback-code&state=$state HTTP/1.1\r\nHost: $host\r\n\r\n").toByteArray())
+                        "?" + callback.rawQuery + "&code=fake-callback-code&state=$state HTTP/1.1\r\nHost: $host\r\n\r\n").toByteArray())
                     socket.getInputStream().bufferedReader().readText()
                 }
             val result = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { oauth.connect(remote) }
@@ -83,7 +91,31 @@ class AiCoachPolicyTest {
             assertFalse(accepted.contains(validState))
             assertEquals(FAKE_KEY, result.await())
             assertEquals(1, exchanges)
+            assertTrue(AiCoachAuthStep.CallbackHostRejected in steps)
+            assertTrue(AiCoachAuthStep.CallbackStateRejected in steps)
+            assertTrue(AiCoachAuthStep.CallbackQueryPreserved in steps)
+            assertEquals(1, steps.count { it == AiCoachAuthStep.CallbackCodeAccepted })
             assertThrows(java.net.ConnectException::class.java) { send(host, validState) }
+        }
+    }
+
+    @Test fun oauthHttpFailuresHaveSanitizedStepSpecificErrors() {
+        val samples = listOf(
+            Triple(400, """{"error":{"message":"Invalid code","code":400}}""", AiCoachError.AuthCodeRejected),
+            Triple(400, """{"error":{"name":"ZodError","message":"untrusted body"}}""", AiCoachError.AuthRequest),
+            Triple(403, """{"error":{"message":"Invalid code or code_verifier"}}""", AiCoachError.AuthPkce),
+            Triple(403, """{"error":{"message":"Authorization code expired"}}""", AiCoachError.AuthExpired),
+            Triple(409, """{"error":{"message":"Authorization code already used"}}""", AiCoachError.AuthExpired),
+            Triple(503, """{"error":{"message":"untrusted body"}}""", AiCoachError.AuthExchange),
+            Triple(307, "{}", AiCoachError.AuthKeyResponse)
+        )
+        for ((status, raw, expected) in samples) {
+            val failure = oauthHttpFailure(status, jsonObject(raw))
+            assertEquals(expected, failure.error)
+            assertEquals(status, failure.httpStatus)
+            assertEquals(null, failure.message)
+            val diagnostic = AiCoachAuthEvent(AiCoachAuthStep.Failed, failure.error, failure.httpStatus)
+            assertFalse(diagnostic.label().contains("untrusted body"))
         }
     }
 

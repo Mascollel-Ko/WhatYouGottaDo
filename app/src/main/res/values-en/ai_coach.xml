@@ -28,6 +28,8 @@
     <string name="ai_coach_privacy_settings">OpenRouter privacy settings</string>
     <string name="ai_coach_agree">Agree and continue</string>
     <string name="ai_coach_connecting">Complete the connection in your browser.</string>
+    <string name="ai_coach_completing_account">Finishing the connection with your personal OpenRouter key.</string>
+    <string name="ai_coach_auth_diagnostics">Account connection diagnostics</string>
     <string name="ai_coach_checking">Checking free availability.</string>
     <string name="ai_coach_cancelled">AI coaching was canceled.</string>
     <string name="ai_coach_limit">You have used both AI requests today. Try again tomorrow.</string>
@@ -47,6 +49,18 @@
     <string name="ai_coach_tissue">Connective tissue</string>
     <string name="ai_coach_plan">Plan adherence</string>
     <string name="ai_coach_error_account">OpenRouter authentication failed. Reconnect your account.</string>
+    <string name="ai_coach_error_auth_browser">Could not open the sign-in browser. Check that a browser is available and reconnect.</string>
+    <string name="ai_coach_error_auth_callback">The app could not receive or verify the browser approval. Start a new connection in the app.</string>
+    <string name="ai_coach_error_auth_return">The app has no sign-in in progress. Start a new connection from the Analysis tab.</string>
+    <string name="ai_coach_error_auth_network">Could not reach OpenRouter while requesting your key. Check your internet connection and reconnect.</string>
+    <string name="ai_coach_error_auth_request">OpenRouter rejected the key request format. Reconnect or check the connection diagnostics.</string>
+    <string name="ai_coach_error_auth_exchange">OpenRouter could not issue a personal key. Wait a moment and reconnect.</string>
+    <string name="ai_coach_error_auth_code">OpenRouter could not validate the approval code. Start a new connection and approve it again.</string>
+    <string name="ai_coach_error_auth_expired">The approval code expired or was already used. Start a new connection in the app.</string>
+    <string name="ai_coach_error_auth_pkce">OpenRouter could not verify the approval code and this device’s sign-in details. Reconnect from the app.</string>
+    <string name="ai_coach_error_auth_key_response">OpenRouter did not return a usable personal key. Reconnect your account.</string>
+    <string name="ai_coach_error_auth_key_storage">The app could not securely save your key. Unlock this device and reconnect.</string>
+    <string name="ai_coach_error_auth_key_readback">The app could not read back the saved key. Reconnect your account.</string>
     <string name="ai_coach_error_free">The free Meta route is unavailable. Service status and your OpenRouter privacy and provider settings can affect availability.</string>
     <string name="ai_coach_error_free_account">To prevent unexpected provider charges, AI coaching only uses the free route with an account on OpenRouter’s Free plan.</string>
     <string name="ai_coach_error_privacy">This free model is unavailable to your OpenRouter account. Your privacy and provider settings apply.</string>

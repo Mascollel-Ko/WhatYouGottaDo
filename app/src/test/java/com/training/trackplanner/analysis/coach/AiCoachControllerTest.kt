@@ -20,6 +20,8 @@ import org.robolectric.annotation.Config
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.net.URI
+import java.net.URLDecoder
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 
@@ -33,6 +35,69 @@ class AiCoachControllerTest {
     private val fakeCipher = object : CloudSessionCipher {
         override fun encrypt(cleartext: String): String = cleartext.reversed()
         override fun decrypt(ciphertext: String): String = ciphertext.reversed()
+    }
+
+    @Test fun browserReturnAndRefreshKeepExchangePendingUntilKeyIsReadBack() = runBlocking {
+        val dir = temporary.newFolder()
+        val store = AiCoachLocalStore(dir, fakeCipher)
+        val exchangeStarted = CompletableDeferred<Unit>()
+        val finishExchange = CompletableDeferred<Unit>()
+        val launched = CompletableDeferred<String>()
+        val controllerScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val gateway = object : AiCoachRemote {
+            override suspend fun exchange(code: String, verifier: String): String {
+                exchangeStarted.complete(Unit)
+                finishExchange.await()
+                return key
+            }
+            override suspend fun preflight(key: String) = error("No evaluation during sign-in")
+            override suspend fun evaluate(
+                key: String, route: AiCoachRoute, input: AiCoachVerifiedInput, prompt: String, korean: Boolean,
+                beforePost: () -> Unit
+            ) = error("No evaluation during sign-in")
+        }
+        fun controller() = AiCoachController(controllerScope, AiCoachLocalStore(dir, fakeCipher), gateway,
+            capture = { error("No data capture during sign-in") }, prompt = { _, _ -> "" },
+            revisions = MutableStateFlow(null))
+        val subject = controller()
+        try {
+            withTimeout(10_000) {
+                subject.state.first { it.ready }
+                subject.connect(true) { launched.complete(it) }
+                val parameters = URI(launched.await()).rawQuery.split('&').associate {
+                    it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8")
+                }
+                val callback = parameters.getValue("callback_url") +
+                    "&code=mock-authorization-code&state=" + parameters.getValue("state")
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    URI(callback).toURL().openConnection().getInputStream().use { it.readBytes() }
+                }
+                exchangeStarted.await()
+                subject.browserReturned()
+                subject.refresh()
+                assertEquals(AiCoachStage.CompletingAccount, subject.state.value.stage)
+                assertFalse(subject.state.value.connected)
+                assertNull(store.key())
+                finishExchange.complete(Unit)
+                subject.state.first { it.connected && it.authEvents.any { event -> event.step == AiCoachAuthStep.Connected } }
+                assertEquals(key, store.key())
+                assertEquals(2, subject.state.value.remaining)
+                controller().state.first { it.ready && it.connected }
+            }
+        } finally {
+            controllerScope.cancel()
+        }
+    }
+
+    @Test fun cannotConnectIfTheCipherCannotReadItsSavedKey() {
+        val brokenCipher = object : CloudSessionCipher {
+            override fun encrypt(cleartext: String): String = fakeCipher.encrypt(cleartext)
+            override fun decrypt(ciphertext: String): String = error("unreadable")
+        }
+        val store = AiCoachLocalStore(temporary.newFolder(), brokenCipher)
+        val failure = assertThrows(AiCoachFailure::class.java) { store.connect(key) }
+        assertEquals(AiCoachError.AuthKeyReadback, failure.error)
+        assertNull(store.key())
     }
 
     @Test fun localRecordsSurviveRestartQuotaIsSharedAndDisconnectDoesNotResetIt() {

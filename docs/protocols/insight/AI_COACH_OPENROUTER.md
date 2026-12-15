@@ -41,7 +41,7 @@ PKCE는 OAuth 인증 코드와 연결을 시작한 기기를 묶는다. ZDR은 �
 
 요청은 `provider.only=["meta"]`, `allow_fallbacks=false`, `require_parameters=true` 및 지원 가격 상한 0을 지정한다. 보존하는 경로를 걸러 내는 `data_collection=deny`와 앱의 `zdr` 지정은 생략하여 OpenRouter의 계정 및 워크스페이스 설정을 적용받는다. 사용자별 모델 목록이 Meta와 Google의 자격을 개별적으로 알려주지 않으므로 최종 제공자 자격 검사는 OpenRouter가 수행한다. Meta가 제외된 계정에서도 대체 제공자를 사용하지 않는다. 응답은 비용 0, 공유 경로, 실제 모델·제공자와 정상 종료를 검사한다. 생성 토큰 한도 내에서 코칭 본문을 반환할 수 있도록 요청의 추론 강도를 최소로 지정한다. [라우팅과 데이터 정책](https://openrouter.ai/docs/guides/routing/provider-selection)
 
-계정은 시스템 브라우저의 OpenRouter OAuth 화면에서 연결한다. S256 verifier와 일회용 state는 기기 메모리에서만 유지한다. 앱이 10분 동안 임시 IPv4 루프백 포트에서 callback을 받으며 HTTP Host, 경로, 매개변수, state를 검사한다. 허용한 콜백을 한 번만 소비해 키로 교환한다. 브라우저의 앱 복귀 링크에는 인증정보를 넣지 않는다.
+계정은 시스템 브라우저의 OpenRouter OAuth 화면에서 연결한다. S256 verifier와 일회용 state는 기기 메모리에서만 유지한다. 앱이 임시 IPv4 루프백 포트에서 콜백을 받으며 HTTP Host, 경로, 중복 매개변수와 별도로 전달한 state를 검사한다. 콜백 주소의 고정 `wygd=1` 표지는 쿼리 보존을 확인하는 진단값이다. 이 표지는 state 검증을 대신하지 않는다. 검증된 코드를 한 번 소비해 키로 교환한다. 앱 복귀 링크는 화면만 이동시킨다. 사용자가 먼저 돌아오면 키 발급 및 저장 진행을 표시하고, 암호화해 저장한 키를 다시 읽었을 때 연결을 완료한다.
 
 ## 8. 집계 방식
 
@@ -54,6 +54,8 @@ PKCE는 OAuth 인증 코드와 연결을 시작한 기기를 묶는다. ZDR은 �
 ## 10. 예외 및 fallback
 
 오류 원인을 인증, 개인정보 조건 미충족, 무료 경로 미사용, 요청 제한, 네트워크, 입력·응답·저장 오류로 구분한다. 자동 재시도나 유료 전환은 없다. 실패 후에도 이전 평가를 열 수 있다.
+
+계정 연결 진단에는 인증 단계, 확인된 HTTP 상태, 고정 오류 및 네트워크 분류만 표시한다. 원본 인증 URL, state, 코드, verifier, 키, 서버 오류 본문은 기록하지 않는다. 키 교환의 HTTP 거절은 인터넷 연결 실패로 분류하지 않는다. OpenRouter가 코드와 verifier를 구별하지 않는 거절을 보내면 앱에서도 둘을 구별하지 않는다. [OpenRouter 키 교환 오류](https://openrouter.ai/docs/guides/overview/auth/oauth#error-codes)
 
 OpenRouter의 제공자 가격 상한은 사용자가 별도로 연동한 제공자 키(BYOK)의 외부 청구를 제한할 수 없다. OpenRouter 문서에서 BYOK를 지원하지 않는 Free 플랜이 확인된 경우에만 이 경로를 허용한다. [OpenRouter 플랜](https://openrouter.ai/pricing) · [BYOK 동작](https://openrouter.ai/docs/guides/overview/auth/byok)
 
@@ -102,3 +104,5 @@ Free 플랜 또는 검토한 리비전·가격이 확인되지 않으면 전송 
 `1.0.0` Phase 4·5 계정 연결, 분석 탭 카드 및 무료 전송 조건을 추가했다.
 
 `1.1.0` 최초 동의 후 제한적 보존 조건의 Meta 무료 경로를 활성화했다.
+
+앱 복귀 중 키 교환 진행 표시, 저장 후 키 재조회, 비밀정보를 제외한 연결 진단을 추가했다.

@@ -8,8 +8,12 @@ import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.net.UnknownHostException
 import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -30,6 +34,7 @@ internal class AiCoachHttpsTransport : AiCoachTransport {
         beforePost: () -> Unit
     ): JsonObject = suspendCancellableCoroutine { continuation ->
         require(path.matches(Regex("[A-Za-z0-9_./:-]+")) && !path.startsWith("/") && ".." !in path)
+        val exchangingKey = path == "auth/keys"
         val connection = URL("https://openrouter.ai/api/v1/$path").openConnection() as HttpsURLConnection
         continuation.invokeOnCancellation { connection.disconnect() }
         Dispatchers.IO.asExecutor().execute {
@@ -53,36 +58,76 @@ internal class AiCoachHttpsTransport : AiCoachTransport {
                     connection.outputStream.use { it.write(bytes) }
                 }
                 val status = connection.responseCode
+                if (exchangingKey && status != HttpsURLConnection.HTTP_OK) {
+                    val bodyText = runCatching {
+                        connection.errorStream?.use { it.readLimitedText(8192) }
+                    }.getOrNull()
+                    throw oauthHttpFailure(status, bodyText?.let(::jsonObject))
+                }
                 if (status !in 200..299) throw AiCoachFailure(when (status) {
                     401, 403 -> AiCoachError.Account
                     402, 404, 503 -> AiCoachError.FreeUnavailable
                     429 -> AiCoachError.RateLimit
-                    else -> AiCoachError.Network
+                    else -> AiCoachError.Response
                 })
-                val response = connection.inputStream.use { stream ->
-                    val result = ByteArrayOutputStream()
-                    val buffer = ByteArray(8192)
-                    while (true) {
-                        val read = stream.read(buffer)
-                        if (read == -1) break
-                        if (result.size() + read > 5_000_000) throw AiCoachFailure(AiCoachError.Response)
-                        result.write(buffer, 0, read)
-                    }
-                    result.toString(Charsets.UTF_8.name())
-                }
-                val json = jsonObject(response) ?: throw AiCoachFailure(AiCoachError.Response)
+                val responseError = if (exchangingKey) AiCoachError.AuthKeyResponse else AiCoachError.Response
+                val response = connection.inputStream.use { it.readLimitedText(if (exchangingKey) 8192 else 5_000_000) }
+                val json = response?.let(::jsonObject) ?: throw AiCoachFailure(responseError, httpStatus = status)
                 if (continuation.isActive) continuation.resume(json)
             } catch (error: Exception) {
                 val publicError = when (error) {
                     is AiCoachFailure -> error
-                    is IOException -> AiCoachFailure(AiCoachError.Network)
-                    else -> AiCoachFailure(AiCoachError.Storage)
+                    is IOException -> if (exchangingKey) {
+                        AiCoachFailure(AiCoachError.AuthNetwork, networkCause = oauthNetworkCause(error))
+                    } else AiCoachFailure(AiCoachError.Network)
+                    else -> AiCoachFailure(if (exchangingKey) AiCoachError.AuthExchange else AiCoachError.Storage)
                 }
                 if (continuation.isActive) continuation.resumeWithException(publicError)
             } finally {
                 connection.disconnect()
             }
         }
+    }
+}
+
+internal fun oauthHttpFailure(status: Int, response: JsonObject?): AiCoachFailure {
+    val details = response?.obj("error")
+    val message = details?.text("message")?.trim()?.lowercase()
+    // Match known descriptions without copying server text into the UI or diagnostic record.
+    val error = when {
+        status !in 400..599 -> AiCoachError.AuthKeyResponse
+        status in setOf(400, 403, 409, 410) && message in setOf(
+            "authorization code expired", "authorization code has expired", "authorization code already used",
+            "authorization code has already been used", "code already used"
+        ) -> AiCoachError.AuthExpired
+        message in setOf("invalid code or code_verifier", "invalid code_verifier",
+            "code verifier mismatch", "pkce verification failed") -> AiCoachError.AuthPkce
+        status in setOf(400, 401, 403) && message in setOf("invalid code", "invalid authorization code") ->
+            AiCoachError.AuthCodeRejected
+        status == 405 || (status == 400 && (
+            details?.text("name") == "ZodError" || message == "invalid code_challenge_method"
+        )) -> AiCoachError.AuthRequest
+        else -> AiCoachError.AuthExchange
+    }
+    return AiCoachFailure(error, httpStatus = status)
+}
+
+private fun oauthNetworkCause(error: IOException): AiCoachNetworkCause = when (error) {
+    is UnknownHostException -> AiCoachNetworkCause.Dns
+    is SocketTimeoutException -> AiCoachNetworkCause.Timeout
+    is SSLException -> AiCoachNetworkCause.Tls
+    is ConnectException -> AiCoachNetworkCause.Connect
+    else -> AiCoachNetworkCause.Io
+}
+
+private fun java.io.InputStream.readLimitedText(limit: Int): String? {
+    val result = ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    while (true) {
+        val count = read(buffer)
+        if (count == -1) return result.toString(Charsets.UTF_8.name())
+        if (result.size() + count > limit) return null
+        result.write(buffer, 0, count)
     }
 }
 
@@ -125,7 +170,7 @@ internal class OpenRouterAiCoach(
             addProperty("code_challenge_method", "S256")
         })
         return response.text("key")?.takeIf(::isOpenRouterKey)
-            ?: throw AiCoachFailure(AiCoachError.Account)
+            ?: throw AiCoachFailure(AiCoachError.AuthKeyResponse, httpStatus = 200)
     }
 
     override suspend fun preflight(key: String): AiCoachRoute {
