@@ -45,6 +45,9 @@ class AiModelCatalogTest {
         remote.price = "null"
         assertEquals(AiCoachError.FreeUnavailable, errorFrom { catalog.verify("fixture-key", selected) })
         remote.price = "0"
+        remote.status = -2
+        assertEquals(AiCoachError.FreeUnavailable, errorFrom { catalog.verify("fixture-key", selected) })
+        remote.status = 0
         remote.tag = "other/v2"
         assertEquals(AiCoachError.FreeUnavailable, errorFrom { catalog.verify("fixture-key", selected) })
         remote.tag = selected.providerTag
@@ -76,6 +79,7 @@ class AiModelCatalogTest {
         var allowed = true
         var tag = selected.providerTag
         var extra = false
+        var status = 0
 
         override suspend fun request(path: String, key: String?, body: JsonObject?, onStatus: (Int) -> Unit,
             beforePost: () -> Unit): JsonObject {
@@ -85,7 +89,7 @@ class AiModelCatalogTest {
                 "architecture":{"input_modalities":["text"],"output_modalities":["text"]}}"""
             fun endpoint(tag: String) = """{"name":"Example | ${selected.revision}:free","model_id":"${selected.model}",
                 "tag":"$tag","provider_name":"Example","pricing":{"prompt":0,"completion":0,"request":$price},
-                "context_length":200096,"max_completion_tokens":8192,"status":0,"supported_parameters":$params}"""
+                "context_length":200096,"max_completion_tokens":8192,"status":$status,"supported_parameters":$params}"""
             return checkNotNull(jsonObject(when (path) {
                 "key" -> """{"data":{"is_free_tier":true,"free_model_daily_requests":{"limit":50,"used":2,"remaining":48}}}"""
                 "models/user" -> if (allowed) """{"data":[$model]}""" else """{"data":[]}"""

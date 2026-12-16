@@ -130,7 +130,7 @@ internal class AiModelCatalog(
                 endpoint.text("model_id") != id || endpointsWithTag.size != 1 ||
                     endpoint.text("name") != "$provider | $revision" + (if (id.endsWith(":free")) ":free" else "") ->
                     AiCoachError.FreeUnavailable
-                endpoint.get("status")?.number()?.signum() != 0 -> AiCoachError.ProviderBusy
+                endpoint.get("status")?.number()?.signum() != 0 -> AiCoachError.FreeUnavailable
                 "max_tokens" !in parameters || !strict && "response_format" !in parameters -> AiCoachError.ModelJsonUnsupported
                 context == null || context <= AiCoachModelPolicy.MAX_COMPLETION_TOKENS ||
                     output == null || output < MINIMUM_OUTPUT ||
