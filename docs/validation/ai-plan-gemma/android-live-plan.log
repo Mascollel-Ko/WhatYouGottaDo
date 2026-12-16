@@ -1,0 +1,47 @@
+INSTRUMENTATION_STATUS: class=com.training.trackplanner.analysis.coach.AiPlanLiveDeviceTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.training.trackplanner.analysis.coach.AiPlanLiveDeviceTest:
+INSTRUMENTATION_STATUS: test=optInFreeSyntheticRequestAppliesAndUndoesInRoom
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.training.trackplanner.analysis.coach.AiPlanLiveDeviceTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: AiPlanViewState(weeks=1, stage=Error, preview=null, hasUndo=false, hasConsent=true, error=ProviderBusy)
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertNotNull(Assert.java:713)
+	at com.training.trackplanner.analysis.coach.AiPlanLiveDeviceTest.verify(AiPlanLiveDeviceTest.kt:137)
+	at com.training.trackplanner.analysis.coach.AiPlanLiveDeviceTest.optInFreeSyntheticRequestAppliesAndUndoesInRoom(AiPlanLiveDeviceTest.kt:54)
+
+INSTRUMENTATION_STATUS: stream=
+Error in optInFreeSyntheticRequestAppliesAndUndoesInRoom(com.training.trackplanner.analysis.coach.AiPlanLiveDeviceTest):
+java.lang.AssertionError: AiPlanViewState(weeks=1, stage=Error, preview=null, hasUndo=false, hasConsent=true, error=ProviderBusy)
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertNotNull(Assert.java:713)
+	at com.training.trackplanner.analysis.coach.AiPlanLiveDeviceTest.verify(AiPlanLiveDeviceTest.kt:137)
+	at com.training.trackplanner.analysis.coach.AiPlanLiveDeviceTest.optInFreeSyntheticRequestAppliesAndUndoesInRoom(AiPlanLiveDeviceTest.kt:54)
+
+INSTRUMENTATION_STATUS: test=optInFreeSyntheticRequestAppliesAndUndoesInRoom
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 12.471
+There was 1 failure:
+1) optInFreeSyntheticRequestAppliesAndUndoesInRoom(com.training.trackplanner.analysis.coach.AiPlanLiveDeviceTest)
+java.lang.AssertionError: AiPlanViewState(weeks=1, stage=Error, preview=null, hasUndo=false, hasConsent=true, error=ProviderBusy)
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertNotNull(Assert.java:713)
+	at com.training.trackplanner.analysis.coach.AiPlanLiveDeviceTest.verify(AiPlanLiveDeviceTest.kt:137)
+	at com.training.trackplanner.analysis.coach.AiPlanLiveDeviceTest.optInFreeSyntheticRequestAppliesAndUndoesInRoom(AiPlanLiveDeviceTest.kt:54)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1

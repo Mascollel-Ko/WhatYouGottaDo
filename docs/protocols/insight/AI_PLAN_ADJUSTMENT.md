@@ -7,7 +7,7 @@
 | Status | `DRAFT` |
 | Implementation status | `PARTIALLY_IMPLEMENTED` |
 | Implemented from app version | `UNRELEASED_AI_PLAN_ADJUSTMENT` |
-| Last audited commit | `2a7c3dbfbc774bcd27d1117085a484a92af5b3ab` |
+| Last audited commit | `27f3a411902aaadaae850da915b1c376aac7d1ec` |
 | Evidence profile | `PRODUCT_POLICY`, `ENGINEERING_HEURISTIC` |
 | Supersedes | 없음 |
 
