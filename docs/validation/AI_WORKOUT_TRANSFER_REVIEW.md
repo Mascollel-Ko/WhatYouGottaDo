@@ -53,4 +53,15 @@ OpenRouter와 제공자 가격, Free 계정, 정확한 모델·제공자 일치,
 | 운동 코칭 | 2,919 | 7,601 | USD 0 | 완료, BYOK false |
 | 28일 계획 조율 | 44,053 | 2,879 | USD 0 | 완료, BYOK false |
 
-무료 경로는 제공자 할당량과 계정 설정에 따라 일시적으로 막힐 수 있다. 이번 실행에서는 합성 코칭과 계획 명령의 반환까지 확인했다. 실제 사용자 계정의 첫 동의 및 실제 운동 기록 전송은 해당 기기에서 사용자가 진행하는 단계다.
+무료 경로는 제공자 할당량과 계정 설정에 따라 일시적으로 막힐 수 있다. 이번 실행에서는 합성 코칭과 계획 조율의 응답 반환 및 파싱까지 확인했다. 실제 사용자 계정의 첫 동의 및 실제 운동 기록 전송은 해당 기기에서 사용자가 진행하는 단계다.
+
+## 서명 APK와 브랜치
+
+앱 코드 SHA는 `edb0a4ae0e1cdadfee6903ffec4daa7ebb027507`이다. 동일 코드의 로컬 Gradle에서 관련 단위 테스트 63건, AndroidTest Kotlin 컴파일, Debug 및 Performance APK 빌드가 성공했다. 최종 Debug 코드의 동의 UI 계측도 다시 통과했다.
+
+| APK | 로컬 SHA-256 |
+|---|---|
+| Debug | `E46C6C9945A4307DA48D444BF83CF7F18A4C580548EC1CADC75FF90359D24EB1` |
+| Performance | `BE4A8F9E7E2EAAE3835BB3AC99DFA25F5F1B8F8919E3BA9BFDC920A14CE7D305` |
+
+두 APK는 기존 CI 앱과 같은 인증서 서명을 확인했다. Performance는 디버그 불가다. 앱 위에 설치한 뒤 기존 OpenRouter 계정에서 Liquid 무료 모델을 선택해 기능별 동의를 진행할 수 있다. 브랜치의 전체 GitHub CI는 별도로 실행 중이다. [앱 코드 CI](https://github.com/Mascollel-Ko/WhatYouGottaDo/actions/runs/49809459729)
