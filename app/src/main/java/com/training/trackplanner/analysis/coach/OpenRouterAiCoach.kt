@@ -3,6 +3,7 @@ package com.training.trackplanner.analysis.coach
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.training.trackplanner.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -30,7 +31,11 @@ internal interface AiCoachTransport {
     ): JsonObject
 }
 
-internal class AiCoachHttpsTransport : AiCoachTransport {
+internal data class AiCoachHttpError(val path: String, val status: Int, val headers: Map<String, String>, val body: String?)
+
+internal class AiCoachHttpsTransport(
+    private val observeError: ((AiCoachHttpError) -> Unit)? = null
+) : AiCoachTransport {
     override suspend fun request(
         path: String,
         key: String?,
@@ -56,6 +61,7 @@ internal class AiCoachHttpsTransport : AiCoachTransport {
                 connection.setRequestProperty("Accept", "application/json")
                 connection.setRequestProperty("Cache-Control", "no-store")
                 if (key != null) connection.setRequestProperty("Authorization", "Bearer $key")
+                if (BuildConfig.DEBUG && observeError != null) connection.setRequestProperty("X-OpenRouter-Cache", "false")
                 if (body != null) {
                     val bytes = body.toString().toByteArray(Charsets.UTF_8)
                     connection.requestMethod = "POST"
@@ -76,17 +82,25 @@ internal class AiCoachHttpsTransport : AiCoachTransport {
                     }.getOrNull()
                     throw oauthHttpFailure(status, bodyText?.let(::jsonObject))
                 }
-                if (status == 429) {
-                    val bodyText = runCatching {
+                if (status !in 200..299) {
+                    val observer = observeError.takeIf { BuildConfig.DEBUG && !exchangingKey }
+                    val bodyText = if (status == 429 || observer != null) runCatching {
                         connection.errorStream?.use { it.readLimitedText(8192) }
-                    }.getOrNull()
-                    throw openRouterRateLimit(bodyText?.let(::jsonObject), connection::getHeaderField, Instant.now())
+                    }.getOrNull() else null
+                    if (observer != null) {
+                        val headers = listOf("X-OpenRouter-Error-Origin", "Retry-After", "X-RateLimit-Reset")
+                            .mapNotNull { name -> connection.getHeaderField(name)?.let { name to it } }.toMap()
+                        observer(AiCoachHttpError(path.substringBefore('?'), status, headers, bodyText))
+                    }
+                    if (status == 429) {
+                        throw openRouterRateLimit(bodyText?.let(::jsonObject), connection::getHeaderField, Instant.now())
+                    }
+                    throw AiCoachFailure(when (status) {
+                        401, 403 -> AiCoachError.Account
+                        402, 404, 503 -> AiCoachError.FreeUnavailable
+                        else -> AiCoachError.ServiceHttp
+                    }, httpStatus = status)
                 }
-                if (status !in 200..299) throw AiCoachFailure(when (status) {
-                    401, 403 -> AiCoachError.Account
-                    402, 404, 503 -> AiCoachError.FreeUnavailable
-                    else -> AiCoachError.ServiceHttp
-                }, httpStatus = status)
                 val responseError = if (exchangingKey) AiCoachError.AuthKeyResponse else AiCoachError.InvalidResponse
                 val response = connection.inputStream.use { it.readLimitedText(if (exchangingKey) 8192 else 5_000_000) }
                 val json = response?.let(::jsonObject) ?: throw AiCoachFailure(responseError, httpStatus = status)
@@ -314,6 +328,15 @@ internal class OpenRouterAiCoach(
         return message.text("content")?.takeIf { it.isNotBlank() } ?: throw AiCoachFailure(AiCoachError.AnswerEmpty)
     }
 
+    internal suspend fun testSynthetic(
+        key: String, route: AiCoachRoute, system: String, user: String,
+        report: (AiCoachEvaluationEvent) -> Unit, beforePost: () -> Unit
+    ): String {
+        check(BuildConfig.DEBUG && syntheticValidation)
+        val (message, _) = completedGeneration(key, route, messageRequest(route, system, user), report, beforePost)
+        return message.text("content")?.takeIf { it.isNotBlank() } ?: throw AiCoachFailure(AiCoachError.AnswerEmpty)
+    }
+
     private suspend fun completedGeneration(
         key: String, route: AiCoachRoute, body: JsonObject,
         report: (AiCoachEvaluationEvent) -> Unit, beforePost: () -> Unit
@@ -387,7 +410,10 @@ internal class OpenRouterAiCoach(
         ) throw AiCoachFailure(AiCoachError.BillingUnverified)
     }
 
-    private fun request(route: AiCoachRoute, system: String, user: String, schema: JsonObject) = JsonObject().apply {
+    private fun request(route: AiCoachRoute, system: String, user: String, schema: JsonObject) =
+        messageRequest(route, "$system\nReturn one JSON object conforming to this schema: $schema", user)
+
+    private fun messageRequest(route: AiCoachRoute, system: String, user: String) = JsonObject().apply {
         addProperty("model", route.model)
         addProperty("stream", false)
         addProperty("temperature", 0.2)
@@ -405,8 +431,7 @@ internal class OpenRouterAiCoach(
         // The pinned endpoint advertises JSON object mode. It does not enforce a JSON Schema server-side.
         add("response_format", JsonObject().apply { addProperty("type", "json_object") })
         add("messages", JsonArray().apply {
-            val instructions = "$system\nReturn one JSON object conforming to this schema: $schema"
-            for ((role, content) in listOf("system" to instructions, "user" to user)) {
+            for ((role, content) in listOf("system" to system, "user" to user)) {
                 add(JsonObject().apply {
                     addProperty("role", role)
                     addProperty("content", content)

@@ -2,6 +2,7 @@ package com.training.trackplanner.analysis.coach
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.graphics.Movie
@@ -58,6 +59,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.training.trackplanner.BuildConfig
 import com.training.trackplanner.R
 import com.training.trackplanner.analysis.insight.AiInsightDomain
 import kotlinx.coroutines.Dispatchers
@@ -82,6 +84,14 @@ internal fun AiCoachEntry(controller: AiCoachController) {
     AiCoachCard(state, { controller.request(korean) }, controller::select, controller::disconnect,
         controller::withdrawConsent, controller::deleteResult, { openWeb(context, "https://openrouter.ai/settings/keys") },
         controller::cancel, controller::resultDisplayed)
+    if (BuildConfig.DEBUG) {
+        TextButton(onClick = {
+            context.startActivity(Intent().setClassName(context,
+                "com.training.trackplanner.analysis.coach.AiCoachDiagnosticActivity"))
+        }) {
+            Text(if (korean) "OpenRouter 합성 진단" else "OpenRouter synthetic diagnostic")
+        }
+    }
 
     when (state.stage) {
         AiCoachStage.AccountConnectionRequired -> AlertDialog(
