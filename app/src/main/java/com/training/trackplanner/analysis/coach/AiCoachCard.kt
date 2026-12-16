@@ -81,7 +81,6 @@ internal fun AiCoachEntry(controller: AiCoachController, models: AiModelControll
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    val modelState = models?.state?.collectAsState()?.value
     AiCoachCard(state, { controller.request(korean) }, controller::select, controller::disconnect,
         controller::withdrawConsent, controller::deleteResult, { openWeb(context, "https://openrouter.ai/settings/keys") },
         controller::cancel, controller::resultDisplayed,
@@ -111,7 +110,7 @@ internal fun AiCoachEntry(controller: AiCoachController, models: AiModelControll
             onAgree = { controller.consent(korean) },
             onCancel = controller::cancel,
             onOpenPolicy = { openWeb(context, it) },
-            selection = modelState?.selection
+            selection = state.consentRoute
         )
         AiCoachStage.CollectingData, AiCoachStage.RequestingAi ->
             AiCoachLoading(state.stage, controller::cancel)
@@ -126,34 +125,31 @@ internal fun AiCoachConsentDialog(
     onOpenPolicy: (String) -> Unit,
     selection: AiModelSelection? = null
 ) {
+    var adultConfirmed by rememberSaveable(selection?.id) { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.ai_coach_consent_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val privacy = selection?.let(AiCoachPrivacyPolicy::forRoute)
                 if (selection == null) {
                     Text(stringResource(R.string.ai_coach_consent_transfer))
                     Text(stringResource(R.string.ai_coach_consent_retention))
+                    Text(stringResource(R.string.ai_coach_consent_openrouter))
+                    Text(stringResource(R.string.ai_coach_consent_choice))
+                    TextButton(onClick = { onOpenPolicy(AiCoachPrivacyPolicy.PROVIDER_POLICY) }) {
+                        Text(stringResource(R.string.ai_coach_provider_policy))
+                    }
                 } else {
-                    Text(stringResource(R.string.ai_model_coach_consent, selection.providerName))
-                    ModelPrivacyInfo(selection)
+                    AiWorkoutConsentDetails(selection, plan = false, open = onOpenPolicy)
+                    AiWorkoutAdultCheck(adultConfirmed) { adultConfirmed = it }
                 }
-                Text(stringResource(R.string.ai_coach_consent_openrouter))
-                Text(stringResource(R.string.ai_coach_consent_choice))
-                TextButton(onClick = { onOpenPolicy(AiCoachPrivacyPolicy.OPENROUTER_PRIVACY) }) {
-                    Text(stringResource(R.string.ai_coach_privacy))
-                }
-                TextButton(onClick = { onOpenPolicy(privacy?.providerUrl ?: AiCoachPrivacyPolicy.PROVIDER_POLICY) }) {
-                    Text(stringResource(R.string.ai_coach_provider_policy))
-                }
-                val terms = if (selection == null) AiCoachPrivacyPolicy.GOOGLE_TERMS else privacy?.terms
-                terms?.let { TextButton(onClick = { onOpenPolicy(it) }) {
-                    Text(stringResource(R.string.ai_coach_provider_policy))
-                } }
             }
         },
-        confirmButton = { TextButton(onClick = onAgree) { Text(stringResource(R.string.ai_coach_agree)) } },
+        confirmButton = {
+            TextButton(enabled = selection == null || adultConfirmed, onClick = onAgree) {
+                Text(stringResource(R.string.ai_coach_agree))
+            }
+        },
         dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.ai_coach_cancel)) } }
     )
 }

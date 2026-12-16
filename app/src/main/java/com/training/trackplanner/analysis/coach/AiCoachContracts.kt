@@ -107,6 +107,7 @@ internal data class AiCoachFreeUsage(val limit: Int, val used: Int, val remainin
 
 internal data class AiCoachState(
     val ready: Boolean = false,
+    val consentRoute: AiModelSelection? = null,
     val connected: Boolean = false,
     val stage: AiCoachStage = AiCoachStage.Idle,
     val freeUsage: AiCoachFreeUsage? = null,

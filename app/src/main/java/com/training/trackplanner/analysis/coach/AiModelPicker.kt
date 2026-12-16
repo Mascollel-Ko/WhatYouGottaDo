@@ -202,6 +202,7 @@ internal fun ModelPrivacyInfo(selection: AiModelSelection) {
     }))
     when {
         policy.retentionDays != null -> Text(stringResource(R.string.ai_model_retention, policy.retentionDays))
+        policy.retentionAsNeeded -> Text(stringResource(R.string.ai_workout_transfer_retention_as_needed, policy.legalName ?: selection.providerName))
         policy.noRoutineRetention -> Text(stringResource(R.string.ai_model_no_routine_retention))
         else -> Text(stringResource(R.string.ai_model_retention_unknown))
     }

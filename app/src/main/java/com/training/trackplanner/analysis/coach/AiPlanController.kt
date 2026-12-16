@@ -27,7 +27,8 @@ internal enum class AiPlanStage { Idle, Consent, Connect, Collecting, Requesting
 
 internal data class AiPlanViewState(
     val weeks: Int = 1, val stage: AiPlanStage = AiPlanStage.Idle, val preview: AiPlanPreview? = null,
-    val hasUndo: Boolean = false, val hasConsent: Boolean = false, val error: AiCoachError? = null
+    val hasUndo: Boolean = false, val hasConsent: Boolean = false, val error: AiCoachError? = null,
+    val consentRoute: AiModelSelection? = null
 ) {
     val busy: Boolean get() = stage in setOf(AiPlanStage.Collecting, AiPlanStage.Requesting, AiPlanStage.Applying, AiPlanStage.Restoring)
 }
@@ -39,7 +40,6 @@ internal class AiPlanController(
     private val mutable = MutableStateFlow(AiPlanViewState())
     val state: StateFlow<AiPlanViewState> = mutable.asStateFlow()
     private var action: Job? = null
-    private var consentSelection: AiModelSelection? = null
 
     fun refresh() {
         if (mutable.value.busy) return
@@ -64,15 +64,14 @@ internal class AiPlanController(
         }
         remote.requireInputAllowed()
         val selection = remote.selection()
-        if (consent && consentSelection != selection) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
+        if (consent && mutable.value.consentRoute != selection) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
         val allowed = withContext(Dispatchers.IO) {
             if (consent) account.setPlanConsent(true, selection)
             account.hasPlanConsent(selection)
         }
         mutable.update { it.copy(hasConsent = allowed) }
         if (!allowed) {
-            consentSelection = selection
-            mutable.update { it.copy(stage = AiPlanStage.Consent) }
+            mutable.update { it.copy(stage = AiPlanStage.Consent, consentRoute = selection) }
             return@start
         }
         val route = remote.preflight(key)
@@ -90,11 +89,11 @@ internal class AiPlanController(
             "$instructions\n$language" to schema
         }
         mutable.update { it.copy(stage = AiPlanStage.Requesting) }
-        val response = remote.plan(key, route, payload, prompt, format) {
+        val answer = remote.plan(key, route, payload, requestId, prompt, format) {
             if (account.key() != key || !account.hasPlanConsent(selection)) throw AiCoachFailure(AiCoachError.InputRejected)
         }
         val preview = withContext(Dispatchers.Default) {
-            AiPlanSimulation.build(captured.data, AiPlanWire.answer(response, requestId))
+            AiPlanSimulation.build(captured.data, answer)
         }
         mutable.update { it.copy(stage = AiPlanStage.Idle, preview = preview) }
     }

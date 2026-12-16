@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -73,6 +74,23 @@ class AiCoachUiTest {
         }
         compose.onNodeWithText(context.getString(R.string.ai_coach_agree)).performClick()
         compose.runOnIdle { assertEquals(1, confirmed) }
+    }
+
+    @Test fun liquidConsentShowsTrainingAndRequiresAdultConfirmation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        var agreed = 0
+        compose.setContent {
+            MaterialTheme {
+                AiCoachConsentDialog({ agreed++ }, {}, {}, AiCoachPrivacyPolicy.liquidRoute)
+            }
+        }
+        val agree = compose.onNodeWithText(context.getString(R.string.ai_coach_agree))
+        agree.assertIsNotEnabled()
+        compose.onNodeWithText(context.getString(R.string.ai_model_training)).performScrollTo().assertIsDisplayed()
+        val checkbox = compose.onNodeWithTag("aiWorkoutAdultCheck")
+        checkbox.performScrollTo().performClick()
+        agree.assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1, agreed) }
     }
 
     @Test fun narrowLayoutAnimationStagesAndResult() {

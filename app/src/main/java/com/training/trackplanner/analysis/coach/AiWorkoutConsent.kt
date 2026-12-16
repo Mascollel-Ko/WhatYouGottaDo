@@ -1,0 +1,58 @@
+package com.training.trackplanner.analysis.coach
+
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import com.training.trackplanner.R
+
+@Composable
+internal fun AiWorkoutConsentDetails(selection: AiModelSelection, plan: Boolean, open: (String) -> Unit) {
+    val policy = AiCoachPrivacyPolicy.forRoute(selection)
+    val recipient = policy.legalName ?: selection.providerName
+    Text(stringResource(if (plan) R.string.ai_model_plan_consent else R.string.ai_model_coach_consent, recipient))
+    Text(stringResource(R.string.ai_workout_transfer_contents))
+    Text(stringResource(R.string.ai_workout_transfer_excludes))
+    Text(stringResource(R.string.ai_workout_transfer_method))
+    ModelPrivacyInfo(selection)
+    Text(stringResource(R.string.ai_workout_transfer_router))
+    Text(stringResource(R.string.ai_workout_transfer_decline))
+    TextButton(onClick = { open(AiCoachPrivacyPolicy.OPENROUTER_PRIVACY) }) {
+        Text(stringResource(R.string.ai_coach_privacy))
+    }
+    TextButton(onClick = { open(AiCoachPrivacyPolicy.OPENROUTER_SETTINGS) }) {
+        Text(stringResource(R.string.ai_workout_transfer_router_settings))
+    }
+    TextButton(onClick = { open(policy.privacyUrl ?: policy.providerUrl) }) {
+        Text(stringResource(R.string.ai_coach_provider_policy))
+    }
+    policy.privacyContact?.let {
+        Text(stringResource(R.string.ai_workout_transfer_contact, it))
+    }
+    policy.terms?.let { terms ->
+        TextButton(onClick = { open(terms) }) { Text(stringResource(R.string.ai_model_terms)) }
+    }
+}
+
+@Composable
+internal fun AiWorkoutAdultCheck(confirmed: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().testTag("aiWorkoutAdultCheck").toggleable(
+            value = confirmed, role = Role.Checkbox, onValueChange = onChange
+        ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(checked = confirmed, onCheckedChange = null, modifier = Modifier.padding(end = 10.dp))
+        Text(stringResource(R.string.ai_workout_transfer_adult))
+    }
+}

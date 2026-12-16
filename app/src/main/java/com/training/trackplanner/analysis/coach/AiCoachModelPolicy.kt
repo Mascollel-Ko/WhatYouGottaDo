@@ -28,6 +28,9 @@ internal object AiCoachModelPolicy {
         "google-ai-studio", "Google AI Studio")
     val requiredParameters = setOf("temperature", "max_tokens", "response_format", "reasoning")
 
+    fun completionBudget(selection: AiModelSelection): Int =
+        if (selection == AiCoachPrivacyPolicy.liquidRoute) 8192 else MAX_COMPLETION_TOKENS
+
     fun reasoningBudget(selection: AiModelSelection): Int? =
         if (selection.revision == "nvidia/nemotron-3.5-super-vl-20261015" && selection.providerTag == "nvidia") 1024
         else null
@@ -62,12 +65,16 @@ internal data class AiModelPrivacy(
     val retentionDays: Int?,
     val noRoutineRetention: Boolean = false,
     val terms: String? = null,
-    val personalApprovedRevisions: Set<String> = emptySet(),
+    val workoutRoute: AiModelSelection? = null,
     val regions: String? = null,
-    val trialOnly: Boolean = false
+    val trialOnly: Boolean = false,
+    val privacyContact: String? = null,
+    val privacyUrl: String? = null,
+    val legalName: String? = null,
+    val retentionAsNeeded: Boolean = false
 ) {
     enum class Training { No, MayTrain, Unknown }
-    fun allows(selection: AiModelSelection): Boolean = !trialOnly && selection.revision in personalApprovedRevisions
+    fun allows(selection: AiModelSelection): Boolean = !trialOnly && selection == workoutRoute
 }
 
 internal object AiCoachPrivacyPolicy {
@@ -78,6 +85,8 @@ internal object AiCoachPrivacyPolicy {
     // Kept only for the debug replay and legacy fixture consent. Production never reuses it.
     const val CONSENT_VERSION = "openrouter-google-ai-studio-v1"
 
+    val liquidRoute = AiModelSelection("liquid/lfm-3-1.7b:free", "liquid/lfm-3-1.7b-20261106", "liquid", "Liquid")
+
     private val reviewed = mapOf(
         "google-ai-studio" to AiModelPrivacy(PROVIDER_POLICY, "google-2026-12-16", AiModelPrivacy.Training.No, 55,
             terms = GOOGLE_TERMS, regions = "US"),
@@ -87,8 +96,10 @@ internal object AiCoachPrivacyPolicy {
             AiModelPrivacy.Training.MayTrain, null,
             terms = "https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf",
             trialOnly = true),
-        "liquid" to AiModelPrivacy("https://openrouter.ai/provider/liquid", "liquid-2026-12-16",
-            AiModelPrivacy.Training.MayTrain, null),
+        "liquid" to AiModelPrivacy("https://openrouter.ai/provider/liquid", "liquid-2026-12-16-workout-relative-v1",
+            AiModelPrivacy.Training.MayTrain, null, terms = "https://www.liquid.ai/terms-conditions",
+            workoutRoute = liquidRoute, regions = "US", privacyContact = "legal@liquid.ai",
+            privacyUrl = "https://www.liquid.ai/privacy-policy", legalName = "Liquid AI, Inc.", retentionAsNeeded = true),
         "recursive/bf16" to AiModelPrivacy("https://openrouter.ai/provider/recursive", "recursive-2026-12-16",
             AiModelPrivacy.Training.No, null)
     )
@@ -100,5 +111,5 @@ internal object AiCoachPrivacyPolicy {
         )
 
     fun consentBinding(selection: AiModelSelection): String =
-        selection.id + "|" + forRoute(selection).version
+        selection.id + "|" + forRoute(selection).version + "|" + AiWorkoutTransfer.VERSION
 }

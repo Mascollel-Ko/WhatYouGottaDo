@@ -264,7 +264,7 @@ class AiCoachPolicyTest {
             gateway.evaluate(FAKE_KEY, route, coachInput(), "system", {}) { error("must not post") }
         })
         assertEquals(AiCoachError.ProviderPrivacyPending, failure {
-            gateway.plan(FAKE_KEY, route, "{}", "system", checkNotNull(jsonObject("""{"json_schema":{"schema":{}}}"""))) {
+            gateway.plan(FAKE_KEY, route, "{}", "req", "system", checkNotNull(jsonObject("""{"json_schema":{"schema":{}}}"""))) {
                 error("must not post")
             }
         })

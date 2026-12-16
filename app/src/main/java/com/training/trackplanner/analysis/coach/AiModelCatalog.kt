@@ -87,7 +87,7 @@ internal class AiModelCatalog(
         candidate.issue?.let(::fail)
         val endpoint = endpoints(listing).single { it.text("tag") == selection.providerTag }
         val context = checkNotNull(candidate.context)
-        val completion = minOf(checkNotNull(candidate.output), AiCoachModelPolicy.MAX_COMPLETION_TOKENS)
+        val completion = minOf(checkNotNull(candidate.output), AiCoachModelPolicy.completionBudget(selection))
         val prompt = minOf(context - completion, endpoint.positiveInt("max_prompt_tokens") ?: context)
         val parameters = strings(endpoint, "supported_parameters")
         return AiCoachRoute(

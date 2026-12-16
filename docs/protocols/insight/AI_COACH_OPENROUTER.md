@@ -3,7 +3,7 @@
 | 항목 | 값 |
 |---|---|
 | Protocol ID | `AI-COACH-OPENROUTER` |
-| Protocol version | `1.7.0` |
+| Protocol version | `1.8.0` |
 | Status | `ACTIVE` |
 | Implementation status | `PARTIALLY_IMPLEMENTED` |
 | Implemented from app version | `v0.5.1.5` |
@@ -37,7 +37,7 @@ PKCE는 OAuth 인증 코드와 연결을 시작한 기기를 묶는다. ZDR은 �
 
 ## 7. 계산 또는 분류 계약
 
-선택 창을 열거나 다시 돌아올 때, 또는 새로고침을 누를 때 메타데이터를 조회한다. `/models`, `/models/user`, 모델별 `/endpoints`, `/key`를 교차 확인한다. JSON 객체 또는 스키마 지원, 텍스트 입출력, 가격, 리비전, 종료일, 문맥과 출력 용량을 확인한다. 요청 직전 같은 경로를 다시 확인한다. 전체 UTF-8 요청 길이를 보수적인 입력 상한으로 쓰고, 제공자 한도 안에서 최대 4,096 출력 토큰을 확보한다. [OpenRouter 모델 목록](https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties) · [제공자 경로 목록](https://openrouter.ai/docs/api/api-reference/endpoints/list-all-endpoints-for-a-model)
+선택 창을 열거나 다시 돌아올 때, 또는 새로고침을 누를 때 메타데이터를 조회한다. `/models`, `/models/user`, 모델별 `/endpoints`, `/key`를 교차 확인한다. JSON 객체 또는 스키마 지원, 텍스트 입출력, 가격, 리비전, 종료일, 문맥과 출력 용량을 확인한다. 요청 직전 같은 경로를 다시 확인한다. 전체 UTF-8 요청 길이를 보수적인 입력 상한으로 쓰고, 제공자 한도 안에서 일반 경로는 최대 4,096 출력 토큰을 확보한다. 검토된 Liquid는 공개 출력 한도 안에서 최대 8,192토큰을 사용한다. [OpenRouter 모델 목록](https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties) · [제공자 경로 목록](https://openrouter.ai/docs/api/api-reference/endpoints/list-all-endpoints-for-a-model)
 
 요청은 선택한 제공자 태그 하나만 `provider.only`에 지정한다. `allow_fallbacks=false`, `require_parameters=true`와 공식 가격 상한 0을 사용한다. 동일한 태그 접두어에 복수 경로가 매칭되면 요청을 중단한다. 계정의 수집 제한과 ZDR 설정은 그대로 적용된다. 스키마 지원 경로는 JSON Schema를 사용하고 JSON 객체 경로는 프롬프트와 로컬 검사를 사용한다. 응답 모델·제공자, 정상 종료, 비용 0과 BYOK 미사용을 확인한다. 비용이나 BYOK가 비어 있으면 같은 생성 ID의 `/generation`을 확인한다. [생성 메타데이터](https://openrouter.ai/docs/api/api-reference/generations/get-generation) · [라우팅 정책](https://openrouter.ai/docs/guides/routing/provider-selection)
 
@@ -74,7 +74,7 @@ OpenRouter의 제공자 가격 상한은 사용자가 별도로 연동한 제공
 
 키는 Android Keystore AES-GCM으로 보호하여 Android 백업 대상에서 제외된 앱 전용 경로에 둔다. 동의와 마지막 결과도 이 경로에 로컬 저장한다. 사용량은 앱 메모리에 표시용으로 유지한다. 연결을 해제하면 로컬 키와 동의를 삭제한다. 계정에서 발급한 키를 폐기하려면 OpenRouter 키 관리 화면을 사용한다. 동의를 철회하거나 저장된 평가를 삭제할 수 있다.
 
-동의는 모델 ID, 리비전, 제공자 경로와 처리 정책 버전에 묶는다. 기존 Meta와 Google 동의는 승계하지 않으며 분석과 계획 조율은 별도로 동의한다. 제공자별·경로별 학습, 보존, 지역, 약관과 개인 운동 데이터 승인 여부를 `AiCoachPrivacyPolicy`에 둔다. 새 경로의 개인 기록은 기본적으로 차단하고 학습 여부와 독립적으로 승인한다. 이번 후보중 실제 운동 기록 전송을 승인한 경로는 없다. [검토한 제공자와 약관](../../validation/AI_FREE_MODEL_SELECTION_REPORT.md)
+동의는 모델 ID, 리비전, 제공자 경로와 처리 정책 버전에 묶는다. 기존 Meta와 Google 동의는 승계하지 않으며 분석과 계획 조율은 별도로 동의한다. 제공자별·경로별 학습, 보존, 지역, 약관과 개인 운동 데이터 승인 여부를 `AiCoachPrivacyPolicy`에 둔다. 새 경로의 개인 기록은 기본적으로 차단하고 학습 여부와 독립적으로 승인한다. Liquid LFM3-1.7B의 검토한 무료 리비전은 별도 동의 후 `workout-relative-v1`의 운동 수행 요약을 받는다. 학습과 보존을 고지하며 계정의 개인정보 제한을 따른다. 실제 날짜는 요일과 간격을 보존한 가상 달력으로 바꾸고 OFI·연결조직·체중 파생 지표를 외부 표현에서 제외한다. 로컬 분석 요약은 그대로 유지한다. [검토한 제공자와 약관](../../validation/AI_WORKOUT_TRANSFER_REVIEW.md)
 
 
 결과에는 `diagnosis`와 `improvement` 문자열 배열, 생성 일시, 범위, 기준 날짜, 모델·제공자, 프롬프트·엔진 버전, 입력 fingerprint 및 응답 검증 버전을 저장한다. 응답 검증 `completed-coaching-v3`는 정상 종료한 무료 응답에서 사용 가능한 항목을 읽는다. 각 영역의 3~6개 항목은 권장 범위다. 항목 순서와 줄바꿈을 유지하며 여분의 필드나 빈 항목을 허용한다. 문자열로만 온 영역은 하나의 항목으로 표시한다. 이전의 `insight` 문단은 원래 형태로 표시하고 저장 형식도 읽는다. 표시할 내용이 없거나 서비스 오류 및 출력 잘림이 발생하면 유형별 메시지를 표시한다.
@@ -122,3 +122,5 @@ Free 플랜 또는 검토한 리비전·가격이 확인되지 않으면 전송 
 `1.6.0` Gemma 무료 단일 경로로 전환하고 JSON 객체 모드, 종료일·용량 확인 및 Google 동의 격리를 적용했다. 개인 기록 전송은 약관 확인까지 차단한다.
 
 `1.7.0` 동적 무료 경로 선택, 경로별 동의, 합성 연결·전체 계획 시험을 추가했다.
+
+`1.8.0` Liquid 무료 경로에 성인 확인 및 목적별 동의를 적용하고, 일반 운동 수행만 전송하는 `workout-relative-v1` 표현을 추가했다.

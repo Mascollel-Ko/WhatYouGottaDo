@@ -27,7 +27,7 @@
     <string name="ai_model_expires">종료 예정일 %1$s</string>
     <string name="ai_model_strict">JSON Schema 지원</string>
     <string name="ai_model_json">JSON 객체 지원 여부는 경로 상태에 표시됩니다.</string>
-    <string name="ai_model_personal_ready">이 경로는 동의 후 개인 운동 데이터를 처리할 수 있습니다.</string>
+    <string name="ai_model_personal_ready">동의 후 운동 평가와 계획 조율에 사용할 수 있습니다.</string>
     <string name="ai_model_synthetic_only">개인 운동 데이터 처리 조건 미확인 · 합성 시험만 가능</string>
     <string name="ai_model_no_training">공개 경로의 제공자 정책상 입력과 출력을 학습에 사용하지 않습니다.</string>
     <string name="ai_model_training">제공자가 입력과 출력을 학습에 사용할 수 있습니다.</string>
@@ -35,7 +35,7 @@
     <string name="ai_model_retention">공개된 제공자 보존 기간 %1$d일</string>
     <string name="ai_model_no_routine_retention">제공자는 일반적으로 저장하지 않으며 서비스 정책상 예외가 있습니다.</string>
     <string name="ai_model_retention_unknown">이 경로의 정확한 보존 기간이 확인되지 않았습니다.</string>
-    <string name="ai_model_region">공개된 제공자 처리 지역 %1$s</string>
+    <string name="ai_model_region">제공자 공개 처리 지역 %1$s. 보존·처리 목적으로 다른 국가에 재이전될 수 있습니다.</string>
     <string name="ai_model_retry">제공된 제한 초기화 시각 %1$s</string>
     <string name="ai_model_receipt">응답 %1$dms · 입력 %2$s · 출력 %3$s · 추론 %4$s 토큰 · 비용 $0</string>
     <string name="ai_model_http_details">요청 진단 보기</string>
@@ -48,8 +48,17 @@
     <string name="ai_model_error_shared">제공자의 공유 할당량이 소진되었습니다. OpenRouter 계정 잔여량과 별개입니다.</string>
     <string name="ai_model_error_token">분당 토큰 한도에 도달했습니다.</string>
     <string name="ai_model_privacy_pending">선택한 경로의 개인 운동 데이터 처리 조건을 확인하는 중입니다. 합성 데이터는 시험할 수 있습니다.</string>
-    <string name="ai_model_coach_consent">OpenRouter와 %1$s에 운동 평가용 요약을 전송합니다. 전송 데이터는 국외에서 처리될 수 있습니다. 이름, 계정 식별자, 의료정보와 자유 입력 메모는 제외합니다.</string>
-    <string name="ai_model_plan_consent">OpenRouter와 %1$s에 운동 요약, 향후 28일의 미확정 계획 및 간소화된 운동 목록을 전송합니다. 국외에서 처리될 수 있으며 이름, 계정 식별자, 의료정보와 자유 입력 메모는 제외합니다. 계획 반영에는 별도 승인이 필요합니다.</string>
+    <string name="ai_model_coach_consent">운동 평가를 위해 OpenRouter, Inc.와 %1$s에 운동 요약을 보냅니다.</string>
+    <string name="ai_model_plan_consent">계획 조율을 위해 OpenRouter, Inc.와 %1$s에 운동 요약, 향후 28일의 계획과 운동 목록을 보냅니다. 계획 반영에는 별도 승인이 필요합니다.</string>
     <string name="ai_model_trial_only">제공자 평가판 · 합성 시험 전용</string>
     <string name="ai_model_terms">제공자 이용약관</string>
+    <string name="ai_workout_transfer_contents">전송하는 운동 항목은 목표, 운동 종류, 세트·반복·기록 중량·시간·RPE, 운동 빈도와 수행 추세입니다. 달력 날짜 대신 요일과 날짜 간격을 유지한 가상 날짜를 씁니다.</string>
+    <string name="ai_workout_transfer_excludes">이름, 이메일, 계정·기기 ID, 메모, 실제 달력 날짜, 체중·수면·증상·의료정보, 피로도 및 연결조직 상태는 운동 데이터 본문에서 제외합니다.</string>
+    <string name="ai_workout_transfer_method">동의 후 요청 버튼을 누를 때마다 기기에서 미국 OpenRouter API로 암호화 전송합니다. 요약에서 이름을 빼더라도 OpenRouter는 요청을 계정과 연결할 수 있습니다.</string>
+    <string name="ai_workout_transfer_router">OpenRouter는 요청 메타데이터를 저장합니다. 요청 본문 보존은 계정 설정 및 서비스 정책에 따릅니다.</string>
+    <string name="ai_workout_transfer_decline">거부하면 이 경로에서 AI 평가나 계획 조율을 사용할 수 없습니다. 동의는 AI 계정 옵션 및 계획 조율 화면에서 철회할 수 있습니다. 철회 후 새 전송이 중단됩니다.</string>
+    <string name="ai_workout_transfer_adult">만 18세 이상이며 거주지에서 이 서비스 이용에 동의할 수 있습니다.</string>
+    <string name="ai_workout_transfer_router_settings">OpenRouter 개인정보 설정</string>
+    <string name="ai_workout_transfer_contact">제공자 개인정보 문의 %1$s</string>
+    <string name="ai_workout_transfer_retention_as_needed">%1$s는 서비스 운영·보안·개선과 법적 의무에 필요한 기간 동안 보존할 수 있습니다. 일률적인 보존 일수는 공개하지 않습니다.</string>
 </resources>

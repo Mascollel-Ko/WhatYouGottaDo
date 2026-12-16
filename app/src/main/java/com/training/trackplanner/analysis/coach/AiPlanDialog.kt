@@ -63,7 +63,7 @@ internal fun AiPlanEntry(controller: AiPlanController, account: AiCoachControlle
 @Composable
 private fun AiPlanDialog(controller: AiPlanController, account: AiCoachController, models: AiModelController?, close: () -> Unit) {
     val state by controller.state.collectAsState()
-    val modelState = models?.state?.collectAsState()?.value
+    val chosen = models?.state?.collectAsState()?.value?.selection
     val auth by account.state.collectAsState()
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -72,6 +72,10 @@ private fun AiPlanDialog(controller: AiPlanController, account: AiCoachControlle
     val committing = state.stage in setOf(AiPlanStage.Applying, AiPlanStage.Restoring)
     var confirmUndo by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(account) { account.refresh() }
+    LaunchedEffect(chosen) {
+        if (state.stage == AiPlanStage.Consent && state.consentRoute != chosen) controller.cancel()
+        controller.refresh()
+    }
     Dialog(
         onDismissRequest = { if (!committing) close() },
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)
@@ -92,21 +96,18 @@ private fun AiPlanDialog(controller: AiPlanController, account: AiCoachControlle
                     models?.let { AiModelPicker(it, auth.connected, !state.busy && !auth.busy) }
                     when (state.stage) {
                         AiPlanStage.Consent -> {
-                            val selection = modelState?.selection
+                            val selection = state.consentRoute
+                            var adultConfirmed by rememberSaveable(selection?.id) { mutableStateOf(false) }
                             if (selection == null) Text(stringResource(R.string.ai_plan_consent))
                             else {
-                                Text(stringResource(R.string.ai_model_plan_consent, selection.providerName))
-                                ModelPrivacyInfo(selection)
+                                AiWorkoutConsentDetails(selection, plan = true) { openWeb(context, it) }
+                                AiWorkoutAdultCheck(adultConfirmed) { adultConfirmed = it }
                             }
-                            TextButton(onClick = { openWeb(context, AiCoachPrivacyPolicy.OPENROUTER_PRIVACY) }) {
-                                Text(stringResource(R.string.ai_plan_openrouter_policy))
-                            }
-                            selection?.let {
-                                TextButton(onClick = { openWeb(context, AiCoachPrivacyPolicy.forRoute(it).providerUrl) }) {
-                                    Text(stringResource(R.string.ai_coach_provider_policy))
-                                }
-                            }
-                            Button(onClick = { controller.request(korean, consent = true) }, modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = { controller.request(korean, consent = true) },
+                                enabled = selection == null || adultConfirmed,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                                 Text(stringResource(R.string.ai_plan_allow))
                             }
                         }

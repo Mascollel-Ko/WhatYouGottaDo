@@ -59,7 +59,6 @@ internal class AiCoachController(
     private var refreshTask: Job? = null
     private var returnedWithoutSession = false
     private var revision: String? = null
-    private var consentSelection: AiModelSelection? = null
 
     init {
         refresh()
@@ -142,11 +141,10 @@ internal class AiCoachController(
             }
             remote.requireInputAllowed()
             val selection = remote.selection()
-            if (consent && consentSelection != selection) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
+            if (consent && mutable.value.consentRoute != selection) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
             if (consent) withContext(Dispatchers.IO) { store.setConsent(true, selection) }
             if (!withContext(Dispatchers.IO) { store.hasConsent(selection) }) {
-                consentSelection = selection
-                advance(AiCoachStage.ConsentRequired)
+                mutable.update { it.copy(consentRoute = selection, stage = AiCoachStage.ConsentRequired) }
                 return@start
             }
             fun report(event: AiCoachEvaluationEvent) = evaluationEvent(thisTicket, event)

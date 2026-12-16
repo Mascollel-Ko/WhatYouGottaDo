@@ -4,6 +4,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.training.trackplanner.BuildConfig
+import com.training.trackplanner.data.AiPlanAnswer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -340,26 +341,43 @@ internal class OpenRouterAiCoach(
         report: (AiCoachEvaluationEvent) -> Unit,
         beforePost: () -> Unit
     ): AiCoachReply {
-        val (message, model) = completedGeneration(key, route,
-            request(route, prompt, input.payload.json, JsonParser.parseString(COACH_SCHEMA).asJsonObject), report, beforePost)
+        val transfer = if (usesWorkoutTransfer(route)) AiWorkoutTransfer.coach(input.payload.json) else null
+        val instructions = if (transfer == null) prompt else prompt + "\n" + AiWorkoutTransfer.INSTRUCTIONS.trim()
+        val (message, model) = completedGeneration(key, route, request(
+            route, instructions, transfer?.json ?: input.payload.json, JsonParser.parseString(COACH_SCHEMA).asJsonObject
+        ), report, beforePost)
         val content = message.get("content")
         if (content != null && !content.isJsonNull && message.text("content") == null) {
             throw AiCoachFailure(AiCoachError.AnswerInvalid)
         }
         val assessment = AiCoachResponsePolicy.parse(message.text("content"))
         report(AiCoachEvaluationEvent(AiCoachEvaluationStep.InsightExtracted))
-        return AiCoachReply(assessment, model, route.providerName)
+        return AiCoachReply(transfer?.axis?.restore(assessment) ?: assessment, model, route.providerName)
     }
 
     internal suspend fun plan(
-        key: String, route: AiCoachRoute, user: String, prompt: String, responseFormat: JsonObject,
+        key: String, route: AiCoachRoute, user: String, requestId: String, prompt: String, responseFormat: JsonObject,
         beforePost: () -> Unit
-    ): String {
+    ): AiPlanAnswer {
+        val transfer = if (usesWorkoutTransfer(route)) AiWorkoutTransfer.plan(user) else null
+        val instructions = if (transfer == null) prompt else prompt + "\n" + AiWorkoutTransfer.INSTRUCTIONS.trim()
         val schema = responseFormat.obj("json_schema")?.obj("schema")
             ?: throw AiCoachFailure(AiCoachError.InputRejected)
-        val body = request(route, prompt, user, schema)
+        val body = request(route, instructions, transfer?.json ?: user, schema)
         val (message, _) = completedGeneration(key, route, body, {}, beforePost)
-        return message.text("content")?.takeIf { it.isNotBlank() } ?: throw AiCoachFailure(AiCoachError.AnswerEmpty)
+        val content = message.text("content")?.takeIf { it.isNotBlank() } ?: throw AiCoachFailure(AiCoachError.AnswerEmpty)
+        val answer = AiPlanWire.answer(content, requestId)
+        return transfer?.axis?.restore(answer) ?: answer
+    }
+
+    private fun usesWorkoutTransfer(route: AiCoachRoute): Boolean {
+        requireInputAllowed()
+        if (BuildConfig.DEBUG && syntheticValidation && selection() == null) return false
+        val selected = route.selection
+        if (selection() != selected || !AiCoachPrivacyPolicy.forRoute(selected).allows(selected)) {
+            throw AiCoachFailure(AiCoachError.ProviderPrivacyPending)
+        }
+        return true
     }
 
     internal suspend fun testSynthetic(
