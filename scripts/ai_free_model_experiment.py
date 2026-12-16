@@ -57,6 +57,18 @@ def active(item):
     return True
 
 
+def coaching_fixture(cases):
+    from ai_plan_gemma_experiment import build
+    context = json.loads(cases["mixed_later_1w"]["original"]["messages"][1]["content"])
+    directory = ROOT / "app/src/main/assets/ai-coach"
+    prompt = "\n\n".join((directory / name).read_text(encoding="utf-8").strip()
+                           for name in ("common.txt", "overall.txt", "output_format.txt"))
+    schema = {"type": "object", "additionalProperties": False, "required": ["diagnosis", "improvement"],
+              "properties": {field: {"type": "array", "items": {"type": "string"}}
+                             for field in ("diagnosis", "improvement")}}
+    return build(prompt, context["history"], schema)
+
+
 def run(key, route, case, fixture, reasoning_tokens=None):
     model, tag = route.split("@")
     entry = {"model": model, "tag": tag, "case": case}
@@ -128,7 +140,7 @@ def run(key, route, case, fixture, reasoning_tokens=None):
         assert response.get("provider") == provider and response.get("model") in (model, returned_revision), "route mismatch"
         assert choice.get("finish_reason") == "stop", "generation incomplete"
         entry["answer"] = json.loads(entry["content"])
-        if isinstance(entry["answer"], dict) and case != "short":
+        if isinstance(entry["answer"], dict) and case not in ("short", "coach"):
             submitted = json.loads(body["messages"][1]["content"])
             entry["identifierMatches"] = submitted.get("requestId") == entry["answer"].get("requestId")
     except (AssertionError, KeyError, ValueError, StopIteration, OSError, IndexError, TypeError) as exc:
@@ -151,6 +163,8 @@ def main():
         for case in args.case or ["short"]:
             if case == "short":
                 source = load(SHORT)
+            elif case == "coach":
+                source = coaching_fixture(cases)
             elif case in ("experiment-raw", "experiment-v1", "experiment-v2", "experiment-v4"):
                 source = load(ROOT / f"app/src/main/assets/ai-model-tests/{case.removeprefix('experiment-')}.json")
             else:

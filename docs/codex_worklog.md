@@ -1,5 +1,11 @@
 # Codex Worklog
 
+## 2026-12-16 — Free OpenRouter model selection
+
+- Starting SHA was `51e0804f4e5850d3167c54c71a4f835bdccf7f70` on `feat/ai-plan-adjustment`. Implementation `e4510584` and Debug manifest correction `fc747fe0` share a user-selected OpenRouter provider route across AI Coach and Plan Adjustment.
+- Catalog lookups check the public model, eligible account, live endpoint, price, capability and revision. Inference remains explicit, Free-only, pinned to the selected route, and verifies zero cost and BYOK status. Personal-data consent is bound to the reviewed route and policy version.
+- The 320dp Android account test and 38 script calls used synthetic histories and plans. Model-specific behavior, plan reference errors and the remaining physical-account validation are documented in the [free model selection report](validation/AI_FREE_MODEL_SELECTION_REPORT.md).
+
 ## 2026-12-16 — Gemma routing and workout-plan adjustment
 
 - Started at the verified `feat/ai-plan-adjustment` head `2a7c3dbfbc774bcd27d1117085a484a92af5b3ab`. AI Coach and Plan Adjustment share the pinned Google AI Studio Gemma 4 31B free policy. The OpenRouter listing advertises JSON object mode without server schema enforcement. The app supplies the schema in the prompt and checks the response locally.

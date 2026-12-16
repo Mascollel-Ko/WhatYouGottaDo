@@ -1,0 +1,197 @@
+{
+  "short-remaining/short": {
+    "structuredSections": false
+  },
+  "liquid-plan/short": {
+    "structuredSections": true
+  },
+  "liquid-plan/experiment-raw": {
+    "status": "INSUFFICIENT_DATA",
+    "applyWindow": [
+      "2026-12-16",
+      "2026-12-22"
+    ],
+    "counts": {},
+    "problems": []
+  },
+  "liquid-plan/balanced_keep_2w:packed": {
+    "status": "NO_CHANGE",
+    "applyWindow": [
+      "2026-12-07",
+      "2026-12-20"
+    ],
+    "counts": {},
+    "problems": []
+  },
+  "nvidia-budget/experiment-v4": {
+    "status": "CHANGE",
+    "applyWindow": [
+      "2026-12-16",
+      "2026-12-22"
+    ],
+    "counts": {
+      "UPDATE_PRESCRIPTION": 2,
+      "ADD_EXERCISE": 1
+    },
+    "problems": []
+  },
+  "nvidia-budget/compound:packed": {
+    "status": "CHANGE",
+    "applyWindow": [
+      "2026-12-16",
+      "2026-12-22"
+    ],
+    "counts": {
+      "MOVE_ITEM": 1,
+      "UPDATE_PRESCRIPTION": 1
+    },
+    "problems": []
+  },
+  "nvidia-budget/mixed_later_1w:packed": {
+    "status": "CHANGE",
+    "applyWindow": [
+      "2026-12-07",
+      "2026-12-13"
+    ],
+    "counts": {
+      "ADD_EXERCISE": 1
+    },
+    "problems": [
+      [
+        "ADD_EXERCISE",
+        "OUTSIDE_APPLY_WINDOW",
+        "2026-12-14"
+      ]
+    ]
+  },
+  "nvidia-budget/balanced_keep_2w:packed": {
+    "status": "NO_CHANGE",
+    "applyWindow": [
+      "2026-12-07",
+      "2026-12-20"
+    ],
+    "counts": {},
+    "problems": []
+  },
+  "nvidia-budget-coverage/experiment-raw": {
+    "status": "CHANGE",
+    "applyWindow": [
+      "2026-12-16",
+      "2026-12-22"
+    ],
+    "counts": {
+      "MOVE_ITEM": 1
+    },
+    "problems": []
+  },
+  "nvidia-budget-coverage/experiment-v1": {
+    "status": "CHANGE",
+    "applyWindow": [
+      "2026-12-16",
+      "2026-12-22"
+    ],
+    "counts": {
+      "MOVE_ITEM": 2,
+      "ADD_EXERCISE": 1
+    },
+    "problems": []
+  },
+  "nvidia-budget-coverage/experiment-v2": {
+    "status": "CHANGE",
+    "applyWindow": [
+      "2026-12-16",
+      "2026-12-22"
+    ],
+    "counts": {
+      "MOVE_ITEM": 1
+    },
+    "problems": []
+  },
+  "nvidia-budget-coverage/strength_overlap_1w:packed": {
+    "status": "CHANGE",
+    "applyWindow": [
+      "2026-12-07",
+      "2026-12-13"
+    ],
+    "counts": {
+      "UPDATE_PRESCRIPTION": 2,
+      "REMOVE_PLANNED_ITEM": 2,
+      "ADD_EXERCISE": 1
+    },
+    "problems": [
+      [
+        "REMOVE_PLANNED_ITEM",
+        "ITEM_REFERENCE_OR_STATE_MISMATCH",
+        "p22-01"
+      ],
+      [
+        "REMOVE_PLANNED_ITEM",
+        "ITEM_REFERENCE_OR_STATE_MISMATCH",
+        "p22-02"
+      ]
+    ]
+  },
+  "nvidia-budget-coverage/hypertrophy_gap_2w:packed": {
+    "status": "CHANGE",
+    "applyWindow": [
+      "2026-12-07",
+      "2026-12-20"
+    ],
+    "counts": {
+      "REMOVE_PLANNED_ITEM": 3,
+      "ADD_EXERCISE": 2
+    },
+    "problems": []
+  },
+  "nvidia-budget-coverage/badminton_overload_4w:packed": {
+    "status": "CHANGE",
+    "applyWindow": [
+      "2026-12-07",
+      "2027-01-03"
+    ],
+    "counts": {
+      "UPDATE_PRESCRIPTION": 1,
+      "REMOVE_PLANNED_ITEM": 1,
+      "REPLACE_EXERCISE": 7
+    },
+    "problems": [
+      [
+        "REPLACE_EXERCISE",
+        "ITEM_REFERENCE_OR_STATE_MISMATCH",
+        "p11-02"
+      ],
+      [
+        "REPLACE_EXERCISE",
+        "ITEM_REFERENCE_OR_STATE_MISMATCH",
+        "p13-01"
+      ],
+      [
+        "REPLACE_EXERCISE",
+        "ITEM_REFERENCE_OR_STATE_MISMATCH",
+        "p18-02"
+      ],
+      [
+        "REPLACE_EXERCISE",
+        "ITEM_REFERENCE_OR_STATE_MISMATCH",
+        "p20-01"
+      ]
+    ]
+  },
+  "nvidia-budget-coverage/mixed_uncovered_1w:packed": {
+    "status": "CHANGE",
+    "applyWindow": [
+      "2026-12-07",
+      "2026-12-13"
+    ],
+    "counts": {
+      "ADD_EXERCISE": 1
+    },
+    "problems": []
+  },
+  "coach-nvidia/short": {
+    "structuredSections": true
+  },
+  "coach-nvidia/coach": {
+    "structuredSections": true
+  }
+}

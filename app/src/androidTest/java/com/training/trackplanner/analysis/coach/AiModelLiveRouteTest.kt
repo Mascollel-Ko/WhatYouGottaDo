@@ -30,7 +30,7 @@ class AiModelLiveRouteTest {
             }
             assertEquals(null, selection.issue)
             store.select(selection.selection)
-            assertEquals(key, store.key())
+            assertTrue("The existing OpenRouter connection was preserved", store.key() == key)
             for (fixture in listOf(AiModelFixture.Short, AiModelFixture.Timeline)) {
                 val events = mutableListOf<AiCoachEvaluationEvent>()
                 val receipt = try {
