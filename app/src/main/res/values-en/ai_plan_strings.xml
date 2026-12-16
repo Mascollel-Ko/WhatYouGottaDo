@@ -4,9 +4,8 @@
     <string name="ai_plan_edit_window">Dates eligible for changes</string>
     <string name="ai_plan_dates">%1$s to %2$s</string>
     <string name="ai_plan_reference_window">AI reference period %1$s to %2$s</string>
-    <string name="ai_plan_consent">OpenRouter and Meta receive your workout summary, the next 28 days of scheduled workouts, and an exercise catalog to suggest adjustments. Personal names and free-text notes are excluded. Processing may take place abroad, and Meta publishes a retention period of up to 30 days. This shares the connected account’s free quota with AI Coach. Changes require separate approval.</string>
+    <string name="ai_plan_consent">To suggest adjustments, OpenRouter and Google AI Studio (Gemma 4 31B) receive the workout summary, the next 28 days of unconfirmed workouts, and a condensed exercise catalog. Names, account identifiers, medical information, and free-text notes are excluded. Processing may take place abroad. OpenRouter lists 55 days of provider retention. Terms for sending personal records are still under review. Plan changes require separate approval.</string>
     <string name="ai_plan_openrouter_policy">OpenRouter privacy policy</string>
-    <string name="ai_plan_meta_policy">Meta privacy policy</string>
     <string name="ai_plan_allow">Agree and evaluate</string>
     <string name="ai_plan_connected">OpenRouter account connected.</string>
     <string name="ai_plan_collecting">Collecting workout history and plans.</string>
@@ -46,7 +45,7 @@
     <string name="ai_plan_reason_prescription">Prescription or unit cannot be represented safely</string>
     <string name="ai_plan_reason_collision">Conflicting command or position</string>
     <string name="ai_plan_reason_no_effect">No effect</string>
-    <string name="ai_plan_ai_opinion">AI coaching opinion</string>
+    <string name="ai_plan_ai_opinion">Show AI coaching rationale</string>
     <string name="ai_plan_before">Before</string>
     <string name="ai_plan_after">After</string>
     <string name="ai_plan_row">%1$s · %2$s · %3$s · order %4$d</string>
@@ -58,4 +57,14 @@
     <string name="ai_plan_secondary_kg">Second load %1$s kg</string>
     <string name="ai_plan_rest">Rest %1$d s</string>
     <string name="ai_plan_undo_confirm">Confirm undo</string>
+    <string name="ai_plan_dose_days">Scheduled days %1$d → %2$d</string>
+    <string name="ai_plan_dose_kg">Recorded load range %1$s → %2$s kg</string>
+    <string name="ai_plan_dose_reps">Total planned reps %1$s → %2$s</string>
+    <string name="ai_plan_dose_seconds">Planned exercise time %1$s → %2$s sec</string>
+    <string name="ai_plan_dose_volume">Planned volume %1$s → %2$s kg·reps</string>
+    <string name="ai_plan_hide_opinion">Hide AI coaching rationale</string>
+    <string name="ai_plan_no_valid_change">No changes passed validation.</string>
+    <string name="ai_plan_opinion_limit">This is the opinion of the AI coach. Use the app comparison above for the dates and values that will apply.</string>
+    <string name="ai_plan_partial_explanation">Some commands were excluded. The comparison above shows what can be applied.</string>
+    <string name="ai_plan_repeated_prescription">%1$s · %2$s will have %3$d entries with the same prescription.</string>
 </resources>

@@ -1,0 +1,7 @@
+"case","metaHttp","metaInputTokens","metaOutputTokens","metaMs","metaCostUsd","gemmaRequestBytes","gemmaFirstHttp","gemmaSecondHttp","gemmaElapsedMs1","gemmaElapsedMs2","gemmaError","gemmaInputTokens","gemmaOutputTokens","gemmaCostUsd"
+"badminton_overload_4w","200","41574","2669","13159","0","138413","429","429","354","481","http_429:chat/completions:upstream_provider_shared_pool",,,
+"balanced_keep_2w","200","43112","977","8074","0","143266","429","429","284","241","http_429:chat/completions:upstream_provider_shared_pool",,,
+"hypertrophy_gap_2w","200","42289","1761","9527","0","140892","429","429","274","283","http_429:chat/completions:upstream_provider_shared_pool",,,
+"mixed_later_1w","200","43179","725","5687","0","143494","429","429","494","285","http_429:chat/completions:upstream_provider_shared_pool",,,
+"mixed_uncovered_1w","200","43127","1053","7165","0","143334","429","429","546","276","http_429:chat/completions:upstream_provider_shared_pool",,,
+"strength_overlap_1w","200","42273","731","5144","0","141129","429","429","552","508","http_429:chat/completions:upstream_provider_shared_pool",,,

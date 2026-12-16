@@ -172,55 +172,31 @@ internal class AiPlanStore(
         }
     }
 
-    suspend fun hasUndo(today: LocalDate): Boolean = withContext(Dispatchers.IO) {
-        val (_, journal) = latest() ?: return@withContext false
-        !journal.undone && journal.epoch == meta.value(AI_PLAN_RESTORE_EPOCH) &&
-            (journal.before + journal.after).all { LocalDate.parse(it.entry.date) > today }
+    suspend fun hasUndo(): Boolean = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            val journal = latest()?.second ?: return@withTransaction false
+            try {
+                verifyUndo(journal)
+                true
+            } catch (_: AiPlanConflict) {
+                false
+            }
+        }
     }
 
-    suspend fun undo(today: LocalDate) = withContext(Dispatchers.IO) {
+    suspend fun undo() = withContext(Dispatchers.IO) {
         val (key, visible) = latest() ?: throw AiPlanConflict()
         val dates = (visible.before + visible.after).map { it.entry.date }
         db.withCloudRevision(CloudMutationScope.aiPlan(dates)) {
             val (currentKey, journal) = latest() ?: throw AiPlanConflict()
-            if (key != currentKey || visible != journal || journal.undone ||
-                journal.epoch != meta.value(AI_PLAN_RESTORE_EPOCH) ||
-                dates.any { LocalDate.parse(it) <= today }) throw AiPlanConflict()
+            if (key != currentKey || visible != journal) throw AiPlanConflict()
+            val (missingTracks, missingApplications) = verifyUndo(journal)
             val before = journal.before.associateBy { it.entry.id }
             val after = journal.after.associateBy { it.entry.id }
-            for ((id, expected) in after) if (row(id) != expected) throw AiPlanConflict()
-            for (id in before.keys - after.keys) if (workout.findEntryById(id) != null) throw AiPlanConflict()
-            val suggestions = progression.suggestions()
-            val audited = journal.pending.map { it.id }.toSet()
-            val affected = before.keys + after.keys
-            val tracks = progression.tracks().associateBy { it.id }
-            val applications = progression.applications().associateBy { it.id }
-            val relevantTracks = journal.tracks.map { it.id }.toSet()
-            val affectedProgramKeys = before.values.mapNotNull { it.link?.sourceProgramStableKey }.toSet()
-            val remainingProgramKeys = db.programDao().allPrograms().map { it.stableKey }.filter { it in affectedProgramKeys }.toSet()
-            val bindings = progression.items().filter { it.trackId in relevantTracks }.sortedBy { it.programItemId }
-            if (journal.tracks.any { tracks[it.id]?.let { live -> live != it } == true } ||
-                journal.applications.any { applications[it.id]?.let { live -> live != it } == true } ||
-                journal.existingProgramKeys != remainingProgramKeys || journal.templateBindings != bindings ||
-                suggestions.filter { it.id in audited }.sortedBy { it.id } != journal.pendingAfter.sortedBy { it.id } ||
-                suggestions.any {
-                    it.id !in audited && (it.sourceEntryId in affected || it.targetEntryId in affected ||
-                        it.trackId in relevantTracks) && it.resolution == ProgressionResolution.PENDING
-                }
-            ) throw AiPlanConflict()
-
-            for ((date, original) in before.values.groupBy { it.entry.date }) {
-                val neighbors = workout.entriesWithSets(date).filter { it.entry.id !in affected }
-                if (original.any { row ->
-                    val previous = after[row.entry.id]?.entry
-                    (previous?.date != date || previous.displayOrder != row.entry.displayOrder) &&
-                        neighbors.any { it.entry.displayOrder == row.entry.displayOrder }
-                }) throw AiPlanConflict()
-            }
             // Startup and export can prune a now-unused application or track.
             // Restore only the archived parents after checking template and rule changes.
-            journal.tracks.filter { it.id !in tracks }.forEach { progression.putTrack(it) }
-            journal.applications.filter { it.id !in applications }.forEach { progression.putApplication(it) }
+            missingTracks.forEach { progression.putTrack(it) }
+            missingApplications.forEach { progression.putApplication(it) }
             for (id in after.keys - before.keys) remove(id)
             for ((id, original) in before) {
                 val changed = after[id]
@@ -235,6 +211,42 @@ internal class AiPlanStore(
             journal.pending.forEach { progression.putSuggestion(it) }
             meta.upsert(AppMeta(JOURNAL + key, gson.toJson(journal.copy(undone = true))))
         }
+    }
+
+    private suspend fun verifyUndo(journal: AiPlanJournal): Pair<List<ProgramProgressionTrack>, List<ProgramApplication>> {
+        if (journal.undone || journal.epoch != meta.value(AI_PLAN_RESTORE_EPOCH)) throw AiPlanConflict()
+        val before = journal.before.associateBy { it.entry.id }
+        val after = journal.after.associateBy { it.entry.id }
+        for ((id, expected) in after) if (expected.protected || row(id) != expected) throw AiPlanConflict()
+        for (id in before.keys - after.keys) if (workout.findEntryById(id) != null) throw AiPlanConflict()
+        val suggestions = progression.suggestions()
+        val audited = journal.pending.map { it.id }.toSet()
+        val affected = before.keys + after.keys
+        val tracks = progression.tracks().associateBy { it.id }
+        val applications = progression.applications().associateBy { it.id }
+        val relevantTracks = journal.tracks.map { it.id }.toSet()
+        val affectedProgramKeys = before.values.mapNotNull { it.link?.sourceProgramStableKey }.toSet()
+        val remainingProgramKeys = db.programDao().allPrograms().map { it.stableKey }.filter { it in affectedProgramKeys }.toSet()
+        val bindings = progression.items().filter { it.trackId in relevantTracks }.sortedBy { it.programItemId }
+        if (journal.tracks.any { tracks[it.id]?.let { live -> live != it } == true } ||
+            journal.applications.any { applications[it.id]?.let { live -> live != it } == true } ||
+            journal.existingProgramKeys != remainingProgramKeys || journal.templateBindings != bindings ||
+            suggestions.filter { it.id in audited }.sortedBy { it.id } != journal.pendingAfter.sortedBy { it.id } ||
+            suggestions.any {
+                it.id !in audited && (it.sourceEntryId in affected || it.targetEntryId in affected ||
+                    it.trackId in relevantTracks && it.resolution == ProgressionResolution.PENDING)
+            }
+        ) throw AiPlanConflict()
+
+        for ((date, original) in before.values.groupBy { it.entry.date }) {
+            val neighbors = workout.entriesWithSets(date).filter { it.entry.id !in affected }
+            if (original.any { row ->
+                val previous = after[row.entry.id]?.entry
+                (previous?.date != date || previous.displayOrder != row.entry.displayOrder) &&
+                    neighbors.any { it.entry.displayOrder == row.entry.displayOrder }
+            }) throw AiPlanConflict()
+        }
+        return journal.tracks.filter { it.id !in tracks } to journal.applications.filter { it.id !in applications }
     }
 
     private suspend fun latest(): Pair<String, AiPlanJournal>? {

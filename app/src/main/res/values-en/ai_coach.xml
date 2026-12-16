@@ -17,13 +17,12 @@
     <string name="ai_coach_cancel">Cancel</string>
     <string name="ai_coach_close">Close</string>
     <string name="ai_coach_consent_title">Send a summary to external AI</string>
-    <string name="ai_coach_consent_transfer">To generate coaching, the app sends a summary of the selected workouts, training metrics, and goals to OpenRouter and Meta, the provider of Muse Ember 1.1. Processing may take place abroad, including in the US. The exercise summary excludes names, email, account identifiers, credentials, medical information, free-form notes, and raw Health Connect data.</string>
-    <string name="ai_coach_consent_retention">According to OpenRouter’s provider policy, Meta generally retains requests and responses for 30 days to provide the service and for safety and abuse review. Meta does not use data from this route to train its models.</string>
+    <string name="ai_coach_consent_transfer">To generate coaching, the app sends a summary of selected workouts, training metrics, and goals to OpenRouter and Google AI Studio (Gemma 4 31B). Processing may take place abroad, including in the US. The summary excludes names, email, account identifiers, credentials, medical information, free-text notes, and raw Health Connect data.</string>
+    <string name="ai_coach_consent_retention">OpenRouter lists 55 days of retention for Google AI Studio and says its public endpoints do not use requests or responses sent with OpenRouter credentials for model training. The terms for sending personal workout records to this free Gemma endpoint are still under review.</string>
     <string name="ai_coach_consent_openrouter">OpenRouter keeps request statistics. It does not store request and response content by default. If you opt in to content logging or product improvement on your account, OpenRouter’s policy applies.</string>
     <string name="ai_coach_consent_choice">Consent is optional. Withdraw it in the AI coach’s OpenRouter connection settings to stop future sharing of workout summaries.</string>
     <string name="ai_coach_privacy">OpenRouter privacy policy</string>
-    <string name="ai_coach_provider_policy">Provider retention and training policy</string>
-    <string name="ai_coach_meta_privacy">Meta privacy policy</string>
+    <string name="ai_coach_provider_policy">Google AI Studio retention and training policy</string>
     <string name="ai_coach_privacy_settings">OpenRouter privacy settings</string>
     <string name="ai_coach_agree">Agree and continue</string>
     <string name="ai_coach_connecting">Complete the connection in your browser.</string>
@@ -59,7 +58,7 @@
     <string name="ai_coach_error_auth_key_response">OpenRouter did not return a usable personal key. Reconnect your account.</string>
     <string name="ai_coach_error_auth_key_storage">The app could not securely save your key. Unlock this device and reconnect.</string>
     <string name="ai_coach_error_auth_key_readback">The app could not read back the saved key. Reconnect your account.</string>
-    <string name="ai_coach_error_free">The free Meta route is unavailable. Service status and your OpenRouter privacy and provider settings can affect availability.</string>
+    <string name="ai_coach_error_free">The Gemma free route is unavailable. Check whether free access has ended or service status or account restrictions are affecting access.</string>
     <string name="ai_coach_error_free_account">To prevent unexpected provider charges, AI coaching only uses the free route with an account on OpenRouter’s Free plan.</string>
     <string name="ai_coach_error_privacy">This free model is unavailable to your OpenRouter account. Your privacy and provider settings apply.</string>
     <string name="ai_coach_error_records">There are not enough workout records for coaching yet.</string>
@@ -79,11 +78,15 @@
     <string name="ai_coach_error_result_storage">The AI assessment could not be saved to this device.</string>
     <string name="ai_coach_evaluation_diagnostics">Assessment diagnostics</string>
     <string name="ai_coach_free_usage">OpenRouter account free usage (UTC)\nLimit %1$d · Used %2$d · Remaining %3$d</string>
-    <string name="ai_coach_free_model">OpenRouter free model</string>
+    <string name="ai_coach_free_model">Gemma 4 31B · Google AI Studio free route</string>
     <string name="ai_coach_retry_at">Try again at %1$s</string>
     <string name="ai_coach_error_rate_daily">Your OpenRouter account has used its daily free allowance.</string>
     <string name="ai_coach_error_rate_minute">You reached OpenRouter’s per-minute limit for free models. Try again shortly.</string>
     <string name="ai_coach_error_rate_provider">The model provider is busy. Try again shortly.</string>
     <string name="ai_coach_diagnosis">Diagnosis</string>
     <string name="ai_coach_improvement">Improvement</string>
+    <string name="ai_coach_google_terms">Direct Google AI Studio terms</string>
+    <string name="ai_coach_model_context">The full workout data exceeds the input limit of the available free route.</string>
+    <string name="ai_coach_model_retired">This free Gemma route has ended.</string>
+    <string name="ai_coach_privacy_pending">Sharing personal workout records is paused while we verify the Gemma 4 31B data terms.</string>
 </resources>

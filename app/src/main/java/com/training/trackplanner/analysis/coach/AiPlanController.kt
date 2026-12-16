@@ -44,7 +44,7 @@ internal class AiPlanController(
         if (mutable.value.busy) return
         scope.launch {
             val consent = withContext(Dispatchers.IO) { runCatching { account.hasPlanConsent() }.getOrDefault(false) }
-            val undo = runCatching { data.hasUndo(LocalDate.now()) }.getOrDefault(false)
+            val undo = runCatching { data.hasUndo() }.getOrDefault(false)
             mutable.update { it.copy(hasUndo = undo, hasConsent = consent) }
         }
     }
@@ -61,6 +61,7 @@ internal class AiPlanController(
             mutable.update { it.copy(stage = AiPlanStage.Connect) }
             return@start
         }
+        remote.requireInputAllowed()
         val allowed = withContext(Dispatchers.IO) {
             if (consent) account.setPlanConsent(true)
             account.hasPlanConsent()
@@ -102,7 +103,7 @@ internal class AiPlanController(
     }
 
     fun undo() = start(AiPlanStage.Restoring) {
-        data.undo(LocalDate.now())
+        data.undo()
         mutable.update { it.copy(stage = AiPlanStage.Restored, hasUndo = false, preview = null) }
     }
 

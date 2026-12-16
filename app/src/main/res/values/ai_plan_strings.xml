@@ -4,9 +4,8 @@
     <string name="ai_plan_edit_window">변경 대상 기간</string>
     <string name="ai_plan_dates">%1$s ~ %2$s</string>
     <string name="ai_plan_reference_window">AI 참고 기간 %1$s ~ %2$s</string>
-    <string name="ai_plan_consent">OpenRouter와 Meta에 실제 운동 요약, 향후 28일의 미확정 운동 계획, 간소화된 운동 정보를 전송해 조율안을 받습니다. 개인 이름과 자유 입력 메모는 전송하지 않습니다. 데이터는 국외에서 처리될 수 있으며 Meta의 공개 보존 기간은 최대 30일입니다. 연결 계정의 무료 요청 한도를 기존 AI 코치와 함께 사용합니다. 계획은 별도로 승인해야 변경됩니다.</string>
+    <string name="ai_plan_consent">조율안을 만들기 위해 실제 운동 요약, 향후 28일의 미확정 운동 계획과 간소화된 운동 정보를 OpenRouter와 Google AI Studio(Gemma 4 31B)에 보냅니다. 이름·계정 식별자·의료정보·자유 입력 메모는 제외하며 국외에서 처리될 수 있습니다. OpenRouter가 공개한 제공자 보존 기간은 55일입니다. 이 경로의 개인 기록 처리 조건은 확인 중입니다. 계획 반영에는 별도 승인이 필요합니다.</string>
     <string name="ai_plan_openrouter_policy">OpenRouter 개인정보 처리방침</string>
-    <string name="ai_plan_meta_policy">Meta 개인정보 처리방침</string>
     <string name="ai_plan_allow">동의하고 평가받기</string>
     <string name="ai_plan_connected">OpenRouter 계정이 연결되었습니다.</string>
     <string name="ai_plan_collecting">운동 기록과 계획을 취합하고 있습니다.</string>
@@ -46,7 +45,7 @@
     <string name="ai_plan_reason_prescription">기록 단위나 처방을 안전하게 표현할 수 없음</string>
     <string name="ai_plan_reason_collision">다른 변경 또는 순서와 충돌</string>
     <string name="ai_plan_reason_no_effect">실제 변화 없음</string>
-    <string name="ai_plan_ai_opinion">AI 코칭 의견</string>
+    <string name="ai_plan_ai_opinion">AI 판단 이유 보기</string>
     <string name="ai_plan_before">변경 전</string>
     <string name="ai_plan_after">변경 후</string>
     <string name="ai_plan_row">%1$s · %2$s · %3$s · 순서값 %4$d</string>
@@ -58,4 +57,14 @@
     <string name="ai_plan_secondary_kg">두 번째 중량 %1$s kg</string>
     <string name="ai_plan_rest">휴식 %1$d초</string>
     <string name="ai_plan_undo_confirm">되돌리기 확인</string>
+    <string name="ai_plan_dose_days">운동 예정일 %1$d일 → %2$d일</string>
+    <string name="ai_plan_dose_kg">기록 중량 범위 %1$s → %2$s kg</string>
+    <string name="ai_plan_dose_reps">예정 반복 합계 %1$s → %2$s회</string>
+    <string name="ai_plan_dose_seconds">예정 운동 시간 %1$s → %2$s초</string>
+    <string name="ai_plan_dose_volume">예정 중량 볼륨 %1$s → %2$s kg·회</string>
+    <string name="ai_plan_hide_opinion">AI 판단 이유 접기</string>
+    <string name="ai_plan_no_valid_change">검증을 통과해 적용할 수 있는 변경이 없습니다.</string>
+    <string name="ai_plan_opinion_limit">AI가 작성한 의견입니다. 적용되는 날짜와 수치는 위의 앱 비교를 확인해 주세요.</string>
+    <string name="ai_plan_partial_explanation">일부 명령이 제외됐습니다. 위 비교는 적용 가능한 변경만 반영합니다.</string>
+    <string name="ai_plan_repeated_prescription">%1$s · %2$s의 동일 처방이 %3$d건으로 늘어납니다.</string>
 </resources>

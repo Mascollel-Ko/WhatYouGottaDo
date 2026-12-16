@@ -1,0 +1,145 @@
+[
+  {
+    "case": "badminton_overload_4w",
+    "attempt": 1,
+    "startedAt": "2026-12-16T17:40:31.018433+09:00",
+    "requestedModel": "google/gemma-4-31b-it:free",
+    "requestBodyBytes": 138413,
+    "state": "failed",
+    "errorType": "http_429:chat/completions",
+    "elapsedMs": 354,
+    "httpStatus": 429
+  },
+  {
+    "case": "badminton_overload_4w",
+    "attempt": 2,
+    "startedAt": "2026-12-16T17:47:49.051187+09:00",
+    "requestedModel": "google/gemma-4-31b-it:free",
+    "requestBodyBytes": 138413,
+    "state": "failed",
+    "errorType": "http_429:chat/completions:upstream_provider_shared_pool",
+    "elapsedMs": 481,
+    "httpStatus": 429
+  },
+  {
+    "case": "balanced_keep_2w",
+    "attempt": 1,
+    "startedAt": "2026-12-16T17:40:32.314877+09:00",
+    "requestedModel": "google/gemma-4-31b-it:free",
+    "requestBodyBytes": 143266,
+    "state": "failed",
+    "errorType": "http_429:chat/completions",
+    "elapsedMs": 284,
+    "httpStatus": 429
+  },
+  {
+    "case": "balanced_keep_2w",
+    "attempt": 2,
+    "startedAt": "2026-12-16T17:47:50.122136+09:00",
+    "requestedModel": "google/gemma-4-31b-it:free",
+    "requestBodyBytes": 143266,
+    "state": "failed",
+    "errorType": "http_429:chat/completions:upstream_provider_shared_pool",
+    "elapsedMs": 241,
+    "httpStatus": 429
+  },
+  {
+    "case": "hypertrophy_gap_2w",
+    "attempt": 1,
+    "startedAt": "2026-12-16T17:40:33.286872+09:00",
+    "requestedModel": "google/gemma-4-31b-it:free",
+    "requestBodyBytes": 140892,
+    "state": "failed",
+    "errorType": "http_429:chat/completions",
+    "elapsedMs": 274,
+    "httpStatus": 429
+  },
+  {
+    "case": "hypertrophy_gap_2w",
+    "attempt": 2,
+    "startedAt": "2026-12-16T17:47:51.015393+09:00",
+    "requestedModel": "google/gemma-4-31b-it:free",
+    "requestBodyBytes": 140892,
+    "state": "failed",
+    "errorType": "http_429:chat/completions:upstream_provider_shared_pool",
+    "elapsedMs": 283,
+    "httpStatus": 429
+  },
+  {
+    "case": "mixed_later_1w",
+    "attempt": 1,
+    "startedAt": "2026-12-16T17:40:34.245234+09:00",
+    "requestedModel": "google/gemma-4-31b-it:free",
+    "requestBodyBytes": 143494,
+    "state": "failed",
+    "errorType": "http_429:chat/completions",
+    "elapsedMs": 494,
+    "httpStatus": 429
+  },
+  {
+    "case": "mixed_later_1w",
+    "attempt": 2,
+    "startedAt": "2026-12-16T17:47:51.978119+09:00",
+    "requestedModel": "google/gemma-4-31b-it:free",
+    "requestBodyBytes": 143494,
+    "state": "failed",
+    "errorType": "http_429:chat/completions:upstream_provider_shared_pool",
+    "elapsedMs": 285,
+    "httpStatus": 429
+  },
+  {
+    "case": "mixed_uncovered_1w",
+    "attempt": 1,
+    "startedAt": "2026-12-16T17:40:35.515088+09:00",
+    "requestedModel": "google/gemma-4-31b-it:free",
+    "requestBodyBytes": 143334,
+    "state": "failed",
+    "errorType": "http_429:chat/completions",
+    "elapsedMs": 546,
+    "httpStatus": 429
+  },
+  {
+    "case": "mixed_uncovered_1w",
+    "attempt": 2,
+    "startedAt": "2026-12-16T17:47:52.913864+09:00",
+    "requestedModel": "google/gemma-4-31b-it:free",
+    "requestBodyBytes": 143334,
+    "state": "failed",
+    "errorType": "http_429:chat/completions:upstream_provider_shared_pool",
+    "elapsedMs": 276,
+    "httpStatus": 429
+  },
+  {
+    "case": "strength_overlap_1w",
+    "attempt": 1,
+    "startedAt": "2026-12-16T17:40:37.338451+09:00",
+    "requestedModel": "google/gemma-4-31b-it:free",
+    "requestBodyBytes": 141129,
+    "state": "failed",
+    "errorType": "http_429:chat/completions",
+    "elapsedMs": 552,
+    "httpStatus": 429
+  },
+  {
+    "case": "strength_overlap_1w",
+    "attempt": 2,
+    "startedAt": "2026-12-16T17:47:53.934175+09:00",
+    "requestedModel": "google/gemma-4-31b-it:free",
+    "requestBodyBytes": 141129,
+    "state": "failed",
+    "errorType": "http_429:chat/completions:upstream_provider_shared_pool",
+    "elapsedMs": 508,
+    "httpStatus": 429
+  },
+  {
+    "case": "strength_overlap_1w",
+    "attempt": 3,
+    "startedAt": "2026-12-16T17:54:41.2477+09:00",
+    "requestedModel": "google/gemma-4-31b-it:free",
+    "requestBodyBytes": 141129,
+    "state": "failed",
+    "errorType": "http_429:chat/completions:upstream_provider_shared_pool",
+    "elapsedMs": 261,
+    "httpStatus": 429
+  }
+]

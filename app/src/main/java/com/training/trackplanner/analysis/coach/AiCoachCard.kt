@@ -127,8 +127,8 @@ internal fun AiCoachConsentDialog(
                 TextButton(onClick = { onOpenPolicy(AiCoachPrivacyPolicy.PROVIDER_POLICY) }) {
                     Text(stringResource(R.string.ai_coach_provider_policy))
                 }
-                TextButton(onClick = { onOpenPolicy(AiCoachPrivacyPolicy.META_PRIVACY) }) {
-                    Text(stringResource(R.string.ai_coach_meta_privacy))
+                TextButton(onClick = { onOpenPolicy(AiCoachPrivacyPolicy.GOOGLE_TERMS) }) {
+                    Text(stringResource(R.string.ai_coach_google_terms))
                 }
             }
         },
@@ -139,6 +139,16 @@ internal fun AiCoachConsentDialog(
 
 internal fun openWeb(context: Context, address: String) {
     context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(address)))
+}
+
+@Composable
+internal fun AiCoachProviderNotice() {
+    if (AiCoachPrivacyPolicy.PERSONAL_DATA_ALLOWED) return
+    val context = LocalContext.current
+    Text(stringResource(R.string.ai_coach_privacy_pending), style = MaterialTheme.typography.bodySmall)
+    TextButton(onClick = { openWeb(context, AiCoachPrivacyPolicy.PROVIDER_POLICY) }) {
+        Text(stringResource(R.string.ai_coach_provider_policy))
+    }
 }
 
 @Composable
@@ -177,6 +187,7 @@ internal fun AiCoachCard(
                 TextButton(onClick = { details = true }) { Text(stringResource(R.string.ai_coach_details)) }
             }
             Text(stringResource(R.string.ai_coach_disclosure), style = MaterialTheme.typography.bodySmall)
+            AiCoachProviderNotice()
             Text(stringResource(if (state.connected) R.string.ai_coach_connected else R.string.ai_coach_disconnected),
                 style = MaterialTheme.typography.bodySmall)
             if (state.connected) {
@@ -448,8 +459,11 @@ private fun domainLabel(domain: AiInsightDomain): String = stringResource(when (
 internal fun errorLabel(error: AiCoachError): Int = when (error) {
     AiCoachError.Account -> R.string.ai_coach_error_account
     AiCoachError.FreeUnavailable -> R.string.ai_coach_error_free
+    AiCoachError.ModelRetired -> R.string.ai_coach_model_retired
+    AiCoachError.ModelContext -> R.string.ai_coach_model_context
     AiCoachError.FreeAccountRequired -> R.string.ai_coach_error_free_account
     AiCoachError.PrivacyUnavailable -> R.string.ai_coach_error_privacy
+    AiCoachError.ProviderPrivacyPending -> R.string.ai_coach_privacy_pending
     AiCoachError.NoRecords -> R.string.ai_coach_error_records
     AiCoachError.InputRejected -> R.string.ai_coach_error_input
     AiCoachError.RateLimit -> R.string.ai_coach_error_rate

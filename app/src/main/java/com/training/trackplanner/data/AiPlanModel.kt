@@ -1,5 +1,6 @@
 package com.training.trackplanner.data
 
+import com.training.trackplanner.analysis.strengthperformance.StrengthLoadSemantics
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -70,6 +71,51 @@ internal data class AiPlanWeek(
     val qualityDirectCapabilitySets: Map<String, Int>
 )
 
+internal data class AiPlanDose(
+    val days: Int, val reps: Int?, val seconds: Int?, val loadRange: ClosedFloatingPointRange<Double>?,
+    val volumeKgReps: Double?
+)
+
+internal data class AiPlanRepeatedPrescription(val date: String, val exercise: String, val count: Int)
+
+internal fun AiPlanPreview.repeatedPrescriptions(): List<AiPlanRepeatedPrescription> {
+    fun groups(rows: List<AiPlanRow>) = rows.filterNot { it.protected }.groupBy { row ->
+        val sets = row.sets.map { set ->
+            AiPlanSet(set.reps, set.seconds, set.weightKg, set.secondaryWeightKg,
+                set.restSecondsOverride ?: row.entry.restSeconds, set.loadState) to set.targetRpeMin
+        }
+        Triple(row.entry.date, row.entry.exerciseStableKey, sets)
+    }
+    val previous = groups(data.rows)
+    return groups(rows).mapNotNull { (key, items) ->
+        if (items.size <= maxOf(1, previous[key].orEmpty().size)) null
+        else AiPlanRepeatedPrescription(key.first, items.first().entry.exerciseName, items.size)
+    }
+}
+
+/** Planned quantities per exercise. Volume is available only for a fully specified comparable external load. */
+internal fun aiPlanDoses(
+    rows: List<AiPlanRow>, exercises: Map<String, AiPlanExercise>, start: String, end: String
+): Map<String, AiPlanDose> = rows.filter { it.entry.date in start..end }.groupBy { it.entry.exerciseStableKey }
+    .mapNotNull { (key, items) ->
+        val profile = exercises[key] ?: return@mapNotNull null
+        val planned = items.filter { row -> row.sets.any { !it.confirmed } }
+        val sets = planned.flatMap { it.sets.filterNot(WorkoutSet::confirmed) }
+        if (sets.isEmpty()) return@mapNotNull null
+        val loads = sets.filter { it.loadState in setOf(ProgramLoadState.EXPLICIT_LOAD, ProgramLoadState.REAL_ZERO_LOAD) }
+        val comparable = StrengthLoadSemantics.entries.any { it.name == profile.load && it.rawLoadIsResolvedMechanicalLoad }
+        val volume = if (comparable && loads.size == sets.size && sets.all { it.reps > 0 }) {
+            sets.sumOf { it.weightKg * it.reps }
+        } else null
+        profile.ref to AiPlanDose(
+            planned.map { it.entry.date }.distinct().size,
+            sets.sumOf { it.reps }.takeIf { it > 0 },
+            sets.sumOf { it.seconds }.takeIf { it > 0 },
+            loads.takeIf { it.isNotEmpty() }?.let { it.minOf(WorkoutSet::weightKg)..it.maxOf(WorkoutSet::weightKg) },
+            volume
+        )
+    }.toMap()
+
 /** Counts scheduled exposure. Prescribed effort does not constitute measured stimulus. */
 internal fun aiPlanWeeks(window: AiPlanWindow, rows: List<AiPlanRow>, exercises: List<AiPlanExercise>): List<AiPlanWeek> {
     val catalog = exercises.associateBy { it.key }
@@ -112,23 +158,41 @@ internal object AiPlanSimulation {
         var nextId = -1L
         val rejected = mutableListOf<AiPlanExcluded>()
         val catalog = data.exercises.associateBy { it.ref }
-        val touched = mutableSetOf<Long>()
-        for ((_, batch) in answer.commands.groupBy { it.batch }) {
+        for (batch in relatedBatches(answer.commands)) {
             val draft = current.toMutableMap()
-            val targetIds = mutableSetOf<Long>()
 
             try {
-                for (command in batch) {
+                val byItem = batch.filter { it.itemRef != null }.groupBy { it.itemRef }
+                for (commands in byItem.values) {
+                    val kinds = commands.map { it.type }
+                    check(kinds.distinct().size == kinds.size, AiPlanIssue.COLLISION)
+                    check(kinds.size == 1 || kinds.none {
+                        it == AiPlanType.REMOVE_PLANNED_ITEM || it == AiPlanType.REPLACE_EXERCISE
+                    }, AiPlanIssue.COLLISION)
+                    check(commands.mapNotNull { it.newOrder }.distinct().size <= 1, AiPlanIssue.COLLISION)
+                }
+                val order = mutableListOf<Pair<Long, Int>>()
+                for (command in batch.sortedBy { it.type != AiPlanType.MOVE_ITEM }) {
                     val target = command.itemRef?.let(data.aliases::get)
-                    check(target == null || target !in touched && targetIds.add(target), AiPlanIssue.COLLISION)
-                    apply(data, draft, command, target, catalog, nextId--)
+                    val rowId = apply(data, original, draft, command, target, catalog, nextId--)
+                    command.newOrder?.let { order += checkNotNull(rowId) to it }
+                }
+                for ((id, position) in order.distinct()) {
+                    reorder(draft, draft.getValue(id), position)
                 }
                 check(draft != current, AiPlanIssue.NO_EFFECT)
                 current = draft
-                touched += targetIds
             } catch (failure: Blocked) {
                 rejected += batch.map { AiPlanExcluded(it, failure.issue) }
             }
+        }
+        val finalChain = data.crossing.mapNotNull { (link, date) ->
+            if (link.entryId !in original) link to date
+            else current[link.entryId]?.let { link to it.entry.date }
+        }
+        current = current.mapValues { (id, row) ->
+            if (original[id]?.entry?.date == row.entry.date || row.link == null) row
+            else row.copy(link = movedLink(row, row.entry.date, finalChain))
         }
         val changes = (original.keys + current.keys).mapNotNull { id ->
             val before = original[id]
@@ -151,17 +215,30 @@ internal object AiPlanSimulation {
         return AiPlanPreview(answer.requestId, data, answer, current.values.toList(), changes, rejected, pending)
     }
 
+    private fun relatedBatches(commands: List<AiPlanCommand>): List<List<AiPlanCommand>> {
+        val groups = mutableListOf<List<AiPlanCommand>>()
+        for (batch in commands.groupBy { it.batch }.values) {
+            val refs = batch.mapNotNull { it.itemRef }.toSet()
+            val matches = groups.filter { group -> group.any { it.itemRef in refs } }
+            val first = matches.firstOrNull()?.let(groups::indexOf) ?: groups.size
+            groups.removeAll(matches.toSet())
+            groups.add(first, (matches.flatten() + batch).sortedBy(commands::indexOf))
+        }
+        return groups
+    }
+
     private fun apply(
-        data: AiPlanData, draft: MutableMap<Long, AiPlanRow>, command: AiPlanCommand, target: Long?,
+        data: AiPlanData, original: Map<Long, AiPlanRow>, draft: MutableMap<Long, AiPlanRow>,
+        command: AiPlanCommand, target: Long?,
         catalog: Map<String, AiPlanExercise>, newId: Long
-    ) {
+    ): Long? {
         val kind = command.type
         check(data.window.allows(command.date) && (command.toDate?.let(data.window::allows) ?: true), AiPlanIssue.RANGE)
         val before = target?.let(draft::get)
         if (kind == AiPlanType.ADD_EXERCISE) {
             check(command.itemRef == null, AiPlanIssue.IDENTITY)
         } else {
-            check(before != null && before.entry.date == command.date &&
+            check(before != null && (before.entry.date == command.date || target?.let(original::get)?.entry?.date == command.date) &&
                 before.entry.exerciseStableKey == catalog[command.stableKey]?.key, AiPlanIssue.IDENTITY)
             check(before?.protected == false, AiPlanIssue.PROTECTED)
         }
@@ -177,13 +254,11 @@ internal object AiPlanSimulation {
         if (kind == AiPlanType.REPLACE_EXERCISE) check(profile.key != before?.entry?.exerciseStableKey, AiPlanIssue.IDENTITY)
         if (kind == AiPlanType.REMOVE_PLANNED_ITEM) {
             draft.remove(target)
-            return
+            return null
         }
-        val date = command.toDate ?: command.date
+        val date = command.toDate ?: before?.entry?.date ?: command.date
         if (kind == AiPlanType.MOVE_ITEM) check(date != command.date, AiPlanIssue.NO_EFFECT)
         val row = if (creates) {
-            check(draft.values.none { it.entry.date == date && it.entry.exerciseStableKey == profile.key &&
-                it.entry.id != target }, AiPlanIssue.COLLISION)
             val position = before?.entry?.displayOrder ?: appendOrder(draft, date)
             val entry = WorkoutEntry(id = newId, date = date, exerciseStableKey = profile.key,
                 exerciseName = profile.localName, category = profile.category, displayOrder = position,
@@ -194,17 +269,17 @@ internal object AiPlanSimulation {
         } else {
             val old = checkNotNull(before)
             val sets = if (writesSets) applySets(old.entry.id, profile, old, command.sets, true) else old.sets
-            val link = if (kind == AiPlanType.MOVE_ITEM) movedLink(old, date, data.crossing) else old.link
+            val link = old.link
             val changedLink = if (writesSets && link?.anchorSetIndex?.let { it > sets.size } == true) {
                 link.copy(needsReview = true)
             } else link
             old.copy(entry = old.entry.copy(date = date, displayOrder =
-                if (date == command.date) old.entry.displayOrder else appendOrder(draft, date)),
+                if (date == old.entry.date) old.entry.displayOrder else appendOrder(draft, date)),
                 sets = sets, link = changedLink,
                 prescriptions = if (writesSets && changedLink != null) currentPrescriptions(old, sets) else old.prescriptions)
         }
         draft[row.entry.id] = row
-        if (command.newOrder != null) reorder(draft, row, command.newOrder)
+        return row.entry.id
     }
 
     private fun appendOrder(rows: Map<Long, AiPlanRow>, date: String): Int {

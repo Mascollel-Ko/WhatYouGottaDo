@@ -41,6 +41,9 @@ import com.training.trackplanner.data.AiPlanRow
 import com.training.trackplanner.data.AiPlanWindow
 import com.training.trackplanner.data.ProgramLoadState
 import com.training.trackplanner.data.aiPlanWeeks
+import com.training.trackplanner.data.aiPlanDoses
+import com.training.trackplanner.data.AiPlanDose
+import com.training.trackplanner.data.repeatedPrescriptions
 import java.time.LocalDate
 import java.time.ZoneId
 import java.text.NumberFormat
@@ -85,14 +88,15 @@ private fun AiPlanDialog(controller: AiPlanController, account: AiCoachControlle
                     Text(stringResource(R.string.ai_plan_edit_window))
                     Text(stringResource(R.string.ai_plan_dates, window.start.toString(), window.end.toString()))
                     Text(stringResource(R.string.ai_plan_reference_window, window.start.toString(), window.referenceEnd.toString()))
+                    AiCoachProviderNotice()
                     when (state.stage) {
                         AiPlanStage.Consent -> {
                             Text(stringResource(R.string.ai_plan_consent))
                             TextButton(onClick = { openWeb(context, AiCoachPrivacyPolicy.OPENROUTER_PRIVACY) }) {
                                 Text(stringResource(R.string.ai_plan_openrouter_policy))
                             }
-                            TextButton(onClick = { openWeb(context, AiCoachPrivacyPolicy.META_PRIVACY) }) {
-                                Text(stringResource(R.string.ai_plan_meta_policy))
+                            TextButton(onClick = { openWeb(context, AiCoachPrivacyPolicy.GOOGLE_TERMS) }) {
+                                Text(stringResource(R.string.ai_coach_google_terms))
                             }
                             Button(onClick = { controller.request(korean, consent = true) }, modifier = Modifier.fillMaxWidth()) {
                                 Text(stringResource(R.string.ai_plan_allow))
@@ -121,7 +125,9 @@ private fun AiPlanDialog(controller: AiPlanController, account: AiCoachControlle
                         AiPlanStage.Restored -> Text(stringResource(R.string.ai_plan_restored))
                         AiPlanStage.Empty -> Text(stringResource(R.string.ai_plan_empty))
                         AiPlanStage.Conflict -> Text(stringResource(R.string.ai_plan_conflict))
-                        AiPlanStage.Error -> Text(stringResource(errorLabel(state.error ?: AiCoachError.Storage)))
+                        AiPlanStage.Error -> if (state.error != AiCoachError.ProviderPrivacyPending) {
+                            Text(stringResource(errorLabel(state.error ?: AiCoachError.Storage)))
+                        }
                         else -> Unit
                     }
                     if (!state.busy) state.preview?.let { AiPlanResult(it) }
@@ -162,21 +168,30 @@ private fun AiPlanDialog(controller: AiPlanController, account: AiCoachControlle
 @Composable
 private fun AiPlanResult(preview: AiPlanPreview) {
     val catalog = preview.data.exercises.associateBy { it.ref }
-    if (preview.answer.status != AiPlanDecision.CHANGE || preview.changes.isEmpty()) {
-        Text(stringResource(if (preview.answer.status == AiPlanDecision.INSUFFICIENT_DATA)
-            R.string.ai_plan_insufficient else R.string.ai_plan_no_change), style = MaterialTheme.typography.titleMedium)
+    if (preview.changes.isEmpty()) {
+        val message = when {
+            preview.excluded.isNotEmpty() -> R.string.ai_plan_no_valid_change
+            preview.answer.status == AiPlanDecision.INSUFFICIENT_DATA -> R.string.ai_plan_insufficient
+            else -> R.string.ai_plan_no_change
+        }
+        Text(stringResource(message), style = MaterialTheme.typography.titleMedium)
     }
     Text(stringResource(R.string.ai_plan_verified), style = MaterialTheme.typography.titleMedium)
     val original = aiPlanWeeks(preview.data.window, preview.data.rows, preview.data.exercises)
     val proposed = aiPlanWeeks(preview.data.window, preview.rows, preview.data.exercises)
+    val profiles = preview.data.exercises.associateBy { it.key }
+    val number = NumberFormat.getNumberInstance(LocalConfiguration.current.locales[0])
     original.zip(proposed).forEachIndexed { index, (old, next) ->
         Text(stringResource(R.string.ai_plan_week_heading, index + 1, old.start, old.end), style = MaterialTheme.typography.titleSmall)
         Text(stringResource(R.string.ai_plan_week_counts, old.days, next.days, old.sets, next.sets, old.emptyDays, next.emptyDays))
         if (index < preview.data.window.weeks) {
+            val oldDose = aiPlanDoses(preview.data.rows, profiles, old.start, old.end)
+            val nextDose = aiPlanDoses(preview.rows, profiles, old.start, old.end)
             (old.exercises.keys + next.exercises.keys).sorted().forEach { key ->
                 val from = old.exercises[key] ?: listOf(0, 0)
                 val to = next.exercises[key] ?: listOf(0, 0)
                 Text(stringResource(R.string.ai_plan_exercise_counts, catalog.getValue(key).localName, from[0], to[0], from[1], to[1]))
+                if (oldDose[key] != nextDose[key]) AiPlanDoseText(oldDose[key], nextDose[key], number)
             }
             AiPlanExposure(R.string.ai_plan_muscle, old.primaryMuscleSets, next.primaryMuscleSets)
             AiPlanExposure(R.string.ai_plan_badminton, old.badmintonDirectSets, next.badmintonDirectSets)
@@ -195,6 +210,9 @@ private fun AiPlanResult(preview: AiPlanPreview) {
             }
         }
     }
+    preview.repeatedPrescriptions().forEach {
+        Text(stringResource(R.string.ai_plan_repeated_prescription, it.date, it.exercise, it.count))
+    }
     if (preview.pending.isNotEmpty()) Text(stringResource(R.string.ai_plan_affected_suggestions, preview.pending.size))
     if (preview.excluded.isNotEmpty()) {
         Text(stringResource(R.string.ai_plan_excluded), style = MaterialTheme.typography.titleMedium)
@@ -210,10 +228,33 @@ private fun AiPlanResult(preview: AiPlanPreview) {
                     AiPlanIssue.NO_EFFECT -> R.string.ai_plan_reason_no_effect
                 })))
         }
+        Text(stringResource(R.string.ai_plan_partial_explanation))
+    } else {
+        var showRationale by rememberSaveable(preview.requestId) { mutableStateOf(false) }
+        TextButton(onClick = { showRationale = !showRationale }) {
+            Text(stringResource(if (showRationale) R.string.ai_plan_hide_opinion else R.string.ai_plan_ai_opinion))
+        }
+        if (showRationale) {
+            Text(stringResource(R.string.ai_plan_opinion_limit), style = MaterialTheme.typography.bodySmall)
+            Text(preview.answer.assessment)
+            Text(preview.answer.proposal)
+        }
     }
-    Text(stringResource(R.string.ai_plan_ai_opinion), style = MaterialTheme.typography.titleMedium)
-    Text(preview.answer.assessment)
-    if (preview.excluded.isEmpty()) Text(preview.answer.proposal)
+}
+
+@Composable
+private fun AiPlanDoseText(old: AiPlanDose?, next: AiPlanDose?, number: NumberFormat) {
+    fun label(value: Number?) = value?.let(number::format) ?: "—"
+    fun loads(dose: AiPlanDose?): String = dose?.loadRange?.let {
+        if (it.start == it.endInclusive) label(it.start) else "${label(it.start)}–${label(it.endInclusive)}"
+    } ?: "—"
+    Text(stringResource(R.string.ai_plan_dose_days, old?.days ?: 0, next?.days ?: 0))
+    if (old?.loadRange != null || next?.loadRange != null) Text(stringResource(R.string.ai_plan_dose_kg, loads(old), loads(next)))
+    if (old?.reps != null || next?.reps != null) Text(stringResource(R.string.ai_plan_dose_reps, label(old?.reps), label(next?.reps)))
+    if (old?.seconds != null || next?.seconds != null) Text(stringResource(R.string.ai_plan_dose_seconds, label(old?.seconds), label(next?.seconds)))
+    if (old?.volumeKgReps != null || next?.volumeKgReps != null) {
+        Text(stringResource(R.string.ai_plan_dose_volume, label(old?.volumeKgReps), label(next?.volumeKgReps)))
+    }
 }
 
 @Composable

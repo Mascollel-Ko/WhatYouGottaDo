@@ -13,7 +13,7 @@ import java.net.URLDecoder
 import java.time.Instant
 import javax.net.SocketFactory
 
-private val route = AiCoachPrivacyPolicy.route
+private val route = AiCoachModelPolicy.route
 private const val FAKE_KEY = "sk-or-v1-test-not-a-credential-123"
 private val message = (
     "이전 완료 기간보다 확정 운동일이 늘었습니다. 기록에서 확인한 스쿼트 수행을 기준으로 반복과 목표 강도를 함께 비교하세요. " +
@@ -246,17 +246,38 @@ class AiCoachPolicyTest {
                 assertNull(body)
                 return checkNotNull(jsonObject("""{"data":{"is_free_tier":false}}"""))
             }
-        })
+        }, syntheticValidation = true)
         assertEquals(AiCoachError.FreeAccountRequired, runCatching { gateway.preflight(FAKE_KEY) }
             .exceptionOrNull().let { (it as AiCoachFailure).error })
     }
 
-    @Test fun consentedMetaStillRequiresFreePricingAndTheAccountFilteredModel() = runBlocking {
+    @Test fun productionPrivacyGateStopsBothFeaturesBeforeNetworkEvenWithAnExistingKey() = runBlocking {
+        val gateway = OpenRouterAiCoach(object : AiCoachTransport {
+            override suspend fun request(
+                path: String, key: String?, body: JsonObject?, onStatus: (Int) -> Unit, beforePost: () -> Unit
+            ): JsonObject = error("The privacy gate must run before transport")
+        })
+        suspend fun failure(block: suspend () -> Unit) =
+            (runCatching { block() }.exceptionOrNull() as AiCoachFailure).error
+        assertEquals(AiCoachError.ProviderPrivacyPending, failure { gateway.preflight(FAKE_KEY) })
+        assertEquals(AiCoachError.ProviderPrivacyPending, failure {
+            gateway.evaluate(FAKE_KEY, route, coachInput(), "system", {}) { error("must not post") }
+        })
+        assertEquals(AiCoachError.ProviderPrivacyPending, failure {
+            gateway.plan(FAKE_KEY, route, "{}", "system", checkNotNull(jsonObject("""{"json_schema":{"schema":{}}}"""))) {
+                error("must not post")
+            }
+        })
+    }
+
+    @Test fun gemmaRequiresFreePricingAndTheAccountFilteredModel() = runBlocking {
         var allowed = true
         var endpointPrice = "0"
-        var provider = "Meta"
+        var provider = route.providerName
         var cost = "0"
         var byok = "false"
+        var expires = "null"
+        var parameters = """["temperature","max_tokens","response_format","reasoning"]"""
         var callCount = 0
         var beforeSend = 0
         val transport = object : AiCoachTransport {
@@ -265,10 +286,10 @@ class AiCoachPolicyTest {
             ): JsonObject {
                 val prices = """{"prompt":"0","completion":"0","request":"0"}"""
                 val endpointPrices = """{"prompt":"$endpointPrice","completion":"0","request":"0"}"""
-                val endpoint = """{"model_id":"${route.model}","name":"Meta | ${route.revision}:free",
-                    "tag":"meta","provider_name":"$provider","pricing":$endpointPrices,
-                    "status":0,"context_length":65536,
-                    "supported_parameters":["temperature","max_tokens","structured_outputs","response_format","reasoning"]}"""
+                val endpoint = """{"model_id":"${route.model}","name":"${route.providerName} | ${route.revision}:free",
+                    "tag":"${route.providerTag}","provider_name":"$provider","pricing":$endpointPrices,
+                    "status":0,"context_length":65536,"max_completion_tokens":8192,
+                    "expiration_date":$expires,"supported_parameters":$parameters}"""
                 val response = when (path) {
                     "key" -> """{"data":{"is_free_tier":true}}"""
                     "models/user" -> {
@@ -280,15 +301,17 @@ class AiCoachPolicyTest {
                     "chat/completions" -> {
                         beforePost()
                         callCount++
-                        val schema = checkNotNull(body?.obj("response_format")?.obj("json_schema")?.obj("schema"))
+                        assertEquals("json_object", body?.obj("response_format")?.text("type"))
+                        val instructions = checkNotNull(body?.array("messages")?.first()?.asJsonObject?.text("content"))
+                        val schema = checkNotNull(jsonObject(instructions.substringAfter("conforming to this schema: ")))
                         assertEquals(setOf("diagnosis", "improvement"), schema.array("required")!!.map { it.asString }.toSet())
                         assertEquals("array", schema.obj("properties")?.obj("diagnosis")?.text("type"))
                         assertEquals("string", schema.obj("properties")?.obj("improvement")?.obj("items")?.text("type"))
                         val routing = checkNotNull(body?.obj("provider"))
                         assertEquals(route.model, body?.text("model"))
                         assertNull(body?.get("models"))
-                        assertEquals("minimal", body?.obj("reasoning")?.text("effort"))
-                        assertEquals("meta", routing.getAsJsonArray("only").single().asString)
+                        assertEquals("low", body?.obj("reasoning")?.text("effort"))
+                        assertEquals(route.providerTag, routing.getAsJsonArray("only").single().asString)
                         assertFalse(routing.has("data_collection"))
                         assertFalse(routing.has("zdr"))
                         assertEquals(false, routing.bool("allow_fallbacks"))
@@ -305,8 +328,8 @@ class AiCoachPolicyTest {
                 return checkNotNull(jsonObject(response))
             }
         }
-        val gateway = OpenRouterAiCoach(transport)
-        assertEquals(route, gateway.preflight(FAKE_KEY))
+        val gateway = OpenRouterAiCoach(transport, syntheticValidation = true)
+        assertEquals(route.copy(contextLimit = 65_536, promptLimit = 61_440), gateway.preflight(FAKE_KEY))
         allowed = false
         assertEquals(AiCoachError.PrivacyUnavailable, (runCatching { gateway.preflight(FAKE_KEY) }
             .exceptionOrNull() as AiCoachFailure).error)
@@ -315,6 +338,16 @@ class AiCoachPolicyTest {
         assertEquals(AiCoachError.FreeUnavailable, (runCatching { gateway.preflight(FAKE_KEY) }
             .exceptionOrNull() as AiCoachFailure).error)
         endpointPrice = "0"
+        expires = """"2026-01-01""""
+        assertEquals(AiCoachError.ModelRetired, (runCatching { gateway.preflight(FAKE_KEY) }
+            .exceptionOrNull() as AiCoachFailure).error)
+        expires = "null"
+        parameters = """["temperature","max_tokens","reasoning"]"""
+        assertEquals(AiCoachError.FreeUnavailable, (runCatching { gateway.preflight(FAKE_KEY) }
+            .exceptionOrNull() as AiCoachFailure).error)
+        assertEquals(AiCoachError.ModelContext, (runCatching {
+            gateway.evaluate(FAKE_KEY, route.copy(promptLimit = 10), coachInput(), "system", {}) { beforeSend++ }
+        }.exceptionOrNull() as AiCoachFailure).error)
         assertEquals(0, callCount)
         assertEquals(AiCoachAssessment.Paragraph(message),
             gateway.evaluate(FAKE_KEY, route, coachInput(), "system", {}) { beforeSend++ }.assessment)
@@ -349,7 +382,7 @@ class AiCoachPolicyTest {
             ): JsonObject = when (path) {
                 "chat/completions" -> {
                     onStatus(200)
-                    checkNotNull(jsonObject("""{"provider":"Meta","model":"${route.model}","usage":{},
+                    checkNotNull(jsonObject("""{"provider":"${route.providerName}","model":"${route.model}","usage":{},
                         "choices":[{"finish_reason":"$finish","message":{}}]}""")).apply {
                         addProperty("id", responseId)
                         if (serviceError) add("error", JsonObject())
@@ -366,7 +399,7 @@ class AiCoachPolicyTest {
                 }
                 else -> error("Unexpected path")
             }
-        })
+        }, syntheticValidation = true)
         val events = mutableListOf<AiCoachEvaluationEvent>()
         suspend fun call() = gateway.evaluate(FAKE_KEY, route, coachInput(), "system", events::add) {}
         suspend fun failed() = (runCatching { call() }.exceptionOrNull() as AiCoachFailure).error

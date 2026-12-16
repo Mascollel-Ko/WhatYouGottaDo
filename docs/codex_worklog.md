@@ -1,5 +1,12 @@
 # Codex Worklog
 
+## 2026-12-16 — Gemma routing and workout-plan adjustment
+
+- Started at the verified `feat/ai-plan-adjustment` head `2a7c3dbfbc774bcd27d1117085a484a92af5b3ab`. AI Coach and Plan Adjustment share the pinned Google AI Studio Gemma 4 31B free policy. The OpenRouter listing advertises JSON object mode without server schema enforcement. The app supplies the schema in the prompt and checks the response locally.
+- Public descriptions do not establish whether this precise free endpoint may process personal exercise data. Personal exercise transmission remains blocked, and stored Meta consent does not transfer. OAuth, free-account verification, provider pinning, price ceilings, and cost/BYOK readback remain part of the route.
+- Plan simulation supports compatible edits on the same row, preserves linked progression, accepts distinct prescriptions for the same exercise and date, and highlights newly duplicated prescriptions. Undo checks row and progression state rather than comparing calendar dates. The preview reports scheduled quantities calculated by the app and hides the original opinion when commands are excluded.
+- The final validation report records actual HTTP outcomes and the separate synthetic Room and Android UI evidence. See [Gemma routing and plan adjustment validation](validation/AI_PLAN_GEMMA_STABILIZATION_REPORT.md).
+
 ## 2026-09-25 — B9.2 typed canonical failure-boundary closeout (protocol 3.44.2)
 
 - Starting verified `main` was `23b3b6c78c26d4ea5732d39dece6ba0d4dfbc094`. Implementation commits were `64fd979b` (typed canonical failure model and producer adapters), `aee8ce90` (focused orchestration boundary coverage), `5d59b7dc` (internal seam/compiler correction), `ef7ba079` (Room exercise fixture seed), and `a76fb20e4662d72721590401e5822e2c48347e02` (suspend fixture correction). The final audited implementation/test SHA is `a76fb20e4662d72721590401e5822e2c48347e02`; protocol documentation is `3.44.2`.

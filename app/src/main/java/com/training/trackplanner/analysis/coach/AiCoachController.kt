@@ -139,6 +139,7 @@ internal class AiCoachController(
                 mutable.update { it.copy(connected = false, freeUsage = null, stage = AiCoachStage.AccountConnectionRequired) }
                 return@start
             }
+            remote.requireInputAllowed()
             if (consent) withContext(Dispatchers.IO) { store.setConsent(true) }
             if (!withContext(Dispatchers.IO) { store.hasConsent() }) {
                 advance(AiCoachStage.ConsentRequired)

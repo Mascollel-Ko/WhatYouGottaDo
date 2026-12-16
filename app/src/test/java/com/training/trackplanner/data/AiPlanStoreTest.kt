@@ -95,12 +95,12 @@ class AiPlanStoreTest {
             assertEquals(ProgressionResolution.STALE, db.programProgressionDao().suggestions().single { it.id == pending.id }.resolution)
             assertFalse(ProgramProgressionService(db).resolve(pending.id, ProgressionResolution.ACCEPTED))
             val reviewer = TrainingRepository(db, context).aiPlan
-            reviewer.undo(today)
+            reviewer.undo()
             assertEquals(beforeRecord, db.workoutDao().allEntriesWithSets())
             assertEquals(beforeLinks, db.programProgressionDao().links().sortedBy { it.entryId })
             assertEquals(beforePrescriptions, db.programProgressionDao().prescriptions().sortedWith(compareBy({ it.entryId }, { it.setIndex })))
             assertEquals(pending, db.programProgressionDao().suggestions().single { it.id == pending.id })
-            assertFalse(reviewer.hasUndo(today))
+            assertFalse(reviewer.hasUndo())
         }
     }
 
@@ -127,7 +127,7 @@ class AiPlanStoreTest {
             assertNotNull(db.workoutDao().findEntryById(unrelated.entry.id))
             val set = db.workoutDao().setsForEntry(other.entry.id).first()
             db.workoutDao().updateSet(set.copy(confirmed = true))
-            assertThrows(AiPlanConflict::class.java) { runBlocking { repository.aiPlan.undo(today) } }
+            assertThrows(AiPlanConflict::class.java) { runBlocking { repository.aiPlan.undo() } }
             assertTrue(db.workoutDao().findSetById(set.id)?.confirmed == true)
         }
     }
@@ -142,7 +142,7 @@ class AiPlanStoreTest {
             val unrelated = db.workoutDao().entriesWithSets("2027-02-08").first().sets.first()
             db.workoutDao().updateSet(unrelated.copy(reps = 11))
             repository.aiPlan.apply(proposal, today, zone)
-            repository.aiPlan.undo(today)
+            repository.aiPlan.undo()
             val newInput = repository.aiPlan.read(window)
             val retry = preview(newInput, listOf(command(newInput, target, AiPlanType.REMOVE_PLANNED_ITEM)))
             db.appMetaDao().upsert(AppMeta(AI_PLAN_RESTORE_EPOCH, "new-restore"))
@@ -176,13 +176,13 @@ class AiPlanStoreTest {
                     runBlocking { repository.aiPlan.apply(proposed, today, zone) }
                 }
                 assertEquals(source, db.workoutDao().allEntriesWithSets())
-                assertFalse(repository.aiPlan.hasUndo(today))
+                assertFalse(repository.aiPlan.hasUndo())
             } finally {
                 sql.execSQL("DROP TRIGGER reject_test_removal")
             }
             repository.aiPlan.apply(proposed, today, zone)
-            assertTrue(repository.aiPlan.hasUndo(today))
-            repository.aiPlan.undo(today)
+            assertTrue(repository.aiPlan.hasUndo())
+            repository.aiPlan.undo()
             assertEquals(source, db.workoutDao().allEntriesWithSets())
         }
     }
@@ -211,7 +211,7 @@ class AiPlanStoreTest {
             repository.reconcileProgressionOrphans()
             assertTrue(graph.tracks().none { it.id == detachedTrack.id })
             assertTrue(graph.applications().none { it.id == detachedApplication.id })
-            TrainingRepository(db, context).aiPlan.undo(today)
+            TrainingRepository(db, context).aiPlan.undo()
             assertEquals(child, db.workoutDao().entriesWithSets("2026-12-09").single())
             assertEquals(onlyLink, graph.link(child.entry.id))
             assertEquals(detachedTrack, graph.tracks().single { it.id == detachedTrack.id })
@@ -244,11 +244,23 @@ class AiPlanStoreTest {
                 }
             }
             val current = repository.aiPlan.read(window)
-            val edit = command(current, current.rows.single { it.entry.id == target.entry.id },
+            val planRow = current.rows.single { it.entry.id == target.entry.id }
+            val edit = command(current, planRow,
                 AiPlanType.UPDATE_PRESCRIPTION, sets = List(4) {
                     AiPlanSet(6, null, 142.5, null, 120, ProgramLoadState.EXPLICIT_LOAD)
                 })
-            repository.aiPlan.apply(preview(current, listOf(edit)), today, zone)
+            val destination = "2026-12-08"
+            val move = command(current, planRow, AiPlanType.MOVE_ITEM, to = destination).copy(batch = "move")
+            val reorder = command(current, planRow, AiPlanType.REORDER_ITEM, order = 1).copy(date = destination)
+            val combined = preview(current, listOf(edit, reorder, move))
+            assertTrue(combined.excluded.toString(), combined.excluded.isEmpty())
+            assertEquals(1, combined.changes.size)
+            assertEquals(142.5 * 6 * 4, aiPlanDoses(combined.rows, current.exercises.associateBy { it.key },
+                destination, destination).getValue(squat).volumeKgReps)
+            repository.aiPlan.apply(combined, today, zone)
+            assertEquals(destination, db.workoutDao().findEntryById(target.entry.id)?.date)
+            assertEquals(planRow.link, dao.link(target.entry.id))
+            assertEquals(planRow.entry.sessionStableKey, db.workoutDao().findEntryById(target.entry.id)?.sessionStableKey)
             assertTrue(db.workoutDao().setsForEntry(target.entry.id).none { it.confirmed })
             for (set in db.workoutDao().setsForEntry(target.entry.id)) {
                 repository.updateSet(set.copy(confirmed = true, rpe = 7.0)
@@ -262,6 +274,40 @@ class AiPlanStoreTest {
             assertEquals(142.5, checkNotNull(suggestion.previousActualKg), 0.0)
             assertEquals(145.0, checkNotNull(suggestion.suggestedKg), 0.0)
             assertEquals(past, db.workoutDao().entriesWithSets("2026-12-04").single())
+            assertFalse(repository.aiPlan.hasUndo())
+            assertThrows(AiPlanConflict::class.java) { runBlocking { repository.aiPlan.undo() } }
+        }
+    }
+
+    @Test fun duplicateKeysOnOneDateAndConflictingCommandsUseIndividualIdentities() = runBlocking {
+        fixture { db, repository, _ ->
+            val input = repository.aiPlan.read(AiPlanWindow(today, zone, 1))
+            val source = input.rows.first { it.entry.exerciseStableKey == squat }
+            val neighbor = input.rows.first { it.entry.exerciseStableKey == bench && it.entry.date == source.entry.date }
+            val remove = command(input, neighbor, AiPlanType.REMOVE_PLANNED_ITEM)
+            val conflict = command(input, neighbor, AiPlanType.UPDATE_PRESCRIPTION, sets = calibrationSets()).copy(batch = "edit")
+            val replacement = command(input, source, AiPlanType.REPLACE_EXERCISE, replacement = bench, sets = calibrationSets())
+            val add = AiPlanCommand("independent", AiPlanType.ADD_EXERCISE, source.entry.date, null,
+                bench, null, null, null, calibrationSets().take(1))
+            val original = db.workoutDao().entriesWithSets(source.entry.date)
+            val proposal = preview(input, listOf(remove, replacement, conflict, add))
+            assertEquals(listOf(AiPlanIssue.COLLISION, AiPlanIssue.COLLISION), proposal.excluded.map { it.issue })
+            assertEquals(3, proposal.changes.size)
+            assertTrue(proposal.repeatedPrescriptions().isEmpty())
+            val identical = preview(input, listOf(replacement, add.copy(sets = replacement.sets)))
+            assertEquals(2, identical.repeatedPrescriptions().single().count)
+            repository.aiPlan.apply(proposal, today, zone)
+            val rows = db.workoutDao().entriesWithSets(source.entry.date).filter { it.entry.exerciseStableKey == bench }
+            assertEquals(3, rows.size)
+            assertEquals(3, rows.map { it.entry.id }.distinct().size)
+            assertEquals(listOf(1, 2, neighbor.sets.size).sorted(), rows.map { it.sets.size }.sorted())
+            assertEquals(neighbor.link, db.programProgressionDao().link(neighbor.entry.id))
+            for (new in rows.filterNot { it.entry.id == neighbor.entry.id }) {
+                assertNull(db.programProgressionDao().link(new.entry.id))
+            }
+            assertTrue(repository.aiPlan.hasUndo())
+            repository.aiPlan.undo()
+            assertEquals(original, db.workoutDao().entriesWithSets(source.entry.date))
         }
     }
 

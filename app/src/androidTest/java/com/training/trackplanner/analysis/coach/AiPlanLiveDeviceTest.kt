@@ -112,7 +112,7 @@ class AiPlanLiveDeviceTest {
                     return response
                 }
             }
-            val coach = OpenRouterAiCoach(transport)
+            val coach = OpenRouterAiCoach(transport, syntheticValidation = true)
             val oauth = AiCoachController(scope, local, coach, capture = { error("not used") },
                 prompt = { _, _, _ -> "" }, revisions = emptyFlow())
             val controller = AiPlanController(scope, context, repository.aiPlan, local, coach)
@@ -164,16 +164,16 @@ class AiPlanLiveDeviceTest {
 private class AiPlanFixtureTransport(private val date: String, private val exercise: String) : AiCoachTransport {
     override suspend fun request(path: String, key: String?, body: JsonObject?, onStatus: (Int) -> Unit,
         beforePost: () -> Unit): JsonObject {
-        val model = "meta/muse-ember-1.1:free"
-        val revision = "meta/muse-ember-1.1-20261208"
+        val model = AiCoachModelPolicy.route.model
+        val revision = AiCoachModelPolicy.route.revision
         val zero = """{"prompt":"0","completion":"0"}"""
         val result = when (path) {
             "key" -> """{"data":{"is_free_tier":true}}"""
             "models/user" -> """{"data":[{"id":"$model","canonical_slug":"$revision","pricing":$zero}]}"""
             "models/$model/endpoints" -> """
-                {"data":{"id":"$model","endpoints":[{"tag":"meta","provider_name":"Meta","model_id":"$model",
-                "name":"Meta | $revision:free","context_length":1048576,"status":0,"pricing":$zero,
-                "supported_parameters":["temperature","max_tokens","structured_outputs","response_format","reasoning"]}]}}
+                {"data":{"id":"$model","endpoints":[{"tag":"google-ai-studio","provider_name":"Google AI Studio","model_id":"$model",
+                "name":"Google AI Studio | $revision:free","context_length":262144,"max_completion_tokens":32768,"status":0,"pricing":$zero,
+                "supported_parameters":["temperature","max_tokens","response_format","reasoning"]}]}}
             """.trimIndent()
             "chat/completions" -> {
                 beforePost()
@@ -186,7 +186,7 @@ private class AiPlanFixtureTransport(private val date: String, private val exerc
                     "newStableKey":null,"toDate":null,"newOrder":null,"sets":[]}]}
                 """.trimIndent()
                 val response = checkNotNull(jsonObject("""
-                    {"id":"gen-synthetic","model":"$model","provider":"Meta","usage":{"cost":0,"is_byok":false},
+                    {"id":"gen-synthetic","model":"$model","provider":"Google AI Studio","usage":{"cost":0,"is_byok":false},
                     "choices":[{"finish_reason":"stop","message":{}}]}
                 """.trimIndent()))
                 response.getAsJsonArray("choices")[0].asJsonObject.getAsJsonObject("message").addProperty("content", text)

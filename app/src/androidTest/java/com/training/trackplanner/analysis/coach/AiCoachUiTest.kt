@@ -48,7 +48,7 @@ import java.util.Locale
 class AiCoachUiTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun consentDisclosesMetaRetentionAndRequiresAnExplicitChoice() {
+    @Test fun consentDisclosesGoogleAiStudioRetentionAndRequiresAnExplicitChoice() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         var confirmed = 0
         var cancelled = 0
@@ -58,7 +58,7 @@ class AiCoachUiTest {
                 AiCoachConsentDialog({ confirmed++ }, { cancelled++ }, opened::add)
             }
         }
-        compose.onNodeWithText("Muse Ember 1.1", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Gemma 4 31B", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.ai_coach_consent_retention))
             .performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.ai_coach_provider_policy)).performScrollTo().performClick()

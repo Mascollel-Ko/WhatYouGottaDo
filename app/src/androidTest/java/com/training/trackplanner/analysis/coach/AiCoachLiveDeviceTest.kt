@@ -121,7 +121,7 @@ class AiCoachLiveDeviceTest {
                 }
             }
             val controller = AiCoachController(
-                scope, store, OpenRouterAiCoach(recorder),
+                scope, store, OpenRouterAiCoach(recorder, syntheticValidation = true),
                 capture = { request -> repository.aiInsightSnapshot(request).toCoachInput(request) },
                 prompt = { scope, korean, hypertrophyGoal ->
                     AiCoachPrompt.compose(scope, korean, hypertrophyGoal) { file ->
@@ -170,7 +170,7 @@ class AiCoachLiveDeviceTest {
             assertNotNull(stored)
             val sections = checkNotNull(stored!!.assessment as? AiCoachAssessment.Sections)
             assertTrue(sections.diagnosis.isNotEmpty() && sections.improvement.isNotEmpty())
-            assertEquals(AiCoachPrivacyPolicy.route.providerName, stored.provider)
+            assertEquals(AiCoachModelPolicy.route.providerName, stored.provider)
             assertEquals(stored, outcome.result)
             assertEquals(assessment.savedDomain, stored.domain)
             val usage = checkNotNull(outcome.freeUsage) { "OpenRouter did not return account request counts" }
@@ -292,10 +292,10 @@ class AiCoachLiveDeviceTest {
                 change(checkNotNull(body))
                 return https.request(path, key, body, onStatus, beforePost)
             }
-        })
+        }, syntheticValidation = true)
         val events = mutableListOf<AiCoachEvaluationEvent>()
         val failure = runCatching {
-            client.evaluate(key, AiCoachPrivacyPolicy.route, input, prompt, events::add) {}
+            client.evaluate(key, AiCoachModelPolicy.route, input, prompt, events::add) {}
         }.exceptionOrNull() as? AiCoachFailure
         for (event in events) Log.i("AiCoachLiveTest", event.label())
         assertEquals(events.joinToString { it.label() }, expected, failure?.error)
