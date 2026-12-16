@@ -12,7 +12,7 @@
 
 이전 실제 사용자 검증에서 OpenRouter 브라우저 승인 후 앱 복귀, 콜백 수신·검증, HTTP 200 키 교환, Keystore 저장 후 재조회 및 연결 표시를 사용자가 확인했다. 이번 APK는 그 인증과 저장 경로를 사용한다. Worktree에서 접근 가능한 기기는 에뮬레이터이므로 사용자 휴대폰의 저장 키를 조회할 수 없다. [기존 앱 OAuth 흐름](../protocols/insight/AI_COACH_OPENROUTER.md) · [OpenRouter OAuth PKCE](https://openrouter.ai/docs/guides/overview/auth/oauth)
 
-기존 개발용 키는 OpenRouter Free 플랜이며, 초기 조회에서 50회 중 49회가 남았다. `GET /key`가 제공하는 `creator_user_id`를 일회성 빌드 비교값으로 만들어 사용한다. APK에는 비교용 해시와 임의 값만 들어간다. 키나 발급 계정 ID는 출력하지 않는다. 휴대폰에 저장된 OAuth 키의 발급 계정과 일치하는지는 사용자가 연결한 기기의 진단 결과로 확인할 수 있다. 발급자가 같아도 조직 또는 워크스페이스 키이면 개인 무료 할당량이 같다고 판단하지 않는다. [OpenRouter 현재 키 계약](https://openrouter.ai/docs/api/api-reference/api-keys/get-current-api-key)
+기존 개발용 키는 OpenRouter Free 플랜이며, 초기 조회에서 50회 중 49회가 남았다. `GET /key`가 제공하는 `creator_user_id`를 일회성 빌드 비교값으로 만들어 사용한다. APK에는 비교용 해시와 임의 값만 들어간다. 키나 발급 계정 ID는 출력하지 않는다. 휴대폰에 저장된 OAuth 키의 발급 계정과 일치하는지는 사용자가 연결한 기기의 진단 결과로 확인할 수 있다. 개인 키도 워크스페이스에 속할 수 있다. 발급자 일치 여부와 실제 할당량은 각각 확인하며, 조직 키는 개인 할당량과 비교하지 않는다. [OpenRouter 현재 키 계약](https://openrouter.ai/docs/api/api-reference/api-keys/get-current-api-key)
 
 ## 경로별 차이
 

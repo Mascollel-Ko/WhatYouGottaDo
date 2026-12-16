@@ -21,6 +21,8 @@ class AiCoachDiagnosticPolicyTest {
         val account = JsonObject().apply { addProperty("creator_user_id", creator) }
         assertEquals(AccountMatch.Same, compareCreator(reference, account))
         account.addProperty("workspace_id", "workspace_synthetic")
+        assertEquals(AccountMatch.Same, compareCreator(reference, account))
+        account.addProperty("organization_id", "org_synthetic")
         assertEquals(AccountMatch.Organisation, compareCreator(reference, account))
         account.addProperty("creator_user_id", "user_other")
         assertEquals(AccountMatch.Different, compareCreator(reference, account))

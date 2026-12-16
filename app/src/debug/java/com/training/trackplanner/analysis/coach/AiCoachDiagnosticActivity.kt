@@ -225,7 +225,7 @@ internal fun compareCreator(reference: JsonObject?, account: JsonObject): Accoun
     val actual = sha256("$salt:$creator".toByteArray(Charsets.UTF_8))
     return when {
         actual != expected -> AccountMatch.Different
-        account.text("organization_id") != null || account.text("workspace_id") != null -> AccountMatch.Organisation
+        account.text("organization_id") != null -> AccountMatch.Organisation
         else -> AccountMatch.Same
     }
 }
