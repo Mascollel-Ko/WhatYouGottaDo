@@ -75,3 +75,18 @@ NVIDIA 무료 모델 페이지가 연결한 평가판 약관은 제품 운영을
 - Android 계측 2건을 통과했다. 하나는 선택창이고, 하나는 개발용 Free 계정으로 Android의 모델 목록 → 선택 → NVIDIA 짧은 시험 → 최종 무손실 전체 계획 → 모델·제공자 및 비용 확인을 수행한 시험이다. 구글 로그인이나 사용자의 운동 기록은 계측에 사용하지 않았다. [Android 실행 로그](ai-free-model-selection/android-model-picker.log)
 - 관련 로컬 Gradle 59건은 실패·오류·건너뜀이 모두 0이었다. `compileDebugKotlin`, `compileDebugAndroidTestKotlin`, `assembleDebug`, `assembleDebugAndroidTest`도 완료했다. 프로토콜 검증은 10개 계열과 39개 문서를 통과했다. 해당 테스트에는 기존 계획 저장, 승인 및 되돌리기, 진행 트랙과 확정 기록 보호 검사가 포함된다.
 - 첫 GitHub CI는 이전 로컬 커밋의 Debug 진단 Activity가 일반 Debug manifest 파일을 만들면서 기존 단일 런처 정적 검사에서 실패했다. 전용 Debug manifest로 옮기고 기존 테스트를 그대로 유지했다. 후속 CI는 해당 계약 검사에 통과했다. [첫 CI](https://github.com/Mascollel-Ko/WhatYouGottaDo/actions/runs/49795795353) · [빌드 SHA CI](https://github.com/Mascollel-Ko/WhatYouGottaDo/actions/runs/49796021443)
+
+## 최종 앱 빌드와 산출물
+
+최종 앱 코드 SHA는 `4c4256101da6922cea7c75e9e8aa553b8fd206de`다. 모델 endpoint 상태를 확인할 수 없는 경우 제공자 혼잡으로 추정하지 않고 이용 가능 상태 미확인으로 표시한다. 이 SHA의 관련 로컬 테스트 59건이 통과했고 Kotlin·AndroidTest 컴파일, Debug 및 Performance APK 빌드도 성공했다.
+
+전체 로컬 Gradle은 앞선 앱 코드 `fc747fe0`을 기준으로 447개 스위트의 2,986건을 실행했다. 통과 2,961건, 건너뜀 25건, 실패·오류 0건이었다. 최종 앱 SHA의 GitHub CI가 같은 전체 테스트 2,986건을 실행해 통과 2,961건, 건너뜀 25건, 실패·오류 0건을 기록했다. Release Kotlin도 컴파일했다. [최종 앱 SHA CI](https://github.com/Mascollel-Ko/WhatYouGottaDo/actions/runs/49797660307) · [CI 테스트 결과](https://github.com/Mascollel-Ko/WhatYouGottaDo/actions/runs/49797660307/artifacts/17001007865)
+
+| 산출물 | 로컬 APK SHA-256 |
+|---|---|
+| Debug | `8A1C60AADB5E827539014E2D5A5BE3A015234DA1B30F67628B076A06FD30861B` |
+| Performance | `28E931E1EA84D9B0CB88E9AF04BB871088F2FC3795E3BBF9AAE84034CD462709` |
+
+로컬 Debug와 Performance 모두 기존 CI 서명 인증서 SHA-256 `a37b8a11810408005e8dc45bd83bec29769404ca8e3041d2c41af546b344d3e4`를 사용한다. Performance는 디버그 불가이고, 두 빌드 모두 시작 화면으로 연결되는 런처가 하나다. [CI Debug APK](https://github.com/Mascollel-Ko/WhatYouGottaDo/actions/runs/49797660307/artifacts/17001255300) · [CI Performance APK](https://github.com/Mascollel-Ko/WhatYouGottaDo/actions/runs/49797660307/artifacts/17003960020)
+
+최종 앱 SHA의 전체 GitHub CI가 성공했고 두 APK의 서명 및 업로드를 확인했다. 이후 결과보고서 갱신은 앱 코드를 변경하지 않는다. `feat/ai-plan-adjustment`에 기록했으며 병합과 릴리스는 별도 단계다.
