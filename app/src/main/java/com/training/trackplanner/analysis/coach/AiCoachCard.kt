@@ -70,7 +70,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 @Composable
-internal fun AiCoachEntry(controller: AiCoachController) {
+internal fun AiCoachEntry(controller: AiCoachController, models: AiModelController? = null) {
     val state by controller.state.collectAsState()
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -81,9 +81,11 @@ internal fun AiCoachEntry(controller: AiCoachController) {
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
+    val modelState = models?.state?.collectAsState()?.value
     AiCoachCard(state, { controller.request(korean) }, controller::select, controller::disconnect,
         controller::withdrawConsent, controller::deleteResult, { openWeb(context, "https://openrouter.ai/settings/keys") },
-        controller::cancel, controller::resultDisplayed)
+        controller::cancel, controller::resultDisplayed,
+        modelPicker = models?.let { picker -> { AiModelPicker(picker, state.connected, !state.busy) } })
     if (BuildConfig.DEBUG) {
         TextButton(onClick = {
             context.startActivity(Intent().setClassName(context,
@@ -108,7 +110,8 @@ internal fun AiCoachEntry(controller: AiCoachController) {
         AiCoachStage.ConsentRequired -> AiCoachConsentDialog(
             onAgree = { controller.consent(korean) },
             onCancel = controller::cancel,
-            onOpenPolicy = { openWeb(context, it) }
+            onOpenPolicy = { openWeb(context, it) },
+            selection = modelState?.selection
         )
         AiCoachStage.CollectingData, AiCoachStage.RequestingAi ->
             AiCoachLoading(state.stage, controller::cancel)
@@ -120,26 +123,34 @@ internal fun AiCoachEntry(controller: AiCoachController) {
 internal fun AiCoachConsentDialog(
     onAgree: () -> Unit,
     onCancel: () -> Unit,
-    onOpenPolicy: (String) -> Unit
+    onOpenPolicy: (String) -> Unit,
+    selection: AiModelSelection? = null
 ) {
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.ai_coach_consent_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.ai_coach_consent_transfer))
-                Text(stringResource(R.string.ai_coach_consent_retention))
+                val privacy = selection?.let(AiCoachPrivacyPolicy::forRoute)
+                if (selection == null) {
+                    Text(stringResource(R.string.ai_coach_consent_transfer))
+                    Text(stringResource(R.string.ai_coach_consent_retention))
+                } else {
+                    Text(stringResource(R.string.ai_model_coach_consent, selection.providerName))
+                    ModelPrivacyInfo(selection)
+                }
                 Text(stringResource(R.string.ai_coach_consent_openrouter))
                 Text(stringResource(R.string.ai_coach_consent_choice))
                 TextButton(onClick = { onOpenPolicy(AiCoachPrivacyPolicy.OPENROUTER_PRIVACY) }) {
                     Text(stringResource(R.string.ai_coach_privacy))
                 }
-                TextButton(onClick = { onOpenPolicy(AiCoachPrivacyPolicy.PROVIDER_POLICY) }) {
+                TextButton(onClick = { onOpenPolicy(privacy?.providerUrl ?: AiCoachPrivacyPolicy.PROVIDER_POLICY) }) {
                     Text(stringResource(R.string.ai_coach_provider_policy))
                 }
-                TextButton(onClick = { onOpenPolicy(AiCoachPrivacyPolicy.GOOGLE_TERMS) }) {
-                    Text(stringResource(R.string.ai_coach_google_terms))
-                }
+                val terms = if (selection == null) AiCoachPrivacyPolicy.GOOGLE_TERMS else privacy?.terms
+                terms?.let { TextButton(onClick = { onOpenPolicy(it) }) {
+                    Text(stringResource(R.string.ai_coach_provider_policy))
+                } }
             }
         },
         confirmButton = { TextButton(onClick = onAgree) { Text(stringResource(R.string.ai_coach_agree)) } },
@@ -152,16 +163,6 @@ internal fun openWeb(context: Context, address: String) {
 }
 
 @Composable
-internal fun AiCoachProviderNotice() {
-    if (AiCoachPrivacyPolicy.PERSONAL_DATA_ALLOWED) return
-    val context = LocalContext.current
-    Text(stringResource(R.string.ai_coach_privacy_pending), style = MaterialTheme.typography.bodySmall)
-    TextButton(onClick = { openWeb(context, AiCoachPrivacyPolicy.PROVIDER_POLICY) }) {
-        Text(stringResource(R.string.ai_coach_provider_policy))
-    }
-}
-
-@Composable
 internal fun AiCoachCard(
     state: AiCoachState,
     onRequest: () -> Unit,
@@ -171,7 +172,8 @@ internal fun AiCoachCard(
     onDelete: () -> Unit,
     onManageKeys: () -> Unit,
     onCancel: () -> Unit,
-    onResultDisplayed: (AiCoachResult) -> Unit = {}
+    onResultDisplayed: (AiCoachResult) -> Unit = {},
+    modelPicker: (@Composable () -> Unit)? = null
 ) {
     var chooseDomain by rememberSaveable { mutableStateOf(false) }
     var accountOptions by rememberSaveable { mutableStateOf(false) }
@@ -197,7 +199,7 @@ internal fun AiCoachCard(
                 TextButton(onClick = { details = true }) { Text(stringResource(R.string.ai_coach_details)) }
             }
             Text(stringResource(R.string.ai_coach_disclosure), style = MaterialTheme.typography.bodySmall)
-            AiCoachProviderNotice()
+            modelPicker?.invoke()
             Text(stringResource(if (state.connected) R.string.ai_coach_connected else R.string.ai_coach_disconnected),
                 style = MaterialTheme.typography.bodySmall)
             if (state.connected) {
@@ -470,15 +472,19 @@ internal fun errorLabel(error: AiCoachError): Int = when (error) {
     AiCoachError.Account -> R.string.ai_coach_error_account
     AiCoachError.FreeUnavailable -> R.string.ai_coach_error_free
     AiCoachError.ModelRetired -> R.string.ai_coach_model_retired
+    AiCoachError.ModelSelectionRequired -> R.string.ai_model_error_select
+    AiCoachError.ModelJsonUnsupported -> R.string.ai_model_error_json
     AiCoachError.ModelContext -> R.string.ai_coach_model_context
     AiCoachError.FreeAccountRequired -> R.string.ai_coach_error_free_account
     AiCoachError.PrivacyUnavailable -> R.string.ai_coach_error_privacy
-    AiCoachError.ProviderPrivacyPending -> R.string.ai_coach_privacy_pending
+    AiCoachError.ProviderPrivacyPending -> R.string.ai_model_privacy_pending
     AiCoachError.NoRecords -> R.string.ai_coach_error_records
     AiCoachError.InputRejected -> R.string.ai_coach_error_input
     AiCoachError.RateLimit -> R.string.ai_coach_error_rate
     AiCoachError.FreeDailyLimit -> R.string.ai_coach_error_rate_daily
     AiCoachError.FreeMinuteLimit -> R.string.ai_coach_error_rate_minute
+    AiCoachError.ProviderSharedLimit -> R.string.ai_model_error_shared
+    AiCoachError.TokenMinuteLimit -> R.string.ai_model_error_token
     AiCoachError.ProviderBusy -> R.string.ai_coach_error_rate_provider
     AiCoachError.Network -> R.string.ai_coach_error_network
     AiCoachError.ServiceHttp -> R.string.ai_coach_error_service_http

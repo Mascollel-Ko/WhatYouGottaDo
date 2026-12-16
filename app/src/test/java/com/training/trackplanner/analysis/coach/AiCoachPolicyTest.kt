@@ -228,7 +228,7 @@ class AiCoachPolicyTest {
         assertEquals(now.plusSeconds(30), minute.retryAt)
         val upstream = classify("""{"error":{"metadata":{"limit_source":"upstream_provider_shared_pool"}}}""",
             mapOf("Retry-After" to "Mon, 14 Dec 2026 23:45:45 GMT"))
-        assertEquals(AiCoachError.ProviderBusy, upstream.error)
+        assertEquals(AiCoachError.ProviderSharedLimit, upstream.error)
         assertEquals(now.plusSeconds(45), upstream.retryAt)
         val generic = classify("{}", mapOf("Retry-After" to "35"))
         assertEquals(AiCoachError.RateLimit, generic.error)
@@ -256,7 +256,7 @@ class AiCoachPolicyTest {
             override suspend fun request(
                 path: String, key: String?, body: JsonObject?, onStatus: (Int) -> Unit, beforePost: () -> Unit
             ): JsonObject = error("The privacy gate must run before transport")
-        })
+        }, selected = { route.selection })
         suspend fun failure(block: suspend () -> Unit) =
             (runCatching { block() }.exceptionOrNull() as AiCoachFailure).error
         assertEquals(AiCoachError.ProviderPrivacyPending, failure { gateway.preflight(FAKE_KEY) })

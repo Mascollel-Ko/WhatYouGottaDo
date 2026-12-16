@@ -33,6 +33,34 @@ class AiCoachControllerTest {
         override fun decrypt(ciphertext: String): String = ciphertext.reversed()
     }
 
+    @Test fun modelChoiceSurvivesRestartAndDoesNotReplaceTheOAuthKeyOrReuseConsent() {
+        val dir = temporary.newFolder()
+        val initial = AiCoachLocalStore(dir, fakeCipher)
+        val first = AiCoachModelPolicy.route.selection
+        val second = first.copy(providerTag = "another-lab", providerName = "Another Lab")
+        initial.connect(key)
+        initial.setConsent(true)
+        initial.select(first)
+        assertFalse(initial.hasConsent(first))
+        initial.setConsent(true, first)
+        initial.setPlanConsent(true, first)
+        initial.recordFixtureSuccess(first, AiModelFixture.Short)
+        val restored = AiCoachLocalStore(dir, fakeCipher)
+        assertEquals(first, restored.selection())
+        assertEquals(setOf(AiModelFixture.Short), restored.fixtureSuccesses(first))
+        assertTrue(restored.hasConsent(first))
+        assertTrue(restored.hasPlanConsent(first))
+        restored.select(second)
+        assertFalse(restored.hasConsent(second))
+        assertFalse(restored.hasPlanConsent(first))
+        assertEquals(key, restored.key())
+        restored.select(first)
+        assertFalse(restored.hasConsent(first))
+        restored.disconnect()
+        assertEquals(first, restored.selection())
+        assertTrue(restored.fixtureSuccesses(first).isEmpty())
+    }
+
     @Test fun browserReturnAndRefreshKeepExchangePendingUntilKeyIsReadBack() = runBlocking<Unit> {
         val dir = temporary.newFolder()
         val store = AiCoachLocalStore(dir, fakeCipher)

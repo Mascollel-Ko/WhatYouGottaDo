@@ -59,6 +59,7 @@ internal class AiCoachController(
     private var refreshTask: Job? = null
     private var returnedWithoutSession = false
     private var revision: String? = null
+    private var consentSelection: AiModelSelection? = null
 
     init {
         refresh()
@@ -140,8 +141,11 @@ internal class AiCoachController(
                 return@start
             }
             remote.requireInputAllowed()
-            if (consent) withContext(Dispatchers.IO) { store.setConsent(true) }
-            if (!withContext(Dispatchers.IO) { store.hasConsent() }) {
+            val selection = remote.selection()
+            if (consent && consentSelection != selection) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
+            if (consent) withContext(Dispatchers.IO) { store.setConsent(true, selection) }
+            if (!withContext(Dispatchers.IO) { store.hasConsent(selection) }) {
+                consentSelection = selection
                 advance(AiCoachStage.ConsentRequired)
                 return@start
             }
@@ -150,6 +154,7 @@ internal class AiCoachController(
             val route = remote.preflight(key) { usage ->
                 if (ticket == thisTicket) mutable.update { it.copy(freeUsage = usage) }
             }
+            if (selection != null && route.selection != selection) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
             advance(AiCoachStage.CollectingData)
             report(AiCoachEvaluationEvent(AiCoachEvaluationStep.SummaryStarted))
             val request = assessment.request(now(), zone())
@@ -161,7 +166,7 @@ internal class AiCoachController(
             advance(AiCoachStage.RequestingAi)
             val reply = remote.evaluate(key, route, input, instructions, ::report) {
                 checkTicket(thisTicket)
-                if (!store.hasConsent() || store.key() != key) throw AiCoachFailure(AiCoachError.InputRejected)
+                if (!store.hasConsent(selection) || store.key() != key) throw AiCoachFailure(AiCoachError.InputRejected)
                 report(AiCoachEvaluationEvent(AiCoachEvaluationStep.RequestStarted))
             }
             checkTicket(thisTicket)

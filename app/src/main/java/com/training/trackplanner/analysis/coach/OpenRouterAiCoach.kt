@@ -34,6 +34,7 @@ internal interface AiCoachTransport {
 internal data class AiCoachHttpError(val path: String, val status: Int, val headers: Map<String, String>, val body: String?)
 
 internal class AiCoachHttpsTransport(
+    private val syntheticFixtures: Boolean = false,
     private val observeError: ((AiCoachHttpError) -> Unit)? = null
 ) : AiCoachTransport {
     override suspend fun request(
@@ -61,7 +62,7 @@ internal class AiCoachHttpsTransport(
                 connection.setRequestProperty("Accept", "application/json")
                 connection.setRequestProperty("Cache-Control", "no-store")
                 if (key != null) connection.setRequestProperty("Authorization", "Bearer $key")
-                if (BuildConfig.DEBUG && observeError != null) connection.setRequestProperty("X-OpenRouter-Cache", "false")
+                if (generating && (syntheticFixtures || BuildConfig.DEBUG && observeError != null)) connection.setRequestProperty("X-OpenRouter-Cache", "false")
                 if (body != null) {
                     val bytes = body.toString().toByteArray(Charsets.UTF_8)
                     connection.requestMethod = "POST"
@@ -83,8 +84,8 @@ internal class AiCoachHttpsTransport(
                     throw oauthHttpFailure(status, bodyText?.let(::jsonObject))
                 }
                 if (status !in 200..299) {
-                    val observer = observeError.takeIf { BuildConfig.DEBUG && !exchangingKey }
-                    val bodyText = if (status == 429 || observer != null) runCatching {
+                    val observer = observeError.takeIf { generating && syntheticFixtures || BuildConfig.DEBUG && !exchangingKey }
+                    val bodyText = if (status in setOf(400, 413, 422, 429) || observer != null) runCatching {
                         connection.errorStream?.use { it.readLimitedText(8192) }
                     }.getOrNull() else null
                     if (observer != null) {
@@ -95,9 +96,17 @@ internal class AiCoachHttpsTransport(
                     if (status == 429) {
                         throw openRouterRateLimit(bodyText?.let(::jsonObject), connection::getHeaderField, Instant.now())
                     }
-                    throw AiCoachFailure(when (status) {
-                        401, 403 -> AiCoachError.Account
-                        402, 404, 503 -> AiCoachError.FreeUnavailable
+                    val incompatibility = bodyText?.let(::jsonObject)?.obj("error")?.text("message")?.lowercase().orEmpty()
+                    throw AiCoachFailure(when {
+                        status == 413 || status in setOf(400, 422) &&
+                            ("context length" in incompatibility || "maximum context" in incompatibility) -> AiCoachError.ModelContext
+                        status in setOf(400, 422) && ("response_format" in incompatibility || "structured output" in incompatibility) ->
+                            AiCoachError.ModelJsonUnsupported
+                        status == 401 -> AiCoachError.Account
+                        status == 403 && generating -> AiCoachError.PrivacyUnavailable
+                        status == 403 -> AiCoachError.Account
+                        status in setOf(402, 404) -> AiCoachError.FreeUnavailable
+                        status == 503 -> AiCoachError.ProviderBusy
                         else -> AiCoachError.ServiceHttp
                     }, httpStatus = status)
                 }
@@ -152,8 +161,10 @@ internal fun openRouterRateLimit(
     val error = when (metadata?.text("limit_source")) {
         "openrouter_free_tier_daily" -> AiCoachError.FreeDailyLimit
         "openrouter_free_tier_per_minute" -> AiCoachError.FreeMinuteLimit
-        "upstream_provider_shared_pool" -> AiCoachError.ProviderBusy
+        "upstream_provider_shared_pool" -> AiCoachError.ProviderSharedLimit
+        "upstream_provider_tokens_per_minute", "openrouter_free_tier_tokens_per_minute" -> AiCoachError.TokenMinuteLimit
         else -> when {
+            message.contains("tokens per minute", ignoreCase = true) -> AiCoachError.TokenMinuteLimit
             message.startsWith("Rate limit exceeded: free-models-per-day") -> AiCoachError.FreeDailyLimit
             message.startsWith("Rate limit exceeded: free-models-per-min") -> AiCoachError.FreeMinuteLimit
             header("X-OpenRouter-Error-Origin").equals("provider", ignoreCase = true) ||
@@ -169,7 +180,9 @@ internal fun openRouterRateLimit(
             ?.takeIf { it.isJsonPrimitive }?.asString
     )
     val reset = headerValues("X-RateLimit-Reset").firstNotNullOfOrNull { value ->
-        value.trim().toLongOrNull()?.let(Instant::ofEpochMilli)?.takeIf { it > receivedAt }
+        value.trim().toLongOrNull()?.let { epoch ->
+            if (epoch in 1_000_000_000L..9_999_999_999L) Instant.ofEpochSecond(epoch) else Instant.ofEpochMilli(epoch)
+        }?.takeIf { it > receivedAt }
     }
     val retryAfter = headerValues("Retry-After").firstNotNullOfOrNull { value ->
         runCatching {
@@ -213,6 +226,7 @@ private fun java.io.InputStream.readLimitedText(limit: Int): String? {
 
 internal interface AiCoachRemote {
     fun requireInputAllowed() {}
+    fun selection(): AiModelSelection? = null
     suspend fun exchange(code: String, verifier: String): String
     suspend fun freeUsage(key: String): AiCoachFreeUsage?
     suspend fun preflight(key: String, onUsage: (AiCoachFreeUsage?) -> Unit = {}): AiCoachRoute
@@ -228,11 +242,33 @@ internal data class AiCoachReply(val assessment: AiCoachAssessment, val model: S
 internal class OpenRouterAiCoach(
     private val transport: AiCoachTransport = AiCoachHttpsTransport(),
     private val syntheticValidation: Boolean = false,
-    private val now: () -> Instant = Instant::now
+    private val now: () -> Instant = Instant::now,
+    private val selected: () -> AiModelSelection? = { null }
 ) : AiCoachRemote {
     private val route = AiCoachModelPolicy.route
 
-    override fun requireInputAllowed() = AiCoachModelPolicy.requireInputAllowed(syntheticValidation)
+    private val catalog = AiModelCatalog(transport, now)
+
+    override fun selection() = selected()
+
+    override fun requireInputAllowed() {
+        if (BuildConfig.DEBUG && syntheticValidation) return
+        val selected = selection() ?: throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
+        if (!AiCoachPrivacyPolicy.forRoute(selected).allows(selected)) {
+            throw AiCoachFailure(AiCoachError.ProviderPrivacyPending)
+        }
+    }
+
+    suspend fun listModels(key: String?): AiModelListing = catalog.list(key)
+
+    private suspend fun requireFreeAccount(key: String, onUsage: (AiCoachFreeUsage?) -> Unit) {
+        val account = account(key)
+        val usage = freeModelDailyRequests(account)
+        onUsage(usage)
+        // The Free plan excludes BYOK, which is billed outside OpenRouter's provider price cap.
+        if (account.bool("is_free_tier") != true) throw AiCoachFailure(AiCoachError.FreeAccountRequired)
+        if (usage?.remaining == 0) throw AiCoachFailure(AiCoachError.FreeDailyLimit)
+    }
 
     override suspend fun exchange(code: String, verifier: String): String {
         val response = transport.request("auth/keys", body = JsonObject().apply {
@@ -251,12 +287,10 @@ internal class OpenRouterAiCoach(
 
     override suspend fun preflight(key: String, onUsage: (AiCoachFreeUsage?) -> Unit): AiCoachRoute {
         requireInputAllowed()
-        // OpenRouter's Free plan excludes BYOK. Provider price limits alone cannot cap separate provider bills.
-        val account = account(key)
-        val usage = freeModelDailyRequests(account)
-        onUsage(usage)
-        if (account.bool("is_free_tier") != true) throw AiCoachFailure(AiCoachError.FreeAccountRequired)
-        if (usage?.remaining == 0) throw AiCoachFailure(AiCoachError.FreeDailyLimit)
+        requireFreeAccount(key, onUsage)
+        val selection = selection()
+        if (selection != null) return catalog.verify(key, selection)
+        check(BuildConfig.DEBUG && syntheticValidation)
         val path = "models/" + route.model + "/endpoints"
         val listing = transport.request(path).obj("data")
         val endpoint = listing?.array("endpoints").objects().filter {
@@ -333,25 +367,54 @@ internal class OpenRouterAiCoach(
         report: (AiCoachEvaluationEvent) -> Unit, beforePost: () -> Unit
     ): String {
         check(BuildConfig.DEBUG && syntheticValidation)
-        val (message, _) = completedGeneration(key, route, messageRequest(route, system, user), report, beforePost)
+        val (message, _) = completedGeneration(key, route, messageRequest(route, system, user, null), report, beforePost)
         return message.text("content")?.takeIf { it.isNotBlank() } ?: throw AiCoachFailure(AiCoachError.AnswerEmpty)
+    }
+
+    suspend fun runFixture(
+        key: String, candidate: AiModelSelection, fixture: AiModelFixture, assets: android.content.res.AssetManager,
+        report: (AiCoachEvaluationEvent) -> Unit, verifySession: () -> Unit
+    ): AiModelTestReceipt {
+        requireFreeAccount(key) {}
+        val route = catalog.verify(key, candidate)
+        val sample = fixture.load(assets)
+        val started = android.os.SystemClock.elapsedRealtime()
+        var tokens: Triple<Int?, Int?, Int?> = Triple(null, null, null)
+        val (message, _) = completedGeneration(key, route, request(route, sample.system, sample.user, sample.schema),
+            report, verifySession, fixture = true, usage = {
+                tokens = Triple(it?.positiveInt("prompt_tokens"), it?.positiveInt("completion_tokens"),
+                    it?.obj("completion_tokens_details")?.positiveInt("reasoning_tokens"))
+            })
+        fixture.validate(message.text("content"), sample)
+        report(AiCoachEvaluationEvent(AiCoachEvaluationStep.InsightExtracted))
+        return AiModelTestReceipt(fixture, android.os.SystemClock.elapsedRealtime() - started,
+            tokens.first, tokens.second, tokens.third)
     }
 
     private suspend fun completedGeneration(
         key: String, route: AiCoachRoute, body: JsonObject,
-        report: (AiCoachEvaluationEvent) -> Unit, beforePost: () -> Unit
+        report: (AiCoachEvaluationEvent) -> Unit, beforePost: () -> Unit,
+        fixture: Boolean = false, usage: (JsonObject?) -> Unit = {}
     ): Pair<JsonObject, String> {
-        requireInputAllowed()
-        check(route.copy(contextLimit = this.route.contextLimit, promptLimit = this.route.promptLimit) == this.route)
+        if (!fixture) requireInputAllowed()
+        fun requireSelectedRoute() {
+            val current = selection()
+            val debugReplay = BuildConfig.DEBUG && syntheticValidation && current == null && route.selection == this.route.selection
+            if (!debugReplay && route.selection != current) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
+        }
+        requireSelectedRoute()
         // With no exact on-device tokenizer, the entire serialized text (including its envelope)
         // is a conservative budget for this byte-fallback tokenizer. The output budget is reserved separately.
-        if (body.toString().toByteArray(Charsets.UTF_8).size > minOf(route.promptLimit, this.route.promptLimit)) {
+        if (body.toString().toByteArray(Charsets.UTF_8).size > route.promptLimit) {
             throw AiCoachFailure(AiCoachError.ModelContext)
         }
         val response = transport.request(
             "chat/completions", key, body,
             onStatus = { report(AiCoachEvaluationEvent(AiCoachEvaluationStep.HttpStatus, httpStatus = it)) },
-            beforePost = beforePost
+            beforePost = {
+                requireSelectedRoute()
+                beforePost()
+            }
         )
         val id = response.text("id")?.takeIf(::isGenerationId)
         report(AiCoachEvaluationEvent(AiCoachEvaluationStep.ResponseReceived, generationId = id))
@@ -359,7 +422,7 @@ internal class OpenRouterAiCoach(
 
         val model = response.text("model")
         if (response.text("provider") != route.providerName ||
-            model == null || model !in setOf(route.model, route.revision + ":free")
+            model == null || model !in setOf(route.model, route.revision + if (route.model.endsWith(":free")) ":free" else "")
         ) throw AiCoachFailure(AiCoachError.RouteMismatch)
         report(AiCoachEvaluationEvent(AiCoachEvaluationStep.RouteVerified, route = route))
 
@@ -385,6 +448,7 @@ internal class OpenRouterAiCoach(
         }
 
         verifyBilling(key, id, response.obj("usage"))
+        usage(response.obj("usage"))
         report(AiCoachEvaluationEvent(AiCoachEvaluationStep.BillingVerified))
         val message = choice.obj("message") ?: throw AiCoachFailure(AiCoachError.InvalidResponse)
         return message to model
@@ -411,14 +475,17 @@ internal class OpenRouterAiCoach(
     }
 
     private fun request(route: AiCoachRoute, system: String, user: String, schema: JsonObject) =
-        messageRequest(route, "$system\nReturn one JSON object conforming to this schema: $schema", user)
+        messageRequest(route, "$system\nReturn one JSON object conforming to this schema: $schema", user, schema)
 
-    private fun messageRequest(route: AiCoachRoute, system: String, user: String) = JsonObject().apply {
+    private fun messageRequest(route: AiCoachRoute, system: String, user: String, schema: JsonObject?) = JsonObject().apply {
         addProperty("model", route.model)
         addProperty("stream", false)
-        addProperty("temperature", 0.2)
-        addProperty("max_tokens", AiCoachModelPolicy.MAX_COMPLETION_TOKENS)
-        add("reasoning", JsonObject().apply { addProperty("effort", "low") })
+        if (route.temperature) addProperty("temperature", 0.2)
+        addProperty("max_tokens", route.completionLimit)
+        if (route.reasoning) add("reasoning", JsonObject().apply {
+            val budget = AiCoachModelPolicy.reasoningBudget(route.selection)
+            if (budget == null) addProperty("effort", "low") else addProperty("max_tokens", budget)
+        })
         add("provider", JsonObject().apply {
             add("only", JsonArray().apply { add(route.providerTag) })
             addProperty("allow_fallbacks", false)
@@ -428,8 +495,16 @@ internal class OpenRouterAiCoach(
                 listOf("prompt", "completion", "request", "image").forEach { addProperty(it, 0) }
             })
         })
-        // The pinned endpoint advertises JSON object mode. It does not enforce a JSON Schema server-side.
-        add("response_format", JsonObject().apply { addProperty("type", "json_object") })
+        add("response_format", JsonObject().apply {
+            if (route.strictJson && schema != null) {
+                addProperty("type", "json_schema")
+                add("json_schema", JsonObject().apply {
+                    addProperty("name", "workout_response")
+                    addProperty("strict", true)
+                    add("schema", schema)
+                })
+            } else addProperty("type", "json_object")
+        })
         add("messages", JsonArray().apply {
             for ((role, content) in listOf("system" to system, "user" to user)) {
                 add(JsonObject().apply {
@@ -447,7 +522,7 @@ internal class OpenRouterAiCoach(
     }
 }
 
-private fun JsonObject.positiveInt(name: String): Int? = get(name)?.number()
+internal fun JsonObject.positiveInt(name: String): Int? = get(name)?.number()
     ?.let { runCatching { it.intValueExact() }.getOrNull() }?.takeIf { it > 0 }
 
 private val generationIdPattern = Regex("gen-[A-Za-z0-9_-]{1,128}")

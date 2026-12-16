@@ -1,5 +1,6 @@
 package com.training.trackplanner
 
+import com.training.trackplanner.analysis.coach.AiModelController
 import com.training.trackplanner.analysis.coach.AiCoachController
 import com.training.trackplanner.analysis.coach.AiCoachLocalStore
 import com.training.trackplanner.analysis.coach.AiCoachPrompt
@@ -119,11 +120,14 @@ class TrainingViewModel(application: Application) : AndroidViewModel(application
         communityActivityPublisher = publisher
     }
     private val repository = TrainingRepository(TrainingDatabase.get(application), application)
+    private val aiAccount by lazy { AiCoachLocalStore(application) }
+    private val aiRemote by lazy { OpenRouterAiCoach(selected = aiAccount::selection) }
+    internal val aiModels by lazy { AiModelController(viewModelScope, application.assets, aiAccount, aiRemote) }
     internal val aiCoach by lazy {
         AiCoachController(
             scope = viewModelScope,
-            store = AiCoachLocalStore(application),
-            remote = OpenRouterAiCoach(),
+            store = aiAccount,
+            remote = aiRemote,
             capture = { request -> repository.aiInsightSnapshot(request).toCoachInput(request) },
             prompt = { domain, korean, hypertrophyGoal ->
                 AiCoachPrompt.compose(domain, korean, hypertrophyGoal) { name ->
@@ -137,7 +141,7 @@ class TrainingViewModel(application: Application) : AndroidViewModel(application
     }
     internal val aiPlan by lazy {
         com.training.trackplanner.analysis.coach.AiPlanController(
-            viewModelScope, application, repository.aiPlan, AiCoachLocalStore(application), OpenRouterAiCoach()
+            viewModelScope, application, repository.aiPlan, aiAccount, aiRemote
         )
     }
     private val communityDatabase = TrainingDatabase.get(application)

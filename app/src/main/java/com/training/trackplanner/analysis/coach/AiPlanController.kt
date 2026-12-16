@@ -39,11 +39,12 @@ internal class AiPlanController(
     private val mutable = MutableStateFlow(AiPlanViewState())
     val state: StateFlow<AiPlanViewState> = mutable.asStateFlow()
     private var action: Job? = null
+    private var consentSelection: AiModelSelection? = null
 
     fun refresh() {
         if (mutable.value.busy) return
         scope.launch {
-            val consent = withContext(Dispatchers.IO) { runCatching { account.hasPlanConsent() }.getOrDefault(false) }
+            val consent = withContext(Dispatchers.IO) { runCatching { account.hasPlanConsent(remote.selection()) }.getOrDefault(false) }
             val undo = runCatching { data.hasUndo() }.getOrDefault(false)
             mutable.update { it.copy(hasUndo = undo, hasConsent = consent) }
         }
@@ -62,15 +63,20 @@ internal class AiPlanController(
             return@start
         }
         remote.requireInputAllowed()
+        val selection = remote.selection()
+        if (consent && consentSelection != selection) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
         val allowed = withContext(Dispatchers.IO) {
-            if (consent) account.setPlanConsent(true)
-            account.hasPlanConsent()
+            if (consent) account.setPlanConsent(true, selection)
+            account.hasPlanConsent(selection)
         }
         mutable.update { it.copy(hasConsent = allowed) }
         if (!allowed) {
+            consentSelection = selection
             mutable.update { it.copy(stage = AiPlanStage.Consent) }
             return@start
         }
+        val route = remote.preflight(key)
+        if (selection != null && route.selection != selection) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
         val now = Instant.now()
         val zone = ZoneId.systemDefault()
         val window = AiPlanWindow(now.atZone(zone).toLocalDate(), zone, mutable.value.weeks)
@@ -83,10 +89,9 @@ internal class AiPlanController(
             val schema = context.assets.open("ai-plan/response.json").bufferedReader().use { JsonParser.parseReader(it).asJsonObject }
             "$instructions\n$language" to schema
         }
-        val route = remote.preflight(key)
         mutable.update { it.copy(stage = AiPlanStage.Requesting) }
         val response = remote.plan(key, route, payload, prompt, format) {
-            if (account.key() != key || !account.hasPlanConsent()) throw AiCoachFailure(AiCoachError.InputRejected)
+            if (account.key() != key || !account.hasPlanConsent(selection)) throw AiCoachFailure(AiCoachError.InputRejected)
         }
         val preview = withContext(Dispatchers.Default) {
             AiPlanSimulation.build(captured.data, AiPlanWire.answer(response, requestId))

@@ -1,7 +1,6 @@
 package com.training.trackplanner.analysis.coach
 
 import com.google.gson.JsonObject
-import com.training.trackplanner.BuildConfig
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -12,32 +11,42 @@ internal data class AiCoachRoute(
     val providerTag: String,
     val providerName: String,
     val contextLimit: Int = 262_144,
-    val promptLimit: Int = contextLimit - AiCoachModelPolicy.MAX_COMPLETION_TOKENS
-)
+    val promptLimit: Int = contextLimit - AiCoachModelPolicy.MAX_COMPLETION_TOKENS,
+    val completionLimit: Int = AiCoachModelPolicy.MAX_COMPLETION_TOKENS,
+    val strictJson: Boolean = false,
+    val temperature: Boolean = true,
+    val reasoning: Boolean = true
+) {
+    val selection get() = AiModelSelection(model, revision, providerTag, providerName)
+}
 
-/** Only reviewed routes are registered here. There is no backup route. */
 internal object AiCoachModelPolicy {
     const val MAX_COMPLETION_TOKENS = 4096
+
+    // Only the original debug replay uses this reference route. Product selection has no default.
     val route = AiCoachRoute("google/gemma-4-31b-it:free", "google/gemma-4-31b-it-20260402",
         "google-ai-studio", "Google AI Studio")
     val requiredParameters = setOf("temperature", "max_tokens", "response_format", "reasoning")
 
-    fun requireInputAllowed(syntheticValidation: Boolean) {
-        if (!AiCoachPrivacyPolicy.PERSONAL_DATA_ALLOWED && !(BuildConfig.DEBUG && syntheticValidation)) {
-            throw AiCoachFailure(AiCoachError.ProviderPrivacyPending)
-        }
-    }
+    fun reasoningBudget(selection: AiModelSelection): Int? =
+        if (selection.revision == "nvidia/nemotron-3.5-super-vl-20261015" && selection.providerTag == "nvidia") 1024
+        else null
 
-    fun requireActive(metadata: JsonObject, now: Instant) {
-        for (field in listOf("expiration_date", "deprecation_date")) {
-            val value = metadata.get(field)?.takeUnless { it.isJsonNull } ?: continue
+    private fun expiryDates(metadata: JsonObject): List<Instant> =
+        listOf("expiration_date", "deprecation_date").mapNotNull { field ->
+            val value = metadata.get(field)?.takeUnless { it.isJsonNull } ?: return@mapNotNull null
             val date = value.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
-            val endsAt = date?.let {
+            date?.let {
                 runCatching { Instant.parse(it) }.getOrNull()
                     ?: runCatching { LocalDate.parse(it).atStartOfDay(ZoneOffset.UTC).toInstant() }.getOrNull()
             } ?: throw AiCoachFailure(AiCoachError.FreeUnavailable)
-            if (now >= endsAt) throw AiCoachFailure(AiCoachError.ModelRetired)
         }
+
+    fun expiration(metadata: JsonObject): Instant? =
+        try { expiryDates(metadata).minOrNull() } catch (_: AiCoachFailure) { null }
+
+    fun requireActive(metadata: JsonObject, now: Instant) {
+        if (expiryDates(metadata).any { now >= it }) throw AiCoachFailure(AiCoachError.ModelRetired)
     }
 
     fun isFree(pricing: JsonObject?): Boolean =
@@ -46,12 +55,50 @@ internal object AiCoachModelPolicy {
             pricing.entrySet().all { (key, value) -> key == "discount" || value.number()?.signum() == 0 }
 }
 
+internal data class AiModelPrivacy(
+    val providerUrl: String,
+    val version: String,
+    val training: Training,
+    val retentionDays: Int?,
+    val noRoutineRetention: Boolean = false,
+    val terms: String? = null,
+    val personalApprovedRevisions: Set<String> = emptySet(),
+    val regions: String? = null,
+    val trialOnly: Boolean = false
+) {
+    enum class Training { No, MayTrain, Unknown }
+    fun allows(selection: AiModelSelection): Boolean = !trialOnly && selection.revision in personalApprovedRevisions
+}
+
 internal object AiCoachPrivacyPolicy {
-    // The exact public free endpoint's personal-data terms still require confirmation.
-    const val PERSONAL_DATA_ALLOWED = false
-    const val CONSENT_VERSION = "openrouter-google-ai-studio-v1"
     const val OPENROUTER_PRIVACY = "https://openrouter.ai/privacy"
     const val OPENROUTER_SETTINGS = "https://openrouter.ai/settings/privacy"
     const val PROVIDER_POLICY = "https://openrouter.ai/provider/google-ai-studio"
     const val GOOGLE_TERMS = "https://ai.google.dev/gemini-api/terms"
+    // Kept only for the debug replay and legacy fixture consent. Production never reuses it.
+    const val CONSENT_VERSION = "openrouter-google-ai-studio-v1"
+
+    private val reviewed = mapOf(
+        "google-ai-studio" to AiModelPrivacy(PROVIDER_POLICY, "google-2026-12-16", AiModelPrivacy.Training.No, 55,
+            terms = GOOGLE_TERMS, regions = "US"),
+        "decart/fp4" to AiModelPrivacy("https://openrouter.ai/provider/decart", "decart-2026-12-16",
+            AiModelPrivacy.Training.No, null, noRoutineRetention = true, regions = "US"),
+        "nvidia" to AiModelPrivacy("https://openrouter.ai/provider/nvidia", "nvidia-2026-12-16",
+            AiModelPrivacy.Training.MayTrain, null,
+            terms = "https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf",
+            trialOnly = true),
+        "liquid" to AiModelPrivacy("https://openrouter.ai/provider/liquid", "liquid-2026-12-16",
+            AiModelPrivacy.Training.MayTrain, null),
+        "recursive/bf16" to AiModelPrivacy("https://openrouter.ai/provider/recursive", "recursive-2026-12-16",
+            AiModelPrivacy.Training.No, null)
+    )
+
+    fun forRoute(selection: AiModelSelection): AiModelPrivacy =
+        reviewed[selection.providerTag] ?: AiModelPrivacy(
+            "https://openrouter.ai/provider/" + selection.providerTag.substringBefore('/'),
+            "unreviewed", AiModelPrivacy.Training.Unknown, null
+        )
+
+    fun consentBinding(selection: AiModelSelection): String =
+        selection.id + "|" + forRoute(selection).version
 }

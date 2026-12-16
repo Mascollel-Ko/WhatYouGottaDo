@@ -46,18 +46,61 @@ internal class AiCoachLocalStore(
         remove("key")
         remove("consent")
         remove("plan-consent")
+        remove("model-tests")
     }
 
-    fun hasConsent(): Boolean = synchronized(lock) { read("consent") == AiCoachPrivacyPolicy.CONSENT_VERSION }
-
-    fun setConsent(granted: Boolean) = synchronized(lock) {
-        if (granted) write("consent", AiCoachPrivacyPolicy.CONSENT_VERSION) else remove("consent")
+    fun selection(): AiModelSelection? = synchronized(lock) {
+        val value = read("model-selection")?.let(::jsonObject) ?: return@synchronized null
+        runCatching {
+            AiModelSelection(checkNotNull(value.text("model")), checkNotNull(value.text("revision")),
+                checkNotNull(value.text("providerTag")), checkNotNull(value.text("providerName")))
+        }.getOrNull()
     }
 
-    fun hasPlanConsent(): Boolean = synchronized(lock) { read("plan-consent") == AiCoachPrivacyPolicy.CONSENT_VERSION }
+    fun select(selection: AiModelSelection) = synchronized(lock) {
+        if (selection() == selection) return@synchronized
+        remove("consent")
+        remove("plan-consent")
+        write("model-selection", JsonObject().apply {
+            addProperty("model", selection.model)
+            addProperty("revision", selection.revision)
+            addProperty("providerTag", selection.providerTag)
+            addProperty("providerName", selection.providerName)
+        }.toString())
+    }
 
-    fun setPlanConsent(granted: Boolean) = synchronized(lock) {
-        if (granted) write("plan-consent", AiCoachPrivacyPolicy.CONSENT_VERSION) else remove("plan-consent")
+    fun fixtureSuccesses(selection: AiModelSelection): Set<AiModelFixture> = synchronized(lock) {
+        val stored = read("model-tests")?.let(::jsonObject)?.array(selection.id)
+        AiModelFixture.entries.filter { fixture -> stored?.any {
+            it.isJsonPrimitive && it.asJsonPrimitive.isString && it.asString == fixture.name
+        } == true }.toSet()
+    }
+
+    fun recordFixtureSuccess(selection: AiModelSelection, fixture: AiModelFixture) = synchronized(lock) {
+        if (selection() != selection) return@synchronized
+        val stored = read("model-tests")?.let(::jsonObject) ?: JsonObject()
+        if (stored.size() >= 32 && stored.get(selection.id) == null) stored.remove(stored.keySet().first())
+        val tests = fixtureSuccesses(selection) + fixture
+        stored.add(selection.id, JsonArray().apply { tests.forEach { add(it.name) } })
+        write("model-tests", stored.toString())
+    }
+
+    fun hasConsent(route: AiModelSelection? = null): Boolean = hasRouteConsent("consent", route)
+    fun hasPlanConsent(route: AiModelSelection? = null): Boolean = hasRouteConsent("plan-consent", route)
+    fun setConsent(granted: Boolean, route: AiModelSelection? = null) = setRouteConsent("consent", granted, route)
+    fun setPlanConsent(granted: Boolean, route: AiModelSelection? = null) = setRouteConsent("plan-consent", granted, route)
+
+    private fun hasRouteConsent(file: String, route: AiModelSelection?): Boolean = synchronized(lock) {
+        val version = route?.let(AiCoachPrivacyPolicy::consentBinding) ?: AiCoachPrivacyPolicy.CONSENT_VERSION
+        (route == null || selection() == route) && read(file) == version
+    }
+
+    private fun setRouteConsent(file: String, granted: Boolean, route: AiModelSelection?) = synchronized(lock) {
+        if (!granted) remove(file)
+        else {
+            if (route != null && selection() != route) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
+            write(file, route?.let(AiCoachPrivacyPolicy::consentBinding) ?: AiCoachPrivacyPolicy.CONSENT_VERSION)
+        }
     }
 
     fun result(): AiCoachResult? = synchronized(lock) {

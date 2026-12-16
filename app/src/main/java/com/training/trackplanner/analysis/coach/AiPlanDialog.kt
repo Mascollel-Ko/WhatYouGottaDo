@@ -49,20 +49,21 @@ import java.time.ZoneId
 import java.text.NumberFormat
 
 @Composable
-internal fun AiPlanEntry(controller: AiPlanController, account: AiCoachController) {
+internal fun AiPlanEntry(controller: AiPlanController, account: AiCoachController, models: AiModelController? = null) {
     var open by rememberSaveable { mutableStateOf(false) }
     OutlinedButton(onClick = { controller.refresh(); open = true }, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.ai_plan_title))
     }
     if (open) {
-        AiPlanDialog(controller, account) { controller.cancel(); open = false }
+        AiPlanDialog(controller, account, models) { controller.cancel(); open = false }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AiPlanDialog(controller: AiPlanController, account: AiCoachController, close: () -> Unit) {
+private fun AiPlanDialog(controller: AiPlanController, account: AiCoachController, models: AiModelController?, close: () -> Unit) {
     val state by controller.state.collectAsState()
+    val modelState = models?.state?.collectAsState()?.value
     val auth by account.state.collectAsState()
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -88,15 +89,22 @@ private fun AiPlanDialog(controller: AiPlanController, account: AiCoachControlle
                     Text(stringResource(R.string.ai_plan_edit_window))
                     Text(stringResource(R.string.ai_plan_dates, window.start.toString(), window.end.toString()))
                     Text(stringResource(R.string.ai_plan_reference_window, window.start.toString(), window.referenceEnd.toString()))
-                    AiCoachProviderNotice()
+                    models?.let { AiModelPicker(it, auth.connected, !state.busy && !auth.busy) }
                     when (state.stage) {
                         AiPlanStage.Consent -> {
-                            Text(stringResource(R.string.ai_plan_consent))
+                            val selection = modelState?.selection
+                            if (selection == null) Text(stringResource(R.string.ai_plan_consent))
+                            else {
+                                Text(stringResource(R.string.ai_model_plan_consent, selection.providerName))
+                                ModelPrivacyInfo(selection)
+                            }
                             TextButton(onClick = { openWeb(context, AiCoachPrivacyPolicy.OPENROUTER_PRIVACY) }) {
                                 Text(stringResource(R.string.ai_plan_openrouter_policy))
                             }
-                            TextButton(onClick = { openWeb(context, AiCoachPrivacyPolicy.GOOGLE_TERMS) }) {
-                                Text(stringResource(R.string.ai_coach_google_terms))
+                            selection?.let {
+                                TextButton(onClick = { openWeb(context, AiCoachPrivacyPolicy.forRoute(it).providerUrl) }) {
+                                    Text(stringResource(R.string.ai_coach_provider_policy))
+                                }
                             }
                             Button(onClick = { controller.request(korean, consent = true) }, modifier = Modifier.fillMaxWidth()) {
                                 Text(stringResource(R.string.ai_plan_allow))
@@ -125,7 +133,7 @@ private fun AiPlanDialog(controller: AiPlanController, account: AiCoachControlle
                         AiPlanStage.Restored -> Text(stringResource(R.string.ai_plan_restored))
                         AiPlanStage.Empty -> Text(stringResource(R.string.ai_plan_empty))
                         AiPlanStage.Conflict -> Text(stringResource(R.string.ai_plan_conflict))
-                        AiPlanStage.Error -> if (state.error != AiCoachError.ProviderPrivacyPending) {
+                        AiPlanStage.Error -> {
                             Text(stringResource(errorLabel(state.error ?: AiCoachError.Storage)))
                         }
                         else -> Unit

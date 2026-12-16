@@ -3,7 +3,7 @@
 | 항목 | 값 |
 |---|---|
 | Protocol ID | `AI-COACH-OPENROUTER` |
-| Protocol version | `1.6.0` |
+| Protocol version | `1.7.0` |
 | Status | `ACTIVE` |
 | Implementation status | `PARTIALLY_IMPLEMENTED` |
 | Implemented from app version | `v0.5.1.5` |
@@ -13,7 +13,7 @@
 
 ## 1. 일반 사용자용 요약
 
-분석 탭에서 운동 기록에 대한 코칭을 요청하거나 지난 평가를 확인할 수 있다. 최초 요청에는 개인 OpenRouter 계정과 별도의 운동 요약 전송 동의가 필요하다. 현재 고정 경로는 Gemma 4 31B와 Google AI Studio다. 저장된 평가는 열 수 있으며 개인 기록 전송은 이 무료 경로의 적용 약관 확인 전까지 차단한다.
+분석 탭에서 저장된 운동 코칭을 확인하거나 OpenRouter 계정으로 무료 모델과 제공자를 선택한다. 선택은 분석과 계획 조율에서 공유한다. 선택 창에서 합성 데이터로 간단한 연결 또는 전체 계획 입력을 시험할 수 있다. 실제 운동 기록 전송에는 해당 경로의 개인정보 처리 조건 승인과 사용자 동의가 필요하다.
 
 ## 2. 목적
 
@@ -37,9 +37,9 @@ PKCE는 OAuth 인증 코드와 연결을 시작한 기기를 묶는다. ZDR은 �
 
 ## 7. 계산 또는 분류 계약
 
-사용자가 요청 버튼을 누른 뒤 동의와 데이터 전송 허용 조건을 검사한다. 공통 모델 정책은 검토된 단일 리비전 `google/gemma-4-31b-it-20260402`와 모델 ID `google/gemma-4-31b-it:free`, 제공자 `google-ai-studio`를 지정한다. `/key`에서 Free 플랜과 남은 무료 한도를 확인한다. 현재 모델과 제공자 목록에서 리비전, 단일 확정 경로, 가격 0, 종료 시점, JSON 출력 지원과 토큰 한도를 확인한다. 입력에는 요약과 프롬프트 전체가 들어가며, UTF-8 요청 크기를 보수적 입력 한도로 검사하고 출력 4,096토큰을 확보한다. 경로가 감당할 수 없는 요청은 중단한다. [OpenRouter endpoint 목록](https://openrouter.ai/api/v1/models/google/gemma-4-31b-it:free/endpoints) · [모델 계약](https://openrouter.ai/google/gemma-4-31b-it:free)
+선택 창을 열거나 다시 돌아올 때, 또는 새로고침을 누를 때 메타데이터를 조회한다. `/models`, `/models/user`, 모델별 `/endpoints`, `/key`를 교차 확인한다. JSON 객체 또는 스키마 지원, 텍스트 입출력, 가격, 리비전, 종료일, 문맥과 출력 용량을 확인한다. 요청 직전 같은 경로를 다시 확인한다. 전체 UTF-8 요청 길이를 보수적인 입력 상한으로 쓰고, 제공자 한도 안에서 최대 4,096 출력 토큰을 확보한다. [OpenRouter 모델 목록](https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties) · [제공자 경로 목록](https://openrouter.ai/docs/api/api-reference/endpoints/list-all-endpoints-for-a-model)
 
-요청은 `provider.only=["google-ai-studio"]`, `allow_fallbacks=false`, `require_parameters=true`와 가격 상한 0을 사용한다. 앱은 계정의 데이터 수집 제한과 ZDR을 완화하는 값을 추가하지 않는다. Gemma의 JSON 객체 모드에는 서버 스키마 강제가 없으므로 출력 구조를 프롬프트로 제공하고 앱에서 해석한다. 응답의 모델·제공자, 정상 종료, 비용 0과 BYOK 미사용을 확인한다. 비용 또는 BYOK가 누락되면 같은 생성 ID의 `/generation`에서 `total_cost=0` 및 `is_byok=false`를 확인한다. 응답에서 확인된 유료 또는 BYOK를 메타데이터로 덮어쓰지 않는다. [생성 메타데이터 계약](https://openrouter.ai/docs/api/api-reference/generations/get-generation) · [라우팅 정책](https://openrouter.ai/docs/guides/routing/provider-selection)
+요청은 선택한 제공자 태그 하나만 `provider.only`에 지정한다. `allow_fallbacks=false`, `require_parameters=true`와 공식 가격 상한 0을 사용한다. 동일한 태그 접두어에 복수 경로가 매칭되면 요청을 중단한다. 계정의 수집 제한과 ZDR 설정은 그대로 적용된다. 스키마 지원 경로는 JSON Schema를 사용하고 JSON 객체 경로는 프롬프트와 로컬 검사를 사용한다. 응답 모델·제공자, 정상 종료, 비용 0과 BYOK 미사용을 확인한다. 비용이나 BYOK가 비어 있으면 같은 생성 ID의 `/generation`을 확인한다. [생성 메타데이터](https://openrouter.ai/docs/api/api-reference/generations/get-generation) · [라우팅 정책](https://openrouter.ai/docs/guides/routing/provider-selection)
 
 
 계정은 시스템 브라우저의 OpenRouter OAuth 화면에서 연결한다. S256 verifier와 일회용 state는 기기 메모리에서만 유지한다. 앱이 임시 IPv4 루프백 포트에서 콜백을 받으며 HTTP Host, 경로, 중복 매개변수와 별도로 전달한 state를 검사한다. 콜백 주소의 고정 `wygd=1` 표지는 쿼리 보존을 확인하는 진단값이다. 이 표지는 state 검증을 대신하지 않는다. 검증된 코드를 한 번 소비해 키로 교환한다. 앱 복귀 링크는 화면만 이동시킨다. 사용자가 먼저 돌아오면 키 발급 및 저장 진행을 표시하고, 암호화해 저장한 키를 다시 읽었을 때 연결을 완료한다.
@@ -54,7 +54,7 @@ PKCE는 OAuth 인증 코드와 연결을 시작한 기기를 묶는다. ZDR은 �
 
 ## 10. 예외 및 fallback
 
-오류 원인을 인증, 개인정보 조건 미충족, 무료 경로 미사용, 요청 제한, 네트워크, 입력·응답·저장 오류로 구분한다. HTTP 429의 제한 출처를 일일 무료 한도, 분당 무료 한도, 제공자 혼잡으로 구분한다. 명시된 원인이 없으면 일반 요청 제한으로 표시한다. 서버가 제공한 `X-RateLimit-Reset` 및 `Retry-After`를 재시도 가능 시각으로 표시한다. 자동 재시도나 유료 전환은 없다. [OpenRouter 제한 응답](https://openrouter.ai/blog/tutorials/llm-api-rate-limits/) 실패 후에도 이전 평가를 열 수 있다.
+오류 원인을 인증, 개인정보 조건 미충족, 무료 경로 미사용, 요청 제한, 네트워크, 입력·응답·저장 오류로 구분한다. HTTP 429의 제한 출처를 일일 무료 한도, 분당 무료 한도, 분당 토큰 제한, 제공자 공유 할당량과 혼잡으로 구분한다. 명시된 원인이 없으면 일반 요청 제한으로 표시한다. 서버가 제공한 `X-RateLimit-Reset` 및 `Retry-After`를 재시도 가능 시각으로 표시한다. 자동 재시도나 유료 전환은 없다. [OpenRouter 제한 응답](https://openrouter.ai/blog/tutorials/llm-api-rate-limits/) 실패 후에도 이전 평가를 열 수 있다.
 
 별도의 평가 진단에는 취합 결과 및 UTF-8 크기, 전송 시작, HTTP 상태, 검증된 모델·제공자, 확인용 생성 ID, 종료 상태, 본문 추출, 저장 및 카드 표시를 기록한다. 진단은 최근 요청에 대해 앱 메모리에서만 유지하며 운동 요약, 코칭 본문, API 오류 본문 및 인증 정보를 포함하지 않는다.
 
@@ -74,7 +74,7 @@ OpenRouter의 제공자 가격 상한은 사용자가 별도로 연동한 제공
 
 키는 Android Keystore AES-GCM으로 보호하여 Android 백업 대상에서 제외된 앱 전용 경로에 둔다. 동의와 마지막 결과도 이 경로에 로컬 저장한다. 사용량은 앱 메모리에 표시용으로 유지한다. 연결을 해제하면 로컬 키와 동의를 삭제한다. 계정에서 발급한 키를 폐기하려면 OpenRouter 키 관리 화면을 사용한다. 동의를 철회하거나 저장된 평가를 삭제할 수 있다.
 
-Google 동의 버전은 `openrouter-google-ai-studio-v1`이다. 이전 Meta 동의는 승계하지 않으며 분석과 계획 조율은 서로 별도로 동의한다. OpenRouter는 Google AI Studio에 55일 보존을 표시하고, OpenRouter 인증을 쓰는 활성 공개 endpoint가 입력과 출력을 학습에 쓰지 않는다고 안내한다. Google의 직접 무료 서비스는 개인·민감·기밀 정보 입력을 제한한다. 공개 자료만으로 정확히 이 Google AI Studio의 Gemma 무료 경로가 앱의 개인 운동 요약과 계획을 받도록 허용하는지, 보존·처리 지역이 해당 endpoint에 어떻게 적용되는지 확인할 수 없다. 개인 운동 데이터 전송 필수 조건을 미충족으로 두며 내부 Debug 기기의 합성 시험만 별도로 허용한다. OpenRouter의 본문 처리에는 계정 설정과 개인정보 처리방침이 적용된다. [제공자 정책](https://openrouter.ai/provider/google-ai-studio) · [공개 보존 목록](https://openrouter.ai/providers) · [Google 직접 이용 약관](https://ai.google.dev/gemini-api/terms#data-use-unpaid) · [OpenRouter 데이터 처리](https://openrouter.ai/privacy)
+동의는 모델 ID, 리비전, 제공자 경로와 처리 정책 버전에 묶는다. 기존 Meta와 Google 동의는 승계하지 않으며 분석과 계획 조율은 별도로 동의한다. 제공자별·경로별 학습, 보존, 지역, 약관과 개인 운동 데이터 승인 여부를 `AiCoachPrivacyPolicy`에 둔다. 새 경로의 개인 기록은 기본적으로 차단하고 학습 여부와 독립적으로 승인한다. 이번 후보중 실제 운동 기록 전송을 승인한 경로는 없다. [검토한 제공자와 약관](../../validation/AI_FREE_MODEL_SELECTION_REPORT.md)
 
 
 결과에는 `diagnosis`와 `improvement` 문자열 배열, 생성 일시, 범위, 기준 날짜, 모델·제공자, 프롬프트·엔진 버전, 입력 fingerprint 및 응답 검증 버전을 저장한다. 응답 검증 `completed-coaching-v3`는 정상 종료한 무료 응답에서 사용 가능한 항목을 읽는다. 각 영역의 3~6개 항목은 권장 범위다. 항목 순서와 줄바꿈을 유지하며 여분의 필드나 빈 항목을 허용한다. 문자열로만 온 영역은 하나의 항목으로 표시한다. 이전의 `insight` 문단은 원래 형태로 표시하고 저장 형식도 읽는다. 표시할 내용이 없거나 서비스 오류 및 출력 잘림이 발생하면 유형별 메시지를 표시한다.
@@ -85,11 +85,11 @@ Free 플랜 또는 검토한 리비전·가격이 확인되지 않으면 전송 
 
 ## 15. 현재 구현 상태
 
-계정 연결과 결과 열람, 동의 버전 관리, 로컬 키 및 OpenRouter 계정 사용량을 지원한다. 개인 운동 기록의 생성 전송은 차단 상태다. Debug 합성 검증은 동일한 Gemma HTTP 및 응답 처리 경로를 사용한다.
+기존 OAuth 키로 무료 모델 경로를 선택하고 선택과 성공한 합성 시험 상태를 기기에 저장한다. 합성 시험은 버튼을 누를 때만 실행하며 실제 운동 데이터를 조회하지 않는다. 간단한 연결, 전체 JSON 응답 계약, 코칭 품질, 개인 기록 승인을 각각 구분한다.
 
 ## 16. 구현 위치
 
-`app/src/main/java/com/training/trackplanner/analysis/coach/`에 UI, 상태, OAuth, 전송 및 저장을 둔다. 공통 허용 모델과 개인정보 승인 경계는 `AiCoachModelPolicy.kt`에 둔다. 분석 탭은 `AnalysisScreen.kt`, 앱 복귀는 `AiCoachReturnActivity.kt`와 `MainActivity.kt`에 연결된다.
+`app/src/main/java/com/training/trackplanner/analysis/coach/`에 UI, 상태, OAuth, 전송 및 저장을 둔다. `AiModelCatalog`이 무료 경로를 조회하고 `AiModelPicker`가 선택과 합성 시험을 연결한다. 제공자별 개인정보 승인 경계는 `AiCoachModelPolicy.kt`에 둔다. 분석 탭은 `AnalysisScreen.kt`, 앱 복귀는 `AiCoachReturnActivity.kt`와 `MainActivity.kt`에 연결된다.
 
 ## 17. 검증 테스트
 
@@ -120,3 +120,5 @@ Free 플랜 또는 검토한 리비전·가격이 확인되지 않으면 전송 
 `1.5.0` UI 선택지를 세 가지로 줄이고 내부 데이터 요청과 초점 우선순위를 분리했다. 비교 창과 실제 관측일의 해석을 프롬프트에 명시했다.
 
 `1.6.0` Gemma 무료 단일 경로로 전환하고 JSON 객체 모드, 종료일·용량 확인 및 Google 동의 격리를 적용했다. 개인 기록 전송은 약관 확인까지 차단한다.
+
+`1.7.0` 동적 무료 경로 선택, 경로별 동의, 합성 연결·전체 계획 시험을 추가했다.

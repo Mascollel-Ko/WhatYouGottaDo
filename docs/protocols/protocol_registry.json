@@ -2427,7 +2427,7 @@
       "familyId": "AI_INSIGHT",
       "titleKo": "AI 운동 계획 조율",
       "titleEn": "AI Workout Plan Adjustment",
-      "currentVersion": "1.1.0",
+      "currentVersion": "1.2.0",
       "status": "DRAFT",
       "implementationStatus": "PARTIALLY_IMPLEMENTED",
       "evidenceProfile": ["PRODUCT_POLICY", "ENGINEERING_HEURISTIC"],
@@ -2458,7 +2458,7 @@
       "familyId": "AI_INSIGHT",
       "titleKo": "AI 코치 계정 연결 및 평가 요청",
       "titleEn": "AI Coach Account Connection and Assessment Requests",
-      "currentVersion": "1.6.0",
+      "currentVersion": "1.7.0",
       "status": "ACTIVE",
       "implementationStatus": "PARTIALLY_IMPLEMENTED",
       "evidenceProfile": [
@@ -2473,6 +2473,8 @@
         "app/src/main/java/com/training/trackplanner/analysis/coach/AiCoachOAuth.kt",
         "app/src/main/java/com/training/trackplanner/analysis/coach/OpenRouterAiCoach.kt",
         "app/src/main/java/com/training/trackplanner/analysis/coach/AiCoachModelPolicy.kt",
+        "app/src/main/java/com/training/trackplanner/analysis/coach/AiModelCatalog.kt",
+        "app/src/main/java/com/training/trackplanner/analysis/coach/AiModelPicker.kt",
         "app/src/main/java/com/training/trackplanner/analysis/coach/AiCoachLocalStore.kt",
         "app/src/main/java/com/training/trackplanner/analysis/coach/AiCoachContracts.kt",
         "app/src/main/java/com/training/trackplanner/analysis/coach/AiCoachCard.kt"
@@ -2480,6 +2482,9 @@
       "testAnchors": [
         "app/src/test/java/com/training/trackplanner/analysis/coach/AiCoachPolicyTest.kt",
         "app/src/test/java/com/training/trackplanner/analysis/coach/AiCoachControllerTest.kt",
+        "app/src/test/java/com/training/trackplanner/analysis/coach/AiModelCatalogTest.kt",
+        "app/src/androidTest/java/com/training/trackplanner/analysis/coach/AiModelPickerUiTest.kt",
+        "app/src/androidTest/java/com/training/trackplanner/analysis/coach/AiModelLiveRouteTest.kt",
         "app/src/androidTest/java/com/training/trackplanner/analysis/coach/AiCoachUiTest.kt",
         "app/src/androidTest/java/com/training/trackplanner/analysis/coach/AiCoachLiveDeviceTest.kt"
       ],
