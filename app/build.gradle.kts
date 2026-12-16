@@ -116,6 +116,7 @@ android {
     }
 
     sourceSets {
+        getByName("debug").manifest.srcFile("src/ai-diagnostics/AndroidManifest.xml")
         getByName("test").java.srcDir("src/sharedTest/java")
         getByName("androidTest").java.srcDir("src/sharedTest/java")
         getByName("androidTest").assets.srcDirs("$projectDir/schemas")
