@@ -33,24 +33,28 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.training.trackplanner.R
-import java.text.NumberFormat
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 @Composable
-internal fun AiModelPicker(controller: AiModelController, connected: Boolean, enabled: Boolean) {
+internal fun AiModelPicker(
+    controller: AiModelController, connected: Boolean, enabled: Boolean,
+    selectionRequired: Boolean = false, onDismissRequired: () -> Unit = {}, onSelectRequired: () -> Unit = {}
+) {
     val state by controller.state.collectAsState()
     val selected = state.selection
     var open by rememberSaveable { mutableStateOf(false) }
     OutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.ai_model_picker))
     }
-    if (selected != null) {
+    if (selected?.allowsWorkoutData() == true) {
         Text(stringResource(R.string.ai_model_current, selected.model, selected.providerName),
             style = MaterialTheme.typography.bodySmall)
+    } else if (connected && selected != null) {
+        Text(stringResource(R.string.ai_model_workout_required), style = MaterialTheme.typography.bodySmall)
     }
-    if (!open) return
+    if (!open && !selectionRequired) return
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(controller, connected) { controller.refresh() }
     DisposableEffect(owner, controller) {
@@ -60,19 +64,26 @@ internal fun AiModelPicker(controller: AiModelController, connected: Boolean, en
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    AiModelPickerDialog(state, connected, controller::refresh, controller::select, controller::test) { open = false }
+    AiModelPickerDialog(state, connected, controller::refresh, select = { candidate ->
+        controller.select(candidate) {
+            open = false
+            if (selectionRequired) onSelectRequired()
+        }
+    }) {
+        open = false
+        if (selectionRequired) onDismissRequired()
+    }
 }
 
 @Composable
 internal fun AiModelPickerDialog(
     state: AiModelState, connected: Boolean, refresh: () -> Unit,
-    select: (AiModelCandidate) -> Unit, test: (AiModelFixture) -> Unit, close: () -> Unit
+    select: (AiModelCandidate) -> Unit, close: () -> Unit
 ) {
-    val number = NumberFormat.getIntegerInstance()
-    val selected = state.selection
+    val selected = state.selection?.takeIf { it.allowsWorkoutData() }
     val listing = state.listing
-    val chosen = listing?.candidates?.find { it.selection == selected }
-    var fixture by rememberSaveable(selected?.id) { mutableStateOf(AiModelFixture.Timeline) }
+    val candidates = listing?.candidates.orEmpty().filter { it.selection.allowsWorkoutData() }
+        .sortedWith(compareBy<AiModelCandidate> { it.issue != null }.thenBy { it.title })
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Card(Modifier.fillMaxWidth(.94f).fillMaxHeight(.92f).testTag("aiModelPicker")) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -84,9 +95,9 @@ internal fun AiModelPickerDialog(
                         listing?.usage?.let {
                             Text(stringResource(R.string.ai_model_quota, it.remaining, it.used, it.limit))
                         } ?: Text(stringResource(R.string.ai_model_quota_unknown))
-                        selected?.let { Text(stringResource(R.string.ai_model_current, it.model, it.providerName)) }
-                        if (selected != null && listing != null && chosen == null) {
-                            Text(stringResource(R.string.ai_model_missing))
+                        if (connected && (selected == null || (listing != null &&
+                                candidates.none { it.selection == selected && it.issue == null }))) {
+                            Text(stringResource(R.string.ai_model_workout_required))
                         }
                         TextButton(onClick = refresh, enabled = !state.busy) { Text(stringResource(R.string.ai_model_refresh)) }
                         state.error?.let { FailureText(it) }
@@ -96,38 +107,10 @@ internal fun AiModelPickerDialog(
                         if (listing != null && listing.unavailableListings > 0) {
                             Text(stringResource(R.string.ai_model_partial))
                         }
-                        if (listing?.candidates?.isEmpty() == true) Text(stringResource(R.string.ai_model_no_routes))
+                        if (listing != null && candidates.isEmpty()) Text(stringResource(R.string.ai_model_no_routes))
                     }
-                    if (chosen != null) item {
-                        OutlinedCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(stringResource(R.string.ai_model_checks), style = MaterialTheme.typography.titleMedium)
-                                Text(stringResource(R.string.ai_model_fixture_notice))
-                                if (AiModelFixture.Short in state.successes) Text(stringResource(R.string.ai_model_short_ok))
-                                if (state.successes.any { it != AiModelFixture.Short }) Text(stringResource(R.string.ai_model_full_ok))
-                                Text(stringResource(R.string.ai_model_quality_unconfirmed))
-                                state.running?.let { Text(stringResource(R.string.ai_model_running, stringResource(fixtureLabel(it)))) }
-                                val testable = connected && !state.busy && chosen.issue == null && listing.usage?.remaining != 0
-                                OutlinedButton(onClick = { test(AiModelFixture.Short) }, enabled = testable, modifier = Modifier.fillMaxWidth()) {
-                                    Text(stringResource(R.string.ai_model_short))
-                                }
-                                Text(stringResource(R.string.ai_model_format, stringResource(fixtureLabel(fixture))))
-                                TextButton(
-                                    onClick = {
-                                        val formats = AiModelFixture.entries.drop(1)
-                                        fixture = formats[(formats.indexOf(fixture) + 1) % formats.size]
-                                    },
-                                    enabled = !state.busy
-                                ) { Text(stringResource(R.string.ai_model_change_format)) }
-                                OutlinedButton(onClick = { test(fixture) }, enabled = testable, modifier = Modifier.fillMaxWidth()) {
-                                    Text(stringResource(R.string.ai_model_full))
-                                }
-                                state.result?.takeIf { it.selection == selected }?.let { TestResult(it) }
-                            }
-                        }
-                    }
-                    items(listing?.candidates.orEmpty(), key = { it.selection.id }) { candidate ->
-                        ModelCandidate(candidate, selected, connected && !state.busy, number, select)
+                    items(candidates, key = { it.selection.id }) { candidate ->
+                        ModelCandidate(candidate, selected, connected && !state.busy, select)
                     }
                 }
                 TextButton(onClick = close, modifier = Modifier.fillMaxWidth()) {
@@ -140,7 +123,7 @@ internal fun AiModelPickerDialog(
 
 @Composable
 private fun ModelCandidate(
-    candidate: AiModelCandidate, selected: AiModelSelection?, enabled: Boolean, number: NumberFormat,
+    candidate: AiModelCandidate, selected: AiModelSelection?, enabled: Boolean,
     select: (AiModelCandidate) -> Unit
 ) {
     val selection = candidate.selection
@@ -155,7 +138,7 @@ private fun ModelCandidate(
             Text(stringResource(when {
                 issue != null -> errorLabel(issue)
                 selected == selection -> R.string.ai_model_selected
-                else -> R.string.ai_model_testable
+                else -> R.string.ai_model_personal_ready
             }))
             if (issue == null && selected != selection) {
                 OutlinedButton(onClick = { select(candidate) }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
@@ -166,18 +149,6 @@ private fun ModelCandidate(
                 Text(stringResource(if (details) R.string.ai_model_hide else R.string.ai_coach_details))
             }
             if (details) {
-                Text(selection.model)
-                Text(selection.providerTag)
-                Text(selection.revision)
-                candidate.context?.let { Text(stringResource(R.string.ai_model_context, number.format(it))) }
-                candidate.output?.let { Text(stringResource(R.string.ai_model_output, number.format(it))) }
-                candidate.expires?.let { Text(stringResource(R.string.ai_model_expires, it.toString().take(10))) }
-                Text(stringResource(if (candidate.strictJson) R.string.ai_model_strict else R.string.ai_model_json))
-                Text(stringResource(when {
-                    policy.allows(selection) -> R.string.ai_model_personal_ready
-                    policy.trialOnly -> R.string.ai_model_trial_only
-                    else -> R.string.ai_model_synthetic_only
-                }))
                 ModelPrivacyInfo(selection)
                 TextButton(onClick = { openWeb(context, policy.providerUrl) }) {
                     Text(stringResource(R.string.ai_coach_provider_policy))
@@ -211,36 +182,12 @@ internal fun ModelPrivacyInfo(selection: AiModelSelection) {
 
 @Composable
 private fun FailureText(failure: AiCoachFailure) {
-    Text(stringResource(errorLabel(failure.error)), color = MaterialTheme.colorScheme.error)
+    AiRequestFailureText(failure.error)
+    AiRequestFailureAction(failure.error)
     failure.httpStatus?.let { Text("HTTP $it", style = MaterialTheme.typography.bodySmall) }
     failure.retryAt?.let {
         val formatted = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
             .withZone(ZoneId.systemDefault()).format(it)
         Text(stringResource(R.string.ai_model_retry, formatted))
     }
-}
-
-@Composable
-private fun TestResult(result: AiModelTestResult) {
-    var showDetail by rememberSaveable(result.fixture, result.receipt != null, result.failure?.error) { mutableStateOf(false) }
-    result.receipt?.let {
-        Text(stringResource(R.string.ai_model_receipt, it.elapsedMillis, it.inputTokens?.toString() ?: "—",
-            it.outputTokens?.toString() ?: "—", it.reasoningTokens?.toString() ?: "—"))
-    }
-    result.failure?.let { FailureText(it) }
-    TextButton(onClick = { showDetail = !showDetail }) {
-        Text(stringResource(if (showDetail) R.string.ai_model_hide else R.string.ai_model_http_details))
-    }
-    if (showDetail) {
-        result.events.forEach { Text(it.label(), style = MaterialTheme.typography.bodySmall) }
-        result.upstreamError?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-    }
-}
-
-private fun fixtureLabel(fixture: AiModelFixture) = when (fixture) {
-    AiModelFixture.Short -> R.string.ai_model_short
-    AiModelFixture.Raw -> R.string.ai_model_raw
-    AiModelFixture.Profiles -> R.string.ai_model_profiles
-    AiModelFixture.Columns -> R.string.ai_model_columns
-    AiModelFixture.Timeline -> R.string.ai_model_timeline
 }

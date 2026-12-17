@@ -170,7 +170,7 @@ class AiCoachControllerTest {
         assertFalse(checkNotNull(jsonObject(dir.resolve("result").readText())).has("insight"))
     }
 
-    @Test fun userConsentDrivesTwoRealStagesAndSavedResultBecomesStaleWithoutNewCapture() = runBlocking {
+    @Test fun modelIsCheckedBeforeConsentAndSavedResultBecomesStaleWithoutNewCapture() = runBlocking {
         val dir = temporary.newFolder()
         val store = AiCoachLocalStore(dir, fakeCipher)
         store.connect(key)
@@ -220,7 +220,7 @@ class AiCoachControllerTest {
                 controller.request(true)
                 controller.state.first { it.stage == AiCoachStage.ConsentRequired }
                 assertEquals(0, captures)
-                assertEquals(0, preflights)
+                assertEquals(1, preflights)
 
                 controller.consent(true)
                 captureStarted.await()
@@ -248,13 +248,13 @@ class AiCoachControllerTest {
                 val reopened = restored.state.first { it.ready && it.stale }
                 assertEquals(completed.result, reopened.result)
                 assertEquals(1, captures)
-                assertEquals(1, preflights)
+                assertEquals(2, preflights)
                 controller.withdrawConsent()
                 controller.state.first { it.stage == AiCoachStage.Idle }
                 while (store.hasConsent()) kotlinx.coroutines.delay(1)
                 restored.request(true)
                 restored.state.first { it.stage == AiCoachStage.ConsentRequired }
-                assertEquals(1, preflights)
+                assertEquals(3, preflights)
 
             }
         } finally {

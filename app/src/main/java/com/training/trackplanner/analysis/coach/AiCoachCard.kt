@@ -51,7 +51,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -84,15 +83,12 @@ internal fun AiCoachEntry(controller: AiCoachController, models: AiModelControll
     AiCoachCard(state, { controller.request(korean) }, controller::select, controller::disconnect,
         controller::withdrawConsent, controller::deleteResult, { openWeb(context, "https://openrouter.ai/settings/keys") },
         controller::cancel, controller::resultDisplayed,
-        modelPicker = models?.let { picker -> { AiModelPicker(picker, state.connected, !state.busy) } })
-    if (BuildConfig.DEBUG) {
-        TextButton(onClick = {
-            context.startActivity(Intent().setClassName(context,
-                "com.training.trackplanner.analysis.coach.AiCoachDiagnosticActivity"))
-        }) {
-            Text(if (korean) "OpenRouter 합성 진단" else "OpenRouter synthetic diagnostic")
-        }
-    }
+        modelPicker = models?.let { picker -> {
+            AiModelPicker(picker, state.connected, !state.busy,
+                selectionRequired = state.stage == AiCoachStage.ModelSelectionRequired,
+                onDismissRequired = controller::cancel, onSelectRequired = { controller.request(korean) })
+        } },
+        onReconnect = { controller.connect(korean) { openWeb(context, it) } })
 
     when (state.stage) {
         AiCoachStage.AccountConnectionRequired -> AlertDialog(
@@ -112,7 +108,7 @@ internal fun AiCoachEntry(controller: AiCoachController, models: AiModelControll
             onOpenPolicy = { openWeb(context, it) },
             selection = state.consentRoute
         )
-        AiCoachStage.CollectingData, AiCoachStage.RequestingAi ->
+        AiCoachStage.CheckingAvailability, AiCoachStage.CollectingData, AiCoachStage.RequestingAi, AiCoachStage.PreparingResult ->
             AiCoachLoading(state.stage, controller::cancel)
         else -> Unit
     }
@@ -169,7 +165,8 @@ internal fun AiCoachCard(
     onManageKeys: () -> Unit,
     onCancel: () -> Unit,
     onResultDisplayed: (AiCoachResult) -> Unit = {},
-    modelPicker: (@Composable () -> Unit)? = null
+    modelPicker: (@Composable () -> Unit)? = null,
+    onReconnect: (() -> Unit)? = null
 ) {
     var chooseDomain by rememberSaveable { mutableStateOf(false) }
     var accountOptions by rememberSaveable { mutableStateOf(false) }
@@ -210,12 +207,15 @@ internal fun AiCoachCard(
             val status = when (state.stage) {
                 AiCoachStage.ConnectingAccount -> R.string.ai_coach_connecting
                 AiCoachStage.CompletingAccount, AiCoachStage.SavingAccount -> R.string.ai_coach_completing_account
-                AiCoachStage.CheckingAvailability -> R.string.ai_coach_checking
                 AiCoachStage.Cancelled -> R.string.ai_coach_cancelled
-                AiCoachStage.Error -> state.error?.let(::errorLabel)
+                AiCoachStage.ModelSelectionRequired -> R.string.ai_model_workout_required
                 else -> null
             }
             status?.let { Text(stringResource(it), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+            if (state.stage == AiCoachStage.Error) state.error?.let { error ->
+                AiRequestFailureText(error)
+                AiRequestFailureAction(error, onReconnect)
+            }
             state.retryAt?.let { retryAt ->
                 val localTime = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
                     .withLocale(LocalConfiguration.current.locales[0])
@@ -238,7 +238,7 @@ internal fun AiCoachCard(
             TextButton(enabled = !state.busy, onClick = { chooseDomain = true }) {
                 Text(stringResource(R.string.ai_coach_scope, domainLabel(state.scope.savedDomain)))
             }
-            if (state.connected && !state.busy) TextButton(onClick = { accountOptions = true }) {
+            if ((state.connected || BuildConfig.DEBUG) && !state.busy) TextButton(onClick = { accountOptions = true }) {
                 Text(stringResource(R.string.ai_coach_account_options))
             }
         }
@@ -285,6 +285,13 @@ internal fun AiCoachCard(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.ai_coach_disconnect_body))
+                if (BuildConfig.DEBUG) {
+                    TextButton(onClick = {
+                        accountOptions = false
+                        context.startActivity(Intent().setClassName(context,
+                            "com.training.trackplanner.analysis.coach.AiCoachDiagnosticActivity"))
+                    }) { Text(stringResource(R.string.ai_coach_developer_menu)) }
+                }
                 TextButton(onClick = onManageKeys) { Text(stringResource(R.string.ai_coach_manage_keys)) }
                 TextButton(onClick = { openWeb(context, AiCoachPrivacyPolicy.OPENROUTER_SETTINGS) }) {
                     Text(stringResource(R.string.ai_coach_privacy_settings))
@@ -352,11 +359,12 @@ private fun AiCoachAssessmentSection(title: Int, items: List<String>, tag: Strin
 
 @Composable
 internal fun AiCoachLoading(stage: AiCoachStage, onCancel: () -> Unit) {
-    val collecting = stage == AiCoachStage.CollectingData
-    val title = stringResource(if (collecting) R.string.ai_coach_collecting else R.string.ai_coach_requesting)
-    val description = stringResource(
-        if (collecting) R.string.ai_coach_collecting_body else R.string.ai_coach_requesting_body
-    )
+    val title = stringResource(when (stage) {
+        AiCoachStage.CheckingAvailability -> R.string.ai_coach_checking
+        AiCoachStage.CollectingData -> R.string.ai_coach_collecting
+        AiCoachStage.PreparingResult -> R.string.ai_coach_preparing_result
+        else -> R.string.ai_coach_requesting
+    })
     val cancel = stringResource(R.string.ai_coach_cancel)
     Dialog(onDismissRequest = onCancel) {
         OutlinedCard(Modifier.fillMaxWidth().padding(8.dp).testTag("aiCoachLoading")) {
@@ -366,10 +374,7 @@ internal fun AiCoachLoading(stage: AiCoachStage, onCancel: () -> Unit) {
                 AiCoachAnimation(Modifier.width(106.dp).aspectRatio(418f / 627f).testTag("aiCoachGif"))
                 Column(horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-                    Text(if (collecting) "1 / 2" else "2 / 2", style = MaterialTheme.typography.labelMedium)
                     Text(title, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
-                    Text(description, textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.bodySmall.copy(lineBreak = LineBreak.Heading))
                 }
                 OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
                     Text(cancel)

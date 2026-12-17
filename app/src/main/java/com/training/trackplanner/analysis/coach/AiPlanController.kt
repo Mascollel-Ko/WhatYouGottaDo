@@ -23,14 +23,16 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
 
-internal enum class AiPlanStage { Idle, Consent, Connect, Collecting, Requesting, Applying, Restoring, Applied, Restored, Empty, Conflict, Error }
+internal enum class AiPlanStage { Idle, Model, Consent, Connect, Checking, Collecting, Requesting, PreparingResult, Applying, Restoring, Applied, Restored, Empty, Conflict, Error }
 
 internal data class AiPlanViewState(
     val weeks: Int = 1, val stage: AiPlanStage = AiPlanStage.Idle, val preview: AiPlanPreview? = null,
     val hasUndo: Boolean = false, val hasConsent: Boolean = false, val error: AiCoachError? = null,
+    val retryAt: Instant? = null,
     val consentRoute: AiModelSelection? = null
 ) {
-    val busy: Boolean get() = stage in setOf(AiPlanStage.Collecting, AiPlanStage.Requesting, AiPlanStage.Applying, AiPlanStage.Restoring)
+    val busy: Boolean get() = stage in setOf(AiPlanStage.Checking, AiPlanStage.Collecting, AiPlanStage.Requesting,
+        AiPlanStage.PreparingResult, AiPlanStage.Applying, AiPlanStage.Restoring)
 }
 
 internal class AiPlanController(
@@ -56,7 +58,7 @@ internal class AiPlanController(
         }
     }
 
-    fun request(korean: Boolean, consent: Boolean = false) = start(AiPlanStage.Collecting) {
+    fun request(korean: Boolean, consent: Boolean = false) = start(AiPlanStage.Checking) {
         val key = withContext(Dispatchers.IO) { account.key() }
         if (key == null) {
             mutable.update { it.copy(stage = AiPlanStage.Connect) }
@@ -65,6 +67,8 @@ internal class AiPlanController(
         remote.requireInputAllowed()
         val selection = remote.selection()
         if (consent && mutable.value.consentRoute != selection) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
+        val route = remote.preflight(key)
+        if (selection != null && route.selection != selection) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
         val allowed = withContext(Dispatchers.IO) {
             if (consent) account.setPlanConsent(true, selection)
             account.hasPlanConsent(selection)
@@ -74,8 +78,7 @@ internal class AiPlanController(
             mutable.update { it.copy(stage = AiPlanStage.Consent, consentRoute = selection) }
             return@start
         }
-        val route = remote.preflight(key)
-        if (selection != null && route.selection != selection) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
+        mutable.update { it.copy(stage = AiPlanStage.Collecting) }
         val now = Instant.now()
         val zone = ZoneId.systemDefault()
         val window = AiPlanWindow(now.atZone(zone).toLocalDate(), zone, mutable.value.weeks)
@@ -92,6 +95,7 @@ internal class AiPlanController(
         val answer = remote.plan(key, route, payload, requestId, prompt, format) {
             if (account.key() != key || !account.hasPlanConsent(selection)) throw AiCoachFailure(AiCoachError.InputRejected)
         }
+        mutable.update { it.copy(stage = AiPlanStage.PreparingResult) }
         val preview = withContext(Dispatchers.Default) {
             AiPlanSimulation.build(captured.data, answer)
         }
@@ -131,7 +135,7 @@ internal class AiPlanController(
 
     private fun start(stage: AiPlanStage, block: suspend () -> Unit) {
         if (mutable.value.busy) return
-        mutable.update { it.copy(stage = stage, error = null) }
+        mutable.update { it.copy(stage = stage, error = null, retryAt = null) }
         action = scope.launch {
             try {
                 block()
@@ -142,7 +146,10 @@ internal class AiPlanController(
             } catch (_: AiPlanConflict) {
                 mutable.update { it.copy(stage = AiPlanStage.Conflict, preview = null) }
             } catch (failure: AiCoachFailure) {
-                mutable.update { it.copy(stage = AiPlanStage.Error, error = failure.error) }
+                mutable.update {
+                    if (stage == AiPlanStage.Checking && failure.error.needsWorkoutModel()) it.copy(stage = AiPlanStage.Model)
+                    else it.copy(stage = AiPlanStage.Error, error = failure.error, retryAt = failure.retryAt)
+                }
             } catch (_: Exception) {
                 mutable.update { it.copy(stage = AiPlanStage.Error, error = AiCoachError.Storage) }
             }

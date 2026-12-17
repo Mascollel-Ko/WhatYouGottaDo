@@ -142,17 +142,17 @@ internal class AiCoachController(
             remote.requireInputAllowed()
             val selection = remote.selection()
             if (consent && mutable.value.consentRoute != selection) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
-            if (consent) withContext(Dispatchers.IO) { store.setConsent(true, selection) }
-            if (!withContext(Dispatchers.IO) { store.hasConsent(selection) }) {
-                mutable.update { it.copy(consentRoute = selection, stage = AiCoachStage.ConsentRequired) }
-                return@start
-            }
             fun report(event: AiCoachEvaluationEvent) = evaluationEvent(thisTicket, event)
 
             val route = remote.preflight(key) { usage ->
                 if (ticket == thisTicket) mutable.update { it.copy(freeUsage = usage) }
             }
             if (selection != null && route.selection != selection) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
+            if (consent) withContext(Dispatchers.IO) { store.setConsent(true, selection) }
+            if (!withContext(Dispatchers.IO) { store.hasConsent(selection) }) {
+                mutable.update { it.copy(consentRoute = selection, stage = AiCoachStage.ConsentRequired) }
+                return@start
+            }
             advance(AiCoachStage.CollectingData)
             report(AiCoachEvaluationEvent(AiCoachEvaluationStep.SummaryStarted))
             val request = assessment.request(now(), zone())
@@ -168,6 +168,7 @@ internal class AiCoachController(
                 report(AiCoachEvaluationEvent(AiCoachEvaluationStep.RequestStarted))
             }
             checkTicket(thisTicket)
+            advance(AiCoachStage.PreparingResult)
             val result = AiCoachResult(
                 reply.assessment, now().toEpochMilli(), assessment.savedDomain, request.endDate.toString(), reply.model, reply.provider,
                 AiCoachPrompt.VERSION, AiInsightSnapshot.ENGINE_VERSION, input.payload.payloadFingerprint,
@@ -304,7 +305,11 @@ internal class AiCoachController(
                         AiCoachEvaluationStep.Failed, error = failure.error, httpStatus = failure.httpStatus,
                         networkCause = failure.networkCause
                     ))
-                    error(failure.error, failure.retryAt)
+                    when {
+                        stage == AiCoachStage.CheckingAvailability && failure.error.needsWorkoutModel() ->
+                            advance(AiCoachStage.ModelSelectionRequired)
+                        else -> error(failure.error, failure.retryAt)
+                    }
                 }
             } catch (_: Exception) {
                 if (ticket == currentTicket) {

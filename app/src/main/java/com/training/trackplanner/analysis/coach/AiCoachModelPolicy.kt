@@ -104,6 +104,8 @@ internal object AiCoachPrivacyPolicy {
             AiModelPrivacy.Training.No, null)
     )
 
+    val workoutModelIds get() = reviewed.values.mapNotNull { it.workoutRoute?.model }.toSet()
+
     fun forRoute(selection: AiModelSelection): AiModelPrivacy =
         reviewed[selection.providerTag] ?: AiModelPrivacy(
             "https://openrouter.ai/provider/" + selection.providerTag.substringBefore('/'),

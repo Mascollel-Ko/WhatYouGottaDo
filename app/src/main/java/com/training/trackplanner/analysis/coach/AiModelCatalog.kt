@@ -27,6 +27,8 @@ internal data class AiModelSelection(
     }
 }
 
+internal fun AiModelSelection.allowsWorkoutData() = AiCoachPrivacyPolicy.forRoute(this).allows(this)
+
 internal data class AiModelCandidate(
     val selection: AiModelSelection,
     val title: String,
@@ -48,7 +50,7 @@ internal class AiModelCatalog(
     private val transport: AiCoachTransport,
     private val now: () -> Instant
 ) {
-    suspend fun list(key: String?): AiModelListing = coroutineScope {
+    suspend fun list(key: String?, workoutOnly: Boolean = false): AiModelListing = coroutineScope {
         val account = key?.let { transport.request("key", it).obj("data") ?: fail(AiCoachError.Account) }
         val accountIssue = when {
             key == null -> AiCoachError.Account
@@ -56,7 +58,9 @@ internal class AiModelCatalog(
             else -> null
         }
         val allowed = if (accountIssue == null) models("models/user", key).associateBy { it.text("id") } else emptyMap()
-        val public = models("models").filter(::directFreeText)
+        val public = models("models").filter {
+            directFreeText(it) && (!workoutOnly || it.text("id") in AiCoachPrivacyPolicy.workoutModelIds)
+        }
         val throttle = Semaphore(4)
         val listings = public.map { model ->
             async {
@@ -70,7 +74,8 @@ internal class AiModelCatalog(
                 }
             }
         }.awaitAll()
-        AiModelListing(listings.filterNotNull().flatten().sortedWith(
+        AiModelListing(listings.filterNotNull().flatten()
+            .filter { !workoutOnly || it.selection.allowsWorkoutData() }.sortedWith(
             compareBy<AiModelCandidate> { it.issue != null }.thenBy { it.title }.thenBy { it.selection.providerTag }
         ), account?.let(::freeModelDailyRequests), accountIssue, listings.count { it == null })
     }

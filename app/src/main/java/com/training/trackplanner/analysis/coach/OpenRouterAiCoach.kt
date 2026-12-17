@@ -260,7 +260,7 @@ internal class OpenRouterAiCoach(
         }
     }
 
-    suspend fun listModels(key: String?): AiModelListing = catalog.list(key)
+    suspend fun listModels(key: String?, workoutOnly: Boolean = false): AiModelListing = catalog.list(key, workoutOnly)
 
     private suspend fun requireFreeAccount(key: String, onUsage: (AiCoachFreeUsage?) -> Unit) {
         val account = account(key)
@@ -393,6 +393,7 @@ internal class OpenRouterAiCoach(
         key: String, candidate: AiModelSelection, fixture: AiModelFixture, assets: android.content.res.AssetManager,
         report: (AiCoachEvaluationEvent) -> Unit, verifySession: () -> Unit
     ): AiModelTestReceipt {
+        check(BuildConfig.DEBUG)
         requireFreeAccount(key) {}
         val route = catalog.verify(key, candidate)
         val sample = fixture.load(assets)

@@ -7,7 +7,7 @@
     <string name="ai_model_missing">The selected route is no longer listed. Refresh or choose another model.</string>
     <string name="ai_model_refresh">Refresh list</string>
     <string name="ai_model_partial">Some provider listings could not be retrieved.</string>
-    <string name="ai_model_no_routes">No free text routes were found.</string>
+    <string name="ai_model_no_routes">No free model is available for workout analysis. Refresh the list in a moment.</string>
     <string name="ai_model_checks">Synthetic tests</string>
     <string name="ai_model_fixture_notice">Tests send only synthetic records and may use your OpenRouter free quota.</string>
     <string name="ai_model_short_ok">Short connection test passed</string>
@@ -47,7 +47,7 @@
     <string name="ai_model_error_json">This provider route does not support the required JSON response.</string>
     <string name="ai_model_error_shared">The provider’s shared quota is exhausted. Your OpenRouter account quota is separate.</string>
     <string name="ai_model_error_token">The tokens-per-minute limit was reached.</string>
-    <string name="ai_model_privacy_pending">Personal workout data terms are under review for this route. Synthetic testing is available.</string>
+    <string name="ai_model_privacy_pending">This route cannot process workout records. Choose an available route under Free AI models.</string>
     <string name="ai_model_coach_consent">OpenRouter, Inc. and %1$s receive your workout summary to generate coaching.</string>
     <string name="ai_model_plan_consent">OpenRouter, Inc. and %1$s receive your workout summary, the next 28 days of plans and the exercise catalog to suggest changes. Applying changes requires separate approval.</string>
     <string name="ai_model_trial_only">Provider trial terms · synthetic tests only</string>
@@ -61,4 +61,5 @@
     <string name="ai_workout_transfer_router_settings">OpenRouter privacy settings</string>
     <string name="ai_workout_transfer_contact">Provider privacy contact %1$s</string>
     <string name="ai_workout_transfer_retention_as_needed">%1$s may retain data as needed to operate, secure, and improve the service or meet legal obligations. It publishes no fixed retention period.</string>
+    <string name="ai_model_workout_required">Choose a free model that can process workout records.</string>
 </resources>

@@ -122,7 +122,7 @@ class TrainingViewModel(application: Application) : AndroidViewModel(application
     private val repository = TrainingRepository(TrainingDatabase.get(application), application)
     private val aiAccount by lazy { AiCoachLocalStore(application) }
     private val aiRemote by lazy { OpenRouterAiCoach(selected = aiAccount::selection) }
-    internal val aiModels by lazy { AiModelController(viewModelScope, application.assets, aiAccount, aiRemote) }
+    internal val aiModels by lazy { AiModelController(viewModelScope, aiAccount, aiRemote) }
     internal val aiCoach by lazy {
         AiCoachController(
             scope = viewModelScope,

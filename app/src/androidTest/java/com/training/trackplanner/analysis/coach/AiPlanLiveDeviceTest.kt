@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -73,6 +74,7 @@ class AiPlanLiveDeviceTest {
         val squat = "barbell_back_squat"
         try {
             local.connect(key)
+            local.select(AiCoachPrivacyPolicy.liquidRoute)
             runBlocking {
                 db.exerciseDao().insertAll(SeedData.exercises(context))
                 db.initialUserProfileDao().upsert(InitialUserProfile(primaryGoal = "STRENGTH_GAIN"))
@@ -92,7 +94,7 @@ class AiPlanLiveDeviceTest {
             val before = runBlocking { db.workoutDao().allEntriesWithSets() }
             val https = AiCoachHttpsTransport()
             val assets = checkNotNull(context.getExternalFilesDir(null))
-            val transport = if (!live) AiPlanFixtureTransport(tomorrow, squat) else object : AiCoachTransport {
+            val transport = if (!live) AiPlanFixtureTransport(squat) else object : AiCoachTransport {
                 override suspend fun request(
                     path: String, key: String?, body: JsonObject?, onStatus: (Int) -> Unit, beforePost: () -> Unit
                 ): JsonObject {
@@ -112,7 +114,7 @@ class AiPlanLiveDeviceTest {
                     return response
                 }
             }
-            val coach = OpenRouterAiCoach(transport, syntheticValidation = true)
+            val coach = OpenRouterAiCoach(transport, selected = local::selection)
             val oauth = AiCoachController(scope, local, coach, capture = { error("not used") },
                 prompt = { _, _, _ -> "" }, revisions = emptyFlow())
             val controller = AiPlanController(scope, context, repository.aiPlan, local, coach)
@@ -131,6 +133,7 @@ class AiPlanLiveDeviceTest {
             compose.onNodeWithText("AI 계획 조율").performClick()
             compose.onNodeWithText("AI 계획 평가받기").assertIsDisplayed().performClick()
             compose.waitUntil(10_000) { controller.state.value.stage == AiPlanStage.Consent }
+            compose.onNodeWithTag("aiWorkoutAdultCheck").performScrollTo().performClick()
             compose.onNodeWithText("동의하고 평가받기").performScrollTo().performClick()
             compose.waitUntil(100_000) { !controller.state.value.busy }
             val view = controller.state.value
@@ -161,24 +164,31 @@ class AiPlanLiveDeviceTest {
     }
 }
 
-private class AiPlanFixtureTransport(private val date: String, private val exercise: String) : AiCoachTransport {
+private class AiPlanFixtureTransport(private val exercise: String) : AiCoachTransport {
     override suspend fun request(path: String, key: String?, body: JsonObject?, onStatus: (Int) -> Unit,
         beforePost: () -> Unit): JsonObject {
-        val model = AiCoachModelPolicy.route.model
-        val revision = AiCoachModelPolicy.route.revision
+        val selection = AiCoachPrivacyPolicy.liquidRoute
+        val model = selection.model
+        val revision = selection.revision
         val zero = """{"prompt":"0","completion":"0"}"""
         val result = when (path) {
             "key" -> """{"data":{"is_free_tier":true}}"""
-            "models/user" -> """{"data":[{"id":"$model","canonical_slug":"$revision","pricing":$zero}]}"""
+            "models", "models/user" -> """
+                {"data":[{"id":"$model","canonical_slug":"$revision","pricing":$zero,
+                "architecture":{"input_modalities":["text"],"output_modalities":["text"]}}]}
+            """.trimIndent()
             "models/$model/endpoints" -> """
-                {"data":{"id":"$model","endpoints":[{"tag":"google-ai-studio","provider_name":"Google AI Studio","model_id":"$model",
-                "name":"Google AI Studio | $revision:free","context_length":262144,"max_completion_tokens":32768,"status":0,"pricing":$zero,
+                {"data":{"id":"$model","endpoints":[{"tag":"liquid","provider_name":"Liquid","model_id":"$model",
+                "name":"Liquid | $revision:free","context_length":262144,"max_completion_tokens":8192,"status":0,"pricing":$zero,
                 "supported_parameters":["temperature","max_tokens","response_format","reasoning"]}]}}
             """.trimIndent()
             "chat/completions" -> {
                 beforePost()
                 val input = checkNotNull(jsonObject(checkNotNull(body).getAsJsonArray("messages")[1].asJsonObject.text("content")!!))
                 val id = input.text("requestId")
+                val firstScheduled = checkNotNull(input.obj("future")?.array("days"))
+                    .first { it.asJsonArray[2].asJsonArray.size() > 0 }.asJsonArray
+                val date = firstScheduled[0].asString
                 val text = """
                     {"requestId":"$id","status":"CHANGE","assessment":"스쿼트 처방이 같은 날 겹칩니다.",
                     "proposal":"두 번째 스쿼트만 제거합니다.","commands":[{"batch":"duplicate",
@@ -186,7 +196,7 @@ private class AiPlanFixtureTransport(private val date: String, private val exerc
                     "newStableKey":null,"toDate":null,"newOrder":null,"sets":[]}]}
                 """.trimIndent()
                 val response = checkNotNull(jsonObject("""
-                    {"id":"gen-synthetic","model":"$model","provider":"Google AI Studio","usage":{"cost":0,"is_byok":false},
+                    {"id":"gen-synthetic","model":"$model","provider":"Liquid","usage":{"cost":0,"is_byok":false},
                     "choices":[{"finish_reason":"stop","message":{}}]}
                 """.trimIndent()))
                 response.getAsJsonArray("choices")[0].asJsonObject.getAsJsonObject("message").addProperty("content", text)

@@ -18,6 +18,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.stringResource
+import com.training.trackplanner.R
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -69,6 +75,24 @@ internal class AiCoachDiagnosticActivity : ComponentActivity() {
                                 })
                             }
                         }
+                        var format by rememberSaveable { mutableStateOf(AiModelFixture.Timeline) }
+                        OutlinedButton(enabled = !running.value, onClick = { runSelectedFixture(AiModelFixture.Short) }) {
+                            Text(stringResource(R.string.ai_model_short))
+                        }
+                        val label = when (format) {
+                            AiModelFixture.Raw -> R.string.ai_model_raw
+                            AiModelFixture.Profiles -> R.string.ai_model_profiles
+                            AiModelFixture.Columns -> R.string.ai_model_columns
+                            else -> R.string.ai_model_timeline
+                        }
+                        Text(stringResource(R.string.ai_model_format, stringResource(label)))
+                        TextButton(enabled = !running.value, onClick = {
+                            val formats = AiModelFixture.entries.drop(1)
+                            format = formats[(formats.indexOf(format) + 1) % formats.size]
+                        }) { Text(stringResource(R.string.ai_model_change_format)) }
+                        OutlinedButton(enabled = !running.value, onClick = { runSelectedFixture(format) }) {
+                            Text(stringResource(R.string.ai_model_full))
+                        }
                         if (running.value) Text(label("확인 중…", "Checking…"))
                         if (lines.value.isNotEmpty()) {
                             OutlinedButton(onClick = {
@@ -85,13 +109,31 @@ internal class AiCoachDiagnosticActivity : ComponentActivity() {
         }
     }
 
-    private fun runCheck(fixture: DiagnosticFixture?) {
+    private fun runSelectedFixture(fixture: AiModelFixture) = runDiagnostic {
+        val store = AiCoachLocalStore(applicationContext)
+        val key = store.key() ?: throw AiCoachFailure(AiCoachError.Account)
+        val selected = store.selection() ?: AiCoachModelPolicy.route.selection
+        val events = mutableListOf<AiCoachEvaluationEvent>()
+        val remote = OpenRouterAiCoach(selected = { selected })
+        try {
+            val result = remote.runFixture(key, selected, fixture, assets, events::add) {
+                if (store.key() != key) throw AiCoachFailure(AiCoachError.Account)
+            }
+            listOf(selected.model, fixture.name, result.toString()) + events.map { it.label() }
+        } catch (failure: AiCoachFailure) {
+            listOf(selected.model, fixture.name, failure.error.name) + events.map { it.label() }
+        }
+    }
+
+    private fun runCheck(fixture: DiagnosticFixture?) = runDiagnostic { diagnose(fixture) }
+
+    private fun runDiagnostic(check: suspend () -> List<String>) {
         if (running.value) return
         running.value = true
         lines.value = emptyList()
         lifecycleScope.launch {
             try {
-                lines.value = withContext(Dispatchers.IO) { diagnose(fixture) }
+                lines.value = withContext(Dispatchers.IO) { check() }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

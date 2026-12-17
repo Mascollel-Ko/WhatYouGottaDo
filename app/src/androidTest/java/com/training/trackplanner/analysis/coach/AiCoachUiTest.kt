@@ -118,13 +118,14 @@ class AiCoachUiTest {
                             Box(Modifier.width(320.dp).verticalScroll(rememberScrollState())) {
                                 AiCoachCard(
                                     state = state.value, onRequest = {
-                                        state.value = state.value.copy(stage = AiCoachStage.CollectingData)
+                                        state.value = state.value.copy(stage = AiCoachStage.CheckingAvailability)
                                     }, onDomain = {}, onDisconnect = {}, onWithdraw = {},
                                     onDelete = {}, onManageKeys = {}, onCancel = {}
                                 )
                             }
                         }
-                        if (state.value.stage in setOf(AiCoachStage.CollectingData, AiCoachStage.RequestingAi)) {
+                        if (state.value.stage in setOf(AiCoachStage.CheckingAvailability, AiCoachStage.CollectingData,
+                                AiCoachStage.RequestingAi, AiCoachStage.PreparingResult)) {
                             AiCoachLoading(state.value.stage) {
                                 state.value = state.value.copy(stage = AiCoachStage.Cancelled)
                             }
@@ -138,6 +139,8 @@ class AiCoachUiTest {
         compose.onNodeWithTag("aiCoachRequest").performClick()
         compose.onNodeWithTag("aiCoachLoading").assertIsDisplayed()
         compose.onNodeWithTag("aiCoachGif").assertIsDisplayed()
+        compose.onNodeWithText("무료 AI 모델을 확인 중입니다.").assertIsDisplayed()
+        compose.runOnIdle { state.value = state.value.copy(stage = AiCoachStage.CollectingData) }
         compose.onNodeWithText("데이터를 취합 중입니다.").assertIsDisplayed()
         settleWindow()
         val first = snapshot("coach-ko-collecting")
@@ -160,6 +163,9 @@ class AiCoachUiTest {
         compose.onNodeWithText("The AI is reviewing your summary.").assertIsDisplayed()
         settleWindow()
         snapshot("coach-en-requesting-dark").recycle()
+        compose.runOnIdle { state.value = state.value.copy(stage = AiCoachStage.PreparingResult) }
+        compose.onNodeWithText("Preparing the assessment.").assertIsDisplayed()
+        compose.onNodeWithTag("aiCoachGif").assertIsDisplayed()
         compose.runOnIdle {
             state.value = state.value.copy(stage = AiCoachStage.Completed, result = AiCoachResult(
                 AiCoachAssessment.Paragraph(

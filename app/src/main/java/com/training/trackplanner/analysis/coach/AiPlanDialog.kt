@@ -73,7 +73,7 @@ private fun AiPlanDialog(controller: AiPlanController, account: AiCoachControlle
     var confirmUndo by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(account) { account.refresh() }
     LaunchedEffect(chosen) {
-        if (state.stage == AiPlanStage.Consent && state.consentRoute != chosen) controller.cancel()
+        if (models != null && state.stage == AiPlanStage.Consent && state.consentRoute != chosen) controller.cancel()
         controller.refresh()
     }
     Dialog(
@@ -93,7 +93,11 @@ private fun AiPlanDialog(controller: AiPlanController, account: AiCoachControlle
                     Text(stringResource(R.string.ai_plan_edit_window))
                     Text(stringResource(R.string.ai_plan_dates, window.start.toString(), window.end.toString()))
                     Text(stringResource(R.string.ai_plan_reference_window, window.start.toString(), window.referenceEnd.toString()))
-                    models?.let { AiModelPicker(it, auth.connected, !state.busy && !auth.busy) }
+                    models?.let {
+                        AiModelPicker(it, auth.connected, !state.busy && !auth.busy,
+                            selectionRequired = state.stage == AiPlanStage.Model,
+                            onDismissRequired = controller::cancel, onSelectRequired = { controller.request(korean) })
+                    }
                     when (state.stage) {
                         AiPlanStage.Consent -> {
                             val selection = state.consentRoute
@@ -121,21 +125,21 @@ private fun AiPlanDialog(controller: AiPlanController, account: AiCoachControlle
                                 enabled = auth.ready && !auth.busy, modifier = Modifier.fillMaxWidth()
                             ) { Text(stringResource(R.string.ai_coach_connect)) }
                         }
-                        AiPlanStage.Collecting, AiPlanStage.Requesting, AiPlanStage.Applying, AiPlanStage.Restoring -> {
+                        AiPlanStage.Applying, AiPlanStage.Restoring -> {
                             CircularProgressIndicator()
-                            Text(stringResource(when (state.stage) {
-                                AiPlanStage.Collecting -> R.string.ai_plan_collecting
-                                AiPlanStage.Requesting -> R.string.ai_plan_requesting
-                                AiPlanStage.Applying -> R.string.ai_plan_applying
-                                else -> R.string.ai_plan_restoring
-                            }))
+                            Text(stringResource(if (state.stage == AiPlanStage.Applying) R.string.ai_plan_applying else R.string.ai_plan_restoring))
                         }
                         AiPlanStage.Applied -> Text(stringResource(R.string.ai_plan_applied))
                         AiPlanStage.Restored -> Text(stringResource(R.string.ai_plan_restored))
                         AiPlanStage.Empty -> Text(stringResource(R.string.ai_plan_empty))
                         AiPlanStage.Conflict -> Text(stringResource(R.string.ai_plan_conflict))
                         AiPlanStage.Error -> {
-                            Text(stringResource(errorLabel(state.error ?: AiCoachError.Storage)))
+                            val error = state.error ?: AiCoachError.Storage
+                            AiRequestFailureText(error)
+                            AiRequestFailureAction(error) { account.connect(korean) { openWeb(context, it) } }
+                            state.retryAt?.let { Text(stringResource(R.string.ai_model_retry,
+                                java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT)
+                                    .withZone(ZoneId.systemDefault()).format(it))) }
                         }
                         else -> Unit
                     }
@@ -153,7 +157,7 @@ private fun AiPlanDialog(controller: AiPlanController, account: AiCoachControlle
                     Button(onClick = controller::apply, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.ai_plan_apply))
                     }
-                } else if (!state.busy && state.stage != AiPlanStage.Consent && state.preview == null) {
+                } else if (!state.busy && state.stage !in setOf(AiPlanStage.Model, AiPlanStage.Consent) && state.preview == null) {
                     Button(onClick = { controller.request(korean) }, enabled = !auth.busy &&
                         (state.stage != AiPlanStage.Connect || auth.connected), modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.ai_plan_evaluate))
@@ -165,6 +169,14 @@ private fun AiPlanDialog(controller: AiPlanController, account: AiCoachControlle
             }
         }
     }
+    val loadingStage = when (state.stage) {
+        AiPlanStage.Checking -> AiCoachStage.CheckingAvailability
+        AiPlanStage.Collecting -> AiCoachStage.CollectingData
+        AiPlanStage.Requesting -> AiCoachStage.RequestingAi
+        AiPlanStage.PreparingResult -> AiCoachStage.PreparingResult
+        else -> null
+    }
+    if (loadingStage != null) AiCoachLoading(loadingStage, controller::cancel)
     if (confirmUndo) AlertDialog(
         onDismissRequest = { confirmUndo = false },
         title = { Text(stringResource(R.string.ai_plan_undo)) },

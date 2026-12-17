@@ -27,8 +27,8 @@ internal enum class AiCoachScope(val savedDomain: AiInsightDomain, val promptNam
 }
 
 internal enum class AiCoachStage {
-    Idle, AccountConnectionRequired, ConnectingAccount, CompletingAccount, SavingAccount, ConsentRequired, CheckingAvailability,
-    CollectingData, RequestingAi, Completed, Error, Cancelled
+    Idle, AccountConnectionRequired, ConnectingAccount, CompletingAccount, SavingAccount, ModelSelectionRequired, ConsentRequired, CheckingAvailability,
+    CollectingData, RequestingAi, PreparingResult, Completed, Error, Cancelled
 }
 
 internal enum class AiCoachError {
@@ -39,6 +39,9 @@ internal enum class AiCoachError {
     AuthBrowser, AuthCallback, AuthReturn, AuthNetwork, AuthRequest, AuthExchange, AuthCodeRejected, AuthExpired,
     AuthPkce, AuthKeyResponse, AuthKeyStorage, AuthKeyReadback
 }
+
+internal fun AiCoachError.needsWorkoutModel() =
+    this == AiCoachError.ModelSelectionRequired || this == AiCoachError.ProviderPrivacyPending
 
 internal enum class AiCoachAuthStep {
     ListenerReady, BrowserOpened, CallbackReceived, CallbackRequestRejected, CallbackHostRejected,
@@ -124,7 +127,7 @@ internal data class AiCoachState(
     )
     val busy: Boolean get() = authenticating || stage in setOf(
         AiCoachStage.CheckingAvailability,
-        AiCoachStage.CollectingData, AiCoachStage.RequestingAi
+        AiCoachStage.CollectingData, AiCoachStage.RequestingAi, AiCoachStage.PreparingResult
     )
 }
 

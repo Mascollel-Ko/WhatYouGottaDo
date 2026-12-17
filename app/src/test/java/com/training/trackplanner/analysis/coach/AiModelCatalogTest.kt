@@ -34,6 +34,14 @@ class AiModelCatalogTest {
         assertEquals(AiCoachError.ModelJsonUnsupported, errorFrom { catalog.verify("fixture-key", selected) })
     }
 
+    @Test fun workoutListingSkipsUnapprovedModelsBeforeFetchingTheirEndpoints() = runBlocking {
+        val transport = Router()
+        val listing = AiModelCatalog(transport) { Instant.parse("2026-12-17T00:00:00Z") }.list("fixture-key", workoutOnly = true)
+        assertTrue(listing.candidates.isEmpty())
+        assertFalse(transport.calls.any { it.endsWith("/endpoints") })
+        assertEquals(48, listing.usage?.remaining)
+    }
+
     @Test fun rechecksExpiryPricelessRoutesAccountRulesAndProviderChanges() = runBlocking {
         val remote = Router()
         val catalog = AiModelCatalog(remote) { now }
