@@ -5,6 +5,7 @@ import android.util.AtomicFile
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.training.trackplanner.analysis.insight.AiInsightDomain
+import com.training.trackplanner.analysis.insight.insightDate
 import com.training.trackplanner.data.AndroidKeystoreSessionCipher
 import com.training.trackplanner.data.CloudSessionCipher
 import java.io.File
@@ -106,13 +107,21 @@ internal class AiCoachLocalStore(
     fun result(): AiCoachResult? = synchronized(lock) {
         val data = read("result")?.let(::jsonObject) ?: return@synchronized null
         runCatching {
+            val liquid = AiCoachPrivacyPolicy.liquidRoute
+            val cutoff = checkNotNull(data.text("cutoff"))
+            val model = checkNotNull(data.text("model"))
+            val provider = checkNotNull(data.text("provider"))
+            val assessment = AiCoachResponsePolicy.read(data)
+            val axis = if (model == liquid.model && provider == liquid.providerName && data.bool("workoutDatesRestored") != true) {
+                insightDate(cutoff)?.let { AiWorkoutTransfer.Axis(it) }
+            } else null
             AiCoachResult(
-                assessment = AiCoachResponsePolicy.read(data),
+                assessment = axis?.restore(assessment) ?: assessment,
                 timeMillis = data.get("timeMillis").asLong,
                 domain = AiInsightDomain.valueOf(checkNotNull(data.text("domain"))),
-                cutoff = checkNotNull(data.text("cutoff")),
-                model = checkNotNull(data.text("model")),
-                provider = checkNotNull(data.text("provider")),
+                cutoff = cutoff,
+                model = model,
+                provider = provider,
                 promptVersion = checkNotNull(data.text("promptVersion")),
                 engineVersion = checkNotNull(data.text("engineVersion")),
                 fingerprint = checkNotNull(data.text("fingerprint")),
@@ -141,6 +150,7 @@ internal class AiCoachLocalStore(
             addProperty("fingerprint", result.fingerprint)
             addProperty("validation", result.validation)
             addProperty("dataRevision", result.dataRevision)
+            addProperty("workoutDatesRestored", true)
         }
         write("result", data.toString())
     }

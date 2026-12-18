@@ -35,6 +35,17 @@ class AiWorkoutTransferTest {
             as AiCoachAssessment.Paragraph).text)
     }
 
+    @Test fun restoresLocalizedDatesAndPartialMonthsAcrossTheYearBoundary() {
+        val axis = AiWorkoutTransfer.Axis(java.time.LocalDate.parse("2026-12-18"))
+        val result = axis.restore(AiCoachAssessment.Sections(
+            listOf("1999년 6월 21일부터 1999년 12월 29일까지", "1999년 12월", "2026년 12월 7일 기록"),
+            listOf("1999-12-27 기준, 최근 28일 동안 24세트")
+        )) as AiCoachAssessment.Sections
+        assertEquals(listOf("2026년 6월 1일부터 2026년 12월 9일까지", "2026년 11월 11일~2026년 12월 11일",
+            "2026년 12월 7일 기록"), result.diagnosis)
+        assertEquals(listOf("2026-12-07 기준, 최근 28일 동안 24세트"), result.improvement)
+    }
+
     @Test fun planReturnsShiftedDatesToLocalSimulationAndInvalidatesDatesFromOutsideTheRequest() = runBlocking {
         val raw = """{"asOfLocalDate":"2026-12-16","zoneId":"Asia/Seoul","requestId":"req","contractVersion":"1.0.0",
             "history":$history,"email":"secret@example.test","referenceWindow":["2026-12-17","2027-01-13"],

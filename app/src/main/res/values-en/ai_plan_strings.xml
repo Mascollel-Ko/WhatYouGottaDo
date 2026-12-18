@@ -3,7 +3,7 @@
     <string name="ai_plan_weeks">%1$d wk</string>
     <string name="ai_plan_edit_window">Dates eligible for changes</string>
     <string name="ai_plan_dates">%1$s to %2$s</string>
-    <string name="ai_plan_reference_window">AI reference period %1$s to %2$s</string>
+    <string name="ai_plan_reference_window">Four-week lookahead %1$s to %2$s</string>
     <string name="ai_plan_consent">To suggest adjustments, OpenRouter and Google AI Studio (Gemma 4 31B) receive the workout summary, the next 28 days of unconfirmed workouts, and a condensed exercise catalog. Names, account identifiers, medical information, and free-text notes are excluded. Processing may take place abroad. OpenRouter lists 55 days of provider retention. Terms for sending personal records are still under review. Plan changes require separate approval.</string>
     <string name="ai_plan_openrouter_policy">OpenRouter privacy policy</string>
     <string name="ai_plan_allow">Agree and evaluate</string>
@@ -14,7 +14,9 @@
     <string name="ai_plan_restoring">Restoring the previous plan.</string>
     <string name="ai_plan_applied">Approved changes are on the workout calendar.</string>
     <string name="ai_plan_restored">The latest adjustment was undone.</string>
-    <string name="ai_plan_empty">There are no editable workouts in the next four weeks.</string>
+    <string name="ai_plan_empty_hint">There are no planned workouts in the selected dates. You can request a new plan.</string>
+    <string name="ai_plan_recommend">Recommend a plan</string>
+    <string name="ai_plan_recommend_history">This draft uses recently completed workouts. Check starting loads before lifting.</string>
     <string name="ai_plan_conflict">The plan or its progression changed. Evaluate the current plan again.</string>
     <string name="ai_plan_undo">Undo latest adjustment</string>
     <string name="ai_plan_undo_detail">Restore the entries and prescriptions affected by the last adjustment. Undo stops if later changes or confirmed workouts conflict.</string>

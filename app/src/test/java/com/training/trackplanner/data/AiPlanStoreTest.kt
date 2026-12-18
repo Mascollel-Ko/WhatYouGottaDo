@@ -312,6 +312,80 @@ class AiPlanStoreTest {
     }
 
 
+    @Test fun recommendsAcrossOneTwoOrFourEmptyWeeksAndKeepsPreviewApplyUndo() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, TrainingDatabase::class.java).build()
+        try {
+            db.exerciseDao().insertAll(SeedData.exercises(context))
+            val workouts = db.workoutDao()
+            val recorded = workouts.insertEntry(WorkoutEntry(date = "2026-12-16", exerciseStableKey = squat,
+                exerciseName = "스쿼트", category = "근력운동"))
+            workouts.insertSet(WorkoutSet(entryId = recorded, setIndex = 1, reps = 5, weightKg = 140.0, confirmed = true))
+            val later = workouts.insertEntry(WorkoutEntry(date = "2027-01-28", exerciseStableKey = bench,
+                exerciseName = "벤치프레스", category = "근력운동"))
+            workouts.insertSet(WorkoutSet(entryId = later, setIndex = 1, reps = 6, weightKg = 90.0))
+            val store = TrainingRepository(db, context).aiPlan
+            val now = Instant.parse("2026-12-18T10:05:00Z")
+            val original = workouts.allEntriesWithSets()
+            for (weeks in listOf(1, 2, 4)) {
+                val window = AiPlanWindow(now.atZone(zone).toLocalDate(), zone, weeks)
+                assertTrue(store.needsRecommendation(window))
+                val capture = store.capture(window, now)
+                assertTrue(AiPlanWire.input(capture, "req").contains("RECOMMEND_NEW_PLAN"))
+                val noChange = AiPlanAnswer(UUID.randomUUID().toString(), AiPlanDecision.INSUFFICIENT_DATA, "none", "none", emptyList())
+                val draft = AiPlanRecommendation.preview(capture.data, noChange, true)
+                assertTrue(draft.answer.fromRecentHistory)
+                assertEquals(weeks, draft.changes.size)
+                assertTrue(draft.changes.all { it.before == null && window.allows(checkNotNull(it.after).entry.date) })
+                assertTrue(draft.changes.all {
+                    val set = checkNotNull(it.after).sets.single()
+                    !set.confirmed && set.loadState == ProgramLoadState.USER_CALIBRATION_REQUIRED
+                })
+                assertEquals(original, workouts.allEntriesWithSets())
+                store.apply(draft, window.today, zone)
+                assertFalse(store.needsRecommendation(window))
+                assertEquals(weeks, workouts.allEntriesWithSets().size - original.size)
+                store.undo()
+                assertEquals(original, workouts.allEntriesWithSets())
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test fun onlySelectedDatesDecideRecommendationAndModelAddsToUnoccupiedDates() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, TrainingDatabase::class.java).build()
+        try {
+            db.exerciseDao().insertAll(SeedData.exercises(context))
+            val workouts = db.workoutDao()
+            val protected = workouts.insertEntry(WorkoutEntry(date = "2026-12-20", exerciseStableKey = squat,
+                exerciseName = "스쿼트", category = "근력운동", completedAt = 1L))
+            workouts.insertSet(WorkoutSet(entryId = protected, setIndex = 1, reps = 4, confirmed = true))
+            val future = workouts.insertEntry(WorkoutEntry(date = "2026-12-28", exerciseStableKey = bench,
+                exerciseName = "벤치프레스", category = "근력운동"))
+            workouts.insertSet(WorkoutSet(entryId = future, setIndex = 1, reps = 6))
+            val store = TrainingRepository(db, context).aiPlan
+            val now = Instant.parse("2026-12-18T10:05:00Z")
+            val oneWeek = AiPlanWindow(now.atZone(zone).toLocalDate(), zone, 1)
+            assertTrue(store.needsRecommendation(oneWeek))
+            assertFalse(store.needsRecommendation(oneWeek.copy(weeks = 2)))
+            val capture = store.capture(oneWeek, now)
+            assertNull(capture.history)
+            assertTrue(capture.data.rows.any { it.entry.id == future })
+            fun add(date: String) = AiPlanCommand(date, AiPlanType.ADD_EXERCISE, date,
+                null, squat, null, null, null, calibrationSets())
+            val answer = AiPlanAnswer("request", AiPlanDecision.CHANGE, "assessment", "proposal",
+                listOf(add("2026-12-20"), add("2026-12-21"), add("2026-12-28")))
+            val draft = AiPlanRecommendation.preview(capture.data, answer, true)
+            assertFalse(draft.answer.fromRecentHistory)
+            assertEquals("2026-12-21", draft.changes.single().after?.entry?.date)
+            assertEquals(setOf(AiPlanIssue.PROTECTED, AiPlanIssue.RANGE), draft.excluded.map { it.issue }.toSet())
+            val twoWeek = store.capture(oneWeek.copy(weeks = 2), now)
+            assertTrue(AiPlanWire.input(twoWeek, "req").contains("ADJUST_EXISTING_PLAN"))
+        } finally {
+            db.close()
+        }
+    }
+
     @Test fun boundaryAndUntrustedWireValidation() {
         for (weeks in listOf(1, 2, 4)) {
             val window = AiPlanWindow(LocalDate.parse("2026-12-30"), zone, weeks)

@@ -52,12 +52,14 @@ class AiPlanLiveDeviceTest {
 
     @Test fun optInFreeSyntheticRequestAppliesAndUndoesInRoom() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("aiPlanLive") == "true")
-        verify(live = true)
+        verify(live = true, emptyPlan = InstrumentationRegistry.getArguments().getString("aiPlanEmpty") == "true")
     }
 
     @Test fun narrowLargeTextPlanFlowKeepsApprovalAndUndoAccessible() = verify(live = false)
 
-    private fun verify(live: Boolean) {
+    @Test fun emptyCalendarOffersAndRestoresFourWeekRecommendation() = verify(live = false, emptyPlan = true)
+
+    private fun verify(live: Boolean, emptyPlan: Boolean = false) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val file = File(context.filesDir, "ai-plan-live-test-key")
         val key = if (live && file.isFile) file.readText().trim().also { check(file.delete()) }
@@ -84,7 +86,7 @@ class AiPlanLiveDeviceTest {
                         exerciseStableKey = squat, exerciseName = "스쿼트", category = "근력운동"))
                     workouts.insertSet(WorkoutSet(entryId = row, setIndex = 1, reps = 5, weightKg = 110.0, rpe = 7.0, confirmed = true))
                 }
-                repeat(2) { index ->
+                repeat(if (emptyPlan) 0 else 2) { index ->
                     val row = workouts.insertEntry(WorkoutEntry(date = tomorrow, exerciseStableKey = squat,
                         exerciseName = "스쿼트", category = "근력운동", displayOrder = index + 1, restSeconds = 150))
                     repeat(4) { set -> workouts.insertSet(WorkoutSet(entryId = row, setIndex = set + 1,
@@ -131,7 +133,11 @@ class AiPlanLiveDeviceTest {
                 }
             }
             compose.onNodeWithText("AI 계획 조율").performClick()
-            compose.onNodeWithText("AI 계획 평가받기").assertIsDisplayed().performClick()
+            if (emptyPlan) {
+                compose.onNodeWithText("4주").performClick()
+                compose.waitUntil(10_000) { controller.state.value.recommend == true }
+                compose.onNodeWithText("AI 계획 추천받기").assertIsDisplayed().performClick()
+            } else compose.onNodeWithText("AI 계획 평가받기").assertIsDisplayed().performClick()
             compose.waitUntil(10_000) { controller.state.value.stage == AiPlanStage.Consent }
             compose.onNodeWithTag("aiWorkoutAdultCheck").performScrollTo().performClick()
             compose.onNodeWithText("동의하고 평가받기").performScrollTo().performClick()
@@ -139,11 +145,24 @@ class AiPlanLiveDeviceTest {
             val view = controller.state.value
             assertNotNull(view.toString(), view.preview)
             assertEquals("Live reply must offer a verified adjustment to exercise approval", true, view.preview?.changes?.isNotEmpty())
+            if (emptyPlan) {
+                val preview = checkNotNull(view.preview)
+                val weeks = preview.changes.map {
+                    val day = LocalDate.parse(checkNotNull(it.after).entry.date)
+                    java.time.temporal.ChronoUnit.DAYS.between(preview.data.window.start, day) / 7
+                }.toSet()
+                assertEquals(setOf(0L, 1L, 2L, 3L), weeks)
+                if (!live) assertTrue(preview.answer.fromRecentHistory)
+            }
             assertEquals(before, runBlocking { db.workoutDao().allEntriesWithSets() })
             val approve = compose.onNodeWithText("변경 승인하고 반영").assertIsDisplayed()
             compose.waitForIdle()
             val screenshot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
-            val filename = if (live) "ai-plan-320dp-preview.png" else "ai-plan-320dp-fixture-preview.png"
+            val filename = when {
+                live -> "ai-plan-320dp-preview.png"
+                emptyPlan -> "ai-plan-320dp-recommendation.png"
+                else -> "ai-plan-320dp-fixture-preview.png"
+            }
             assets.resolve(filename).outputStream().use {
                 screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
             }
@@ -186,15 +205,19 @@ private class AiPlanFixtureTransport(private val exercise: String) : AiCoachTran
                 beforePost()
                 val input = checkNotNull(jsonObject(checkNotNull(body).getAsJsonArray("messages")[1].asJsonObject.text("content")!!))
                 val id = input.text("requestId")
-                val firstScheduled = checkNotNull(input.obj("future")?.array("days"))
-                    .first { it.asJsonArray[2].asJsonArray.size() > 0 }.asJsonArray
-                val date = firstScheduled[0].asString
-                val text = """
-                    {"requestId":"$id","status":"CHANGE","assessment":"스쿼트 처방이 같은 날 겹칩니다.",
-                    "proposal":"두 번째 스쿼트만 제거합니다.","commands":[{"batch":"duplicate",
-                    "type":"REMOVE_PLANNED_ITEM","date":"$date","itemRef":"p2","stableKey":"$exercise",
-                    "newStableKey":null,"toDate":null,"newOrder":null,"sets":[]}]}
-                """.trimIndent()
+                val text = if (input.text("intent") == "RECOMMEND_NEW_PLAN") {
+                    """{"requestId":"$id","status":"INSUFFICIENT_DATA","assessment":"운동 이력 확인","proposal":"초안 필요","commands":[]}"""
+                } else {
+                    val firstScheduled = checkNotNull(input.obj("future")?.array("days"))
+                        .first { it.asJsonArray[2].asJsonArray.size() > 0 }.asJsonArray
+                    val date = firstScheduled[0].asString
+                    """
+                        {"requestId":"$id","status":"CHANGE","assessment":"스쿼트 처방이 같은 날 겹칩니다.",
+                        "proposal":"두 번째 스쿼트만 제거합니다.","commands":[{"batch":"duplicate",
+                        "type":"REMOVE_PLANNED_ITEM","date":"$date","itemRef":"p2","stableKey":"$exercise",
+                        "newStableKey":null,"toDate":null,"newOrder":null,"sets":[]}]}
+                    """.trimIndent()
+                }
                 val response = checkNotNull(jsonObject("""
                     {"id":"gen-synthetic","model":"$model","provider":"Liquid","usage":{"cost":0,"is_byok":false},
                     "choices":[{"finish_reason":"stop","message":{}}]}

@@ -8,6 +8,7 @@ import com.training.trackplanner.analysis.badminton.BadmintonObjective
 import com.training.trackplanner.analysis.insight.insightDate
 import com.training.trackplanner.data.AiPlanAnswer
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
 /** The reviewed provider receives a workout-only projection. Local snapshots and planning dates stay intact. */
@@ -15,8 +16,8 @@ internal object AiWorkoutTransfer {
     const val VERSION = "workout-relative-v1"
     const val INSTRUCTIONS = """
 The request uses a fictional calendar anchored to the weekday of the local cutoff. Dates, intervals and weekdays
-are consistent within the request. Use relative phrases such as "last week" in the visible explanation. In command
-date and toDate fields copy the exact fictional dates from future.days. The app maps those dates back locally.
+are consistent within the request. In the visible explanation use relative phrases such as "last week" or write
+an exact date as YYYY-MM-DD so the app can restore it. Copy exact dates from future.days into date and toDate.
 This projection contains exercise and training workload data. It omits health check-ins, fatigue and tissue scores,
 and bodyweight-derived indices. Use observed training load and RPE and leave those omitted measures unassessed.
 """
@@ -27,7 +28,7 @@ and bodyweight-derived indices. Use observed training load and RPE and leave tho
     )
     private val planFields = setOf(
         "contractVersion", "requestId", "goal", "secondaryGoals", "asOfLocalDate", "referenceWindow",
-        "applyWindow", "history", "catalog", "future"
+        "applyWindow", "intent", "history", "catalog", "future"
     )
     private val collectedMetrics = setOf(
         "workoutDays", "completedSets", "strengthDays", "strengthFirstSetRpe",
@@ -130,6 +131,9 @@ and bodyweight-derived indices. Use observed training load and RPE and leave tho
         private val publicCutoff = LocalDate.of(2000, 1, 3).plusDays(localCutoff.dayOfWeek.value.toLong() - 1)
         private val delta = ChronoUnit.DAYS.between(localCutoff, publicCutoff)
         private val isoDate = Regex("""\b\d{4}-\d{2}-\d{2}\b""")
+        private val displayedDate = Regex(
+            """(?<!\d)(\d{4})\s*년\s*(\d{1,2})\s*월(?:\s*(\d{1,2})\s*일)?|\b\d{4}-\d{2}-\d{2}\b"""
+        )
         private val dateTime = Regex("""^\d{4}-\d{2}-\d{2}T.*""")
 
         fun encode(node: JsonElement, insideMetricDictionary: Boolean = false): JsonElement = when {
@@ -175,9 +179,27 @@ and bodyweight-derived indices. Use observed training load and RPE and leave tho
             value.let(::insightDate)?.takeIf { it > publicCutoff && it <= publicCutoff.plusDays(28) }
                 ?.minusDays(delta)?.toString().orEmpty()
 
-        private fun restoreText(text: String): String = isoDate.replace(text) { match ->
-            val date = insightDate(match.value)
-            if (date != null && date.year in 1900..2001) date.minusDays(delta).toString() else match.value
+        private fun restoreText(text: String): String = displayedDate.replace(text) { match ->
+            val year = match.groups[1]?.value?.toInt()
+            if (year == null) {
+                val date = insightDate(match.value)
+                if (date != null && date.year in 1900..2001) date.minusDays(delta).toString() else match.value
+            } else if (year !in 1900..2001) match.value else {
+                val month = match.groupValues[2].toInt()
+                val day = match.groups[3]?.value?.toInt()
+                runCatching {
+                    val period = YearMonth.of(year, month)
+                    if (day != null) period.atDay(day).minusDays(delta).koreanDate()
+                    else {
+                        // A shifted calendar month may span two real months.
+                        val start = period.atDay(1).minusDays(delta).koreanDate()
+                        val end = period.atEndOfMonth().minusDays(delta).koreanDate()
+                        "$start~$end"
+                    }
+                }.getOrDefault(match.value)
+            }
         }
+
+        private fun LocalDate.koreanDate() = "${year}년 ${monthValue}월 ${dayOfMonth}일"
     }
 }

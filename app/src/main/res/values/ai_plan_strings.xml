@@ -3,7 +3,7 @@
     <string name="ai_plan_weeks">%1$d주</string>
     <string name="ai_plan_edit_window">변경 대상 기간</string>
     <string name="ai_plan_dates">%1$s ~ %2$s</string>
-    <string name="ai_plan_reference_window">AI 참고 기간 %1$s ~ %2$s</string>
+    <string name="ai_plan_reference_window">참고용 향후 4주 %1$s ~ %2$s</string>
     <string name="ai_plan_consent">조율안을 만들기 위해 실제 운동 요약, 향후 28일의 미확정 운동 계획과 간소화된 운동 정보를 OpenRouter와 Google AI Studio(Gemma 4 31B)에 보냅니다. 이름·계정 식별자·의료정보·자유 입력 메모는 제외하며 국외에서 처리될 수 있습니다. OpenRouter가 공개한 제공자 보존 기간은 55일입니다. 이 경로의 개인 기록 처리 조건은 확인 중입니다. 계획 반영에는 별도 승인이 필요합니다.</string>
     <string name="ai_plan_openrouter_policy">OpenRouter 개인정보 처리방침</string>
     <string name="ai_plan_allow">동의하고 평가받기</string>
@@ -14,7 +14,9 @@
     <string name="ai_plan_restoring">이전 계획을 복원하고 있습니다.</string>
     <string name="ai_plan_applied">승인한 변경을 기록 탭에 반영했습니다.</string>
     <string name="ai_plan_restored">최근 조율을 되돌렸습니다.</string>
-    <string name="ai_plan_empty">앞으로 4주에 조율할 수 있는 미확정 계획이 없습니다.</string>
+    <string name="ai_plan_empty_hint">선택한 기간에 예정 운동이 없어 새 계획을 추천받을 수 있습니다.</string>
+    <string name="ai_plan_recommend">AI 계획 추천받기</string>
+    <string name="ai_plan_recommend_history">최근에 완료한 운동을 바탕으로 만든 초안입니다. 중량 운동은 시작 전에 중량을 확인해 주세요.</string>
     <string name="ai_plan_conflict">계획이나 관련 진행 상태가 변경되었습니다. 현재 상태에서 다시 평가해 주세요.</string>
     <string name="ai_plan_undo">최근 조율 되돌리기</string>
     <string name="ai_plan_undo_detail">마지막 조율의 운동 항목과 처방을 복원합니다. 이후 편집하거나 확정한 기록과 충돌하면 복원을 중단합니다.</string>

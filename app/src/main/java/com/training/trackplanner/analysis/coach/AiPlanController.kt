@@ -3,9 +3,8 @@ package com.training.trackplanner.analysis.coach
 import android.content.Context
 import com.google.gson.JsonParser
 import com.training.trackplanner.data.AiPlanConflict
-import com.training.trackplanner.data.AiPlanEmpty
 import com.training.trackplanner.data.AiPlanPreview
-import com.training.trackplanner.data.AiPlanSimulation
+import com.training.trackplanner.data.AiPlanRecommendation
 import com.training.trackplanner.data.AiPlanStore
 import com.training.trackplanner.data.AiPlanWindow
 import kotlinx.coroutines.CancellationException
@@ -23,13 +22,13 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
 
-internal enum class AiPlanStage { Idle, Model, Consent, Connect, Checking, Collecting, Requesting, PreparingResult, Applying, Restoring, Applied, Restored, Empty, Conflict, Error }
+internal enum class AiPlanStage { Idle, Model, Consent, Connect, Checking, Collecting, Requesting, PreparingResult, Applying, Restoring, Applied, Restored, Conflict, Error }
 
 internal data class AiPlanViewState(
-    val weeks: Int = 1, val stage: AiPlanStage = AiPlanStage.Idle, val preview: AiPlanPreview? = null,
+    val window: AiPlanWindow = AiPlanWindow.current(1), val stage: AiPlanStage = AiPlanStage.Idle, val preview: AiPlanPreview? = null,
     val hasUndo: Boolean = false, val hasConsent: Boolean = false, val error: AiCoachError? = null,
     val retryAt: Instant? = null,
-    val consentRoute: AiModelSelection? = null
+    val consentRoute: AiModelSelection? = null, val recommend: Boolean? = null
 ) {
     val busy: Boolean get() = stage in setOf(AiPlanStage.Checking, AiPlanStage.Collecting, AiPlanStage.Requesting,
         AiPlanStage.PreparingResult, AiPlanStage.Applying, AiPlanStage.Restoring)
@@ -45,20 +44,29 @@ internal class AiPlanController(
 
     fun refresh() {
         if (mutable.value.busy) return
+        val window = AiPlanWindow.current(mutable.value.window.weeks)
+        mutable.update { if (it.window == window) it else it.copy(window = window, preview = null, recommend = null) }
         scope.launch {
             val consent = withContext(Dispatchers.IO) { runCatching { account.hasPlanConsent(remote.selection()) }.getOrDefault(false) }
             val undo = runCatching { data.hasUndo() }.getOrDefault(false)
-            mutable.update { it.copy(hasUndo = undo, hasConsent = consent) }
+            val recommend = runCatching { data.needsRecommendation(window) }.getOrNull()
+            mutable.update {
+                val updated = it.copy(hasUndo = undo, hasConsent = consent)
+                if (it.window == window && !it.busy && it.preview == null) updated.copy(recommend = recommend) else updated
+            }
         }
     }
 
     fun select(weeks: Int) {
-        if (!mutable.value.busy && weeks in setOf(1, 2, 4) && weeks != mutable.value.weeks) {
-            mutable.update { it.copy(weeks = weeks, preview = null, stage = AiPlanStage.Idle, error = null) }
+        if (!mutable.value.busy && weeks in setOf(1, 2, 4) && weeks != mutable.value.window.weeks) {
+            mutable.update { it.copy(window = AiPlanWindow.current(weeks), preview = null, recommend = null,
+                stage = AiPlanStage.Idle, error = null) }
+            refresh()
         }
     }
 
     fun request(korean: Boolean, consent: Boolean = false) = start(AiPlanStage.Checking) {
+        mutable.update { it.copy(preview = null) }
         val key = withContext(Dispatchers.IO) { account.key() }
         if (key == null) {
             mutable.update { it.copy(stage = AiPlanStage.Connect) }
@@ -81,8 +89,10 @@ internal class AiPlanController(
         mutable.update { it.copy(stage = AiPlanStage.Collecting) }
         val now = Instant.now()
         val zone = ZoneId.systemDefault()
-        val window = AiPlanWindow(now.atZone(zone).toLocalDate(), zone, mutable.value.weeks)
+        val window = AiPlanWindow(now.atZone(zone).toLocalDate(), zone, mutable.value.window.weeks)
+        mutable.update { it.copy(window = window) }
         val captured = data.capture(window, now)
+        mutable.update { it.copy(recommend = captured.data.needsRecommendation) }
         val requestId = UUID.randomUUID().toString()
         val payload = withContext(Dispatchers.Default) { AiPlanWire.input(captured, requestId) }
         val (prompt, format) = withContext(Dispatchers.IO) {
@@ -97,7 +107,7 @@ internal class AiPlanController(
         }
         mutable.update { it.copy(stage = AiPlanStage.PreparingResult) }
         val preview = withContext(Dispatchers.Default) {
-            AiPlanSimulation.build(captured.data, answer)
+            AiPlanRecommendation.preview(captured.data, answer, korean)
         }
         mutable.update { it.copy(stage = AiPlanStage.Idle, preview = preview) }
     }
@@ -107,12 +117,14 @@ internal class AiPlanController(
         start(AiPlanStage.Applying) {
             data.apply(preview, LocalDate.now(), ZoneId.systemDefault())
             mutable.update { it.copy(stage = AiPlanStage.Applied, preview = null, hasUndo = true) }
+            refresh()
         }
     }
 
     fun undo() = start(AiPlanStage.Restoring) {
         data.undo()
         mutable.update { it.copy(stage = AiPlanStage.Restored, hasUndo = false, preview = null) }
+        refresh()
     }
 
     fun withdraw() {
@@ -141,8 +153,6 @@ internal class AiPlanController(
                 block()
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: AiPlanEmpty) {
-                mutable.update { it.copy(stage = AiPlanStage.Empty) }
             } catch (_: AiPlanConflict) {
                 mutable.update { it.copy(stage = AiPlanStage.Conflict, preview = null) }
             } catch (failure: AiCoachFailure) {

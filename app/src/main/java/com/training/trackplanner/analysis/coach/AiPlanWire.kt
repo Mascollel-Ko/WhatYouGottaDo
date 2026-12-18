@@ -52,6 +52,7 @@ internal object AiPlanWire {
             "asOfLocalDate" to window.today.toString(), "zoneId" to window.zone.id,
             "referenceWindow" to listOf(window.start.toString(), window.referenceEnd.toString()),
             "applyWindow" to listOf(window.start.toString(), window.end.toString()),
+            "intent" to if (data.needsRecommendation) "RECOMMEND_NEW_PLAN" else "ADJUST_EXISTING_PLAN",
             "history" to capture.history?.let { com.google.gson.JsonParser.parseString(it) },
             "catalog" to mapOf(
                 "columns" to listOf("stableKey", "exerciseName", "selectable", "muscle", "badminton", "physicalQuality", "core", "recording"),

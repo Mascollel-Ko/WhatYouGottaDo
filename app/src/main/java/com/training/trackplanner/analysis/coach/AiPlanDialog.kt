@@ -38,13 +38,11 @@ import com.training.trackplanner.data.AiPlanDecision
 import com.training.trackplanner.data.AiPlanIssue
 import com.training.trackplanner.data.AiPlanPreview
 import com.training.trackplanner.data.AiPlanRow
-import com.training.trackplanner.data.AiPlanWindow
 import com.training.trackplanner.data.ProgramLoadState
 import com.training.trackplanner.data.aiPlanWeeks
 import com.training.trackplanner.data.aiPlanDoses
 import com.training.trackplanner.data.AiPlanDose
 import com.training.trackplanner.data.repeatedPrescriptions
-import java.time.LocalDate
 import java.time.ZoneId
 import java.text.NumberFormat
 
@@ -68,7 +66,7 @@ private fun AiPlanDialog(controller: AiPlanController, account: AiCoachControlle
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val korean = locale.language != "en"
-    val window = state.preview?.data?.window ?: AiPlanWindow(LocalDate.now(), ZoneId.systemDefault(), state.weeks)
+    val window = state.window
     val committing = state.stage in setOf(AiPlanStage.Applying, AiPlanStage.Restoring)
     var confirmUndo by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(account) { account.refresh() }
@@ -86,13 +84,16 @@ private fun AiPlanDialog(controller: AiPlanController, account: AiCoachControlle
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (weeks in listOf(1, 2, 4)) {
-                            FilterChip(selected = state.weeks == weeks, onClick = { controller.select(weeks) }, enabled = !state.busy,
+                            FilterChip(selected = window.weeks == weeks, onClick = { controller.select(weeks) }, enabled = !state.busy,
                                 label = { Text(stringResource(R.string.ai_plan_weeks, weeks)) })
                         }
                     }
                     Text(stringResource(R.string.ai_plan_edit_window))
                     Text(stringResource(R.string.ai_plan_dates, window.start.toString(), window.end.toString()))
                     Text(stringResource(R.string.ai_plan_reference_window, window.start.toString(), window.referenceEnd.toString()))
+                    if (state.recommend == true && state.preview == null) {
+                        Text(stringResource(R.string.ai_plan_empty_hint))
+                    }
                     models?.let {
                         AiModelPicker(it, auth.connected, !state.busy && !auth.busy,
                             selectionRequired = state.stage == AiPlanStage.Model,
@@ -131,7 +132,6 @@ private fun AiPlanDialog(controller: AiPlanController, account: AiCoachControlle
                         }
                         AiPlanStage.Applied -> Text(stringResource(R.string.ai_plan_applied))
                         AiPlanStage.Restored -> Text(stringResource(R.string.ai_plan_restored))
-                        AiPlanStage.Empty -> Text(stringResource(R.string.ai_plan_empty))
                         AiPlanStage.Conflict -> Text(stringResource(R.string.ai_plan_conflict))
                         AiPlanStage.Error -> {
                             val error = state.error ?: AiCoachError.Storage
@@ -157,10 +157,11 @@ private fun AiPlanDialog(controller: AiPlanController, account: AiCoachControlle
                     Button(onClick = controller::apply, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.ai_plan_apply))
                     }
-                } else if (!state.busy && state.stage !in setOf(AiPlanStage.Model, AiPlanStage.Consent) && state.preview == null) {
+                } else if (!state.busy && state.stage !in setOf(AiPlanStage.Model, AiPlanStage.Consent) &&
+                    (state.preview == null || state.recommend == true)) {
                     Button(onClick = { controller.request(korean) }, enabled = !auth.busy &&
                         (state.stage != AiPlanStage.Connect || auth.connected), modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.ai_plan_evaluate))
+                        Text(stringResource(if (state.recommend == true) R.string.ai_plan_recommend else R.string.ai_plan_evaluate))
                     }
                 }
                 TextButton(onClick = close, enabled = !committing, modifier = Modifier.fillMaxWidth()) {
@@ -197,28 +198,27 @@ private fun AiPlanResult(preview: AiPlanPreview) {
         }
         Text(stringResource(message), style = MaterialTheme.typography.titleMedium)
     }
+    if (preview.answer.fromRecentHistory) Text(stringResource(R.string.ai_plan_recommend_history))
     Text(stringResource(R.string.ai_plan_verified), style = MaterialTheme.typography.titleMedium)
     val original = aiPlanWeeks(preview.data.window, preview.data.rows, preview.data.exercises)
     val proposed = aiPlanWeeks(preview.data.window, preview.rows, preview.data.exercises)
     val profiles = preview.data.exercises.associateBy { it.key }
     val number = NumberFormat.getNumberInstance(LocalConfiguration.current.locales[0])
-    original.zip(proposed).forEachIndexed { index, (old, next) ->
+    original.zip(proposed).take(preview.data.window.weeks).forEachIndexed { index, (old, next) ->
         Text(stringResource(R.string.ai_plan_week_heading, index + 1, old.start, old.end), style = MaterialTheme.typography.titleSmall)
         Text(stringResource(R.string.ai_plan_week_counts, old.days, next.days, old.sets, next.sets, old.emptyDays, next.emptyDays))
-        if (index < preview.data.window.weeks) {
-            val oldDose = aiPlanDoses(preview.data.rows, profiles, old.start, old.end)
-            val nextDose = aiPlanDoses(preview.rows, profiles, old.start, old.end)
-            (old.exercises.keys + next.exercises.keys).sorted().forEach { key ->
-                val from = old.exercises[key] ?: listOf(0, 0)
-                val to = next.exercises[key] ?: listOf(0, 0)
-                Text(stringResource(R.string.ai_plan_exercise_counts, catalog.getValue(key).localName, from[0], to[0], from[1], to[1]))
-                if (oldDose[key] != nextDose[key]) AiPlanDoseText(oldDose[key], nextDose[key], number)
-            }
-            AiPlanExposure(R.string.ai_plan_muscle, old.primaryMuscleSets, next.primaryMuscleSets)
-            AiPlanExposure(R.string.ai_plan_badminton, old.badmintonDirectSets, next.badmintonDirectSets)
-            AiPlanExposure(R.string.ai_plan_core, old.coreDirectSets, next.coreDirectSets)
-            AiPlanExposure(R.string.ai_plan_quality, old.qualityDirectCapabilitySets, next.qualityDirectCapabilitySets)
+        val oldDose = aiPlanDoses(preview.data.rows, profiles, old.start, old.end)
+        val nextDose = aiPlanDoses(preview.rows, profiles, old.start, old.end)
+        (old.exercises.keys + next.exercises.keys).sorted().forEach { key ->
+            val from = old.exercises[key] ?: listOf(0, 0)
+            val to = next.exercises[key] ?: listOf(0, 0)
+            Text(stringResource(R.string.ai_plan_exercise_counts, catalog.getValue(key).localName, from[0], to[0], from[1], to[1]))
+            if (oldDose[key] != nextDose[key]) AiPlanDoseText(oldDose[key], nextDose[key], number)
         }
+        AiPlanExposure(R.string.ai_plan_muscle, old.primaryMuscleSets, next.primaryMuscleSets)
+        AiPlanExposure(R.string.ai_plan_badminton, old.badmintonDirectSets, next.badmintonDirectSets)
+        AiPlanExposure(R.string.ai_plan_core, old.coreDirectSets, next.coreDirectSets)
+        AiPlanExposure(R.string.ai_plan_quality, old.qualityDirectCapabilitySets, next.qualityDirectCapabilitySets)
     }
     for (change in preview.changes) {
         HorizontalDivider()
@@ -250,7 +250,7 @@ private fun AiPlanResult(preview: AiPlanPreview) {
                 })))
         }
         Text(stringResource(R.string.ai_plan_partial_explanation))
-    } else {
+    } else if (!preview.answer.fromRecentHistory) {
         var showRationale by rememberSaveable(preview.requestId) { mutableStateOf(false) }
         TextButton(onClick = { showRationale = !showRationale }) {
             Text(stringResource(if (showRationale) R.string.ai_plan_hide_opinion else R.string.ai_plan_ai_opinion))

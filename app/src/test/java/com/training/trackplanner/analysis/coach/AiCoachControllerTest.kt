@@ -170,6 +170,19 @@ class AiCoachControllerTest {
         assertFalse(checkNotNull(jsonObject(dir.resolve("result").readText())).has("insight"))
     }
 
+    @Test fun previouslySavedLiquidResultDisplaysLocalDatesOnUpgrade() {
+        val dir = temporary.newFolder()
+        val store = AiCoachLocalStore(dir, fakeCipher)
+        dir.resolve("result").writeText("""{"diagnosis":["1999년 12월 29일까지 운동"],"improvement":["최근 28일"],
+            "timeMillis":1000,"domain":"STRENGTH","cutoff":"2026-12-18","model":"liquid/lfm-3-1.7b:free",
+            "provider":"Liquid","promptVersion":"previous","engineVersion":"1.2.0","fingerprint":"sample",
+            "validation":"completed-coaching-v3"}""")
+        val restored = checkNotNull(store.result())
+        assertEquals(AiCoachAssessment.Sections(listOf("2026년 12월 9일까지 운동"), listOf("최근 28일")), restored.assessment)
+        store.save(restored)
+        assertEquals(restored, store.result())
+    }
+
     @Test fun modelIsCheckedBeforeConsentAndSavedResultBecomesStaleWithoutNewCapture() = runBlocking {
         val dir = temporary.newFolder()
         val store = AiCoachLocalStore(dir, fakeCipher)

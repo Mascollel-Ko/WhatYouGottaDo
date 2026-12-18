@@ -22,7 +22,6 @@ private const val LATEST = "local.ai-plan.latest.v2"
 private const val JOURNAL = "local.ai-plan.journal.v2."
 
 internal class AiPlanConflict : IllegalStateException()
-internal class AiPlanEmpty : IllegalStateException()
 internal data class AiPlanGoals(val primary: String?, val secondary: List<String>)
 internal data class AiPlanCapture(val data: AiPlanData, val history: String?, val goals: AiPlanGoals)
 
@@ -52,7 +51,6 @@ internal class AiPlanStore(
     suspend fun capture(window: AiPlanWindow, now: Instant): AiPlanCapture = withContext(Dispatchers.IO) {
         db.withTransaction {
             val data = read(window)
-            if (data.rows.none { !it.protected && it.sets.isNotEmpty() }) throw AiPlanEmpty()
             val request = AiCoachScope.OVERALL.request(now, window.zone)
             val summary = try {
                 history(request).toCoachInput(request).payload.json
@@ -63,6 +61,10 @@ internal class AiPlanStore(
             AiPlanCapture(data, summary, goals())
         }
     }
+
+    suspend fun needsRecommendation(window: AiPlanWindow): Boolean =
+        workout.entriesWithSetsBetween(window.start.toString(), window.end.toString())
+            .none { it.sets.isNotEmpty() && !it.entry.aiPlanProtected(it.sets) }
 
     private suspend fun goals(): AiPlanGoals {
         val profile = db.initialUserProfileDao().profile()
@@ -127,7 +129,8 @@ internal class AiPlanStore(
             .digest(gson.toJson(listOf(rows, profiles, settings, suggestions, crossing, actual, goals(), epoch)).toByteArray())
             .joinToString("") { "%02x".format(it) }
         return AiPlanData(window, rows, profiles, rows.mapIndexed { i, row -> ("p" + (i+1)) to row.entry.id }.toMap(),
-            known, stamp, epoch, suggestions, crossing)
+            known, stamp, epoch, suggestions, crossing,
+            recentActual = actual.filter { it.entry.date >= window.today.minusDays(27).toString() })
     }
 
     suspend fun apply(preview: AiPlanPreview, today: LocalDate, zone: ZoneId) = withContext(Dispatchers.IO) {

@@ -3,7 +3,7 @@
 | 항목 | 값 |
 |---|---|
 | Protocol ID | `AI-COACH-OPENROUTER` |
-| Protocol version | `1.9.0` |
+| Protocol version | `1.10.0` |
 | Status | `ACTIVE` |
 | Implementation status | `PARTIALLY_IMPLEMENTED` |
 | Implemented from app version | `v0.5.1.5` |
@@ -126,3 +126,5 @@ Free 플랜 또는 검토한 리비전·가격이 확인되지 않으면 전송 
 `1.8.0` Liquid 무료 경로에 성인 확인 및 목적별 동의를 적용하고, 일반 운동 수행만 전송하는 `workout-relative-v1` 표현을 추가했다.
 
 `1.9.0` 실사용 가능한 무료 경로만 일반 선택 창에 제공하고, 모델 선택 후 원래 요청 복귀와 평가 진행 단계 표시를 추가했다.
+
+`1.10.0`은 한국어 연·월·일과 ISO 날짜를 실제 날짜로 복원한다. 이전에 저장한 Liquid 응답에도 평가 기준일을 사용해 복원한다.

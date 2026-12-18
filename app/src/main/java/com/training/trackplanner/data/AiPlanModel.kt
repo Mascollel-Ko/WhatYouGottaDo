@@ -10,6 +10,13 @@ internal data class AiPlanWindow(val today: LocalDate, val zone: ZoneId, val wee
     val end: LocalDate get() = today.plusDays(7L * weeks)
     val referenceEnd: LocalDate get() = today.plusDays(28)
     fun allows(date: String): Boolean = runCatching { LocalDate.parse(date) in start..end }.getOrDefault(false)
+
+    companion object {
+        fun current(weeks: Int): AiPlanWindow {
+            val zone = ZoneId.systemDefault()
+            return AiPlanWindow(LocalDate.now(zone), zone, weeks)
+        }
+    }
 }
 
 internal data class AiPlanExercise(
@@ -24,16 +31,21 @@ internal data class AiPlanRow(
     val entry: WorkoutEntry, val sets: List<WorkoutSet>, val link: ProgramWorkoutLink?,
     val prescriptions: List<ProgramPrescriptionSet>
 ) {
-    val protected: Boolean get() = entry.firstConfirmedAt != null || entry.completedAt != null ||
-        entry.performedAt != null || sets.any { it.confirmed }
+    val protected: Boolean get() = entry.aiPlanProtected(sets)
 }
+
+internal fun WorkoutEntry.aiPlanProtected(sets: List<WorkoutSet>): Boolean =
+    firstConfirmedAt != null || completedAt != null || performedAt != null || sets.any { it.confirmed }
 
 internal data class AiPlanData(
     val window: AiPlanWindow, val rows: List<AiPlanRow>, val exercises: List<AiPlanExercise>,
     val aliases: Map<String, Long>, val knownLoads: Set<String>,
     val revision: String, val restoreEpoch: String?,
-    val pending: List<ProgressionSuggestion>, val crossing: List<Pair<ProgramWorkoutLink, String>>
-)
+    val pending: List<ProgressionSuggestion>, val crossing: List<Pair<ProgramWorkoutLink, String>>,
+    val recentActual: List<WorkoutEntryWithSets> = emptyList()
+) {
+    val needsRecommendation = rows.none { window.allows(it.entry.date) && !it.protected && it.sets.isNotEmpty() }
+}
 
 internal enum class AiPlanType { ADD_EXERCISE, REMOVE_PLANNED_ITEM, REPLACE_EXERCISE, UPDATE_PRESCRIPTION, MOVE_ITEM, REORDER_ITEM }
 internal enum class AiPlanDecision { CHANGE, NO_CHANGE, INSUFFICIENT_DATA }
@@ -51,7 +63,7 @@ internal data class AiPlanCommand(
 
 internal data class AiPlanAnswer(
     val requestId: String, val status: AiPlanDecision, val assessment: String,
-    val proposal: String, val commands: List<AiPlanCommand>
+    val proposal: String, val commands: List<AiPlanCommand>, val fromRecentHistory: Boolean = false
 )
 
 internal data class AiPlanExcluded(val command: AiPlanCommand, val issue: AiPlanIssue)
@@ -235,6 +247,10 @@ internal object AiPlanSimulation {
         val kind = command.type
         check(data.window.allows(command.date) && (command.toDate?.let(data.window::allows) ?: true), AiPlanIssue.RANGE)
         val before = target?.let(draft::get)
+        if (data.needsRecommendation) {
+            check(kind == AiPlanType.ADD_EXERCISE, AiPlanIssue.IDENTITY)
+            check(original.values.none { it.entry.date == command.date }, AiPlanIssue.PROTECTED)
+        }
         if (kind == AiPlanType.ADD_EXERCISE) {
             check(command.itemRef == null, AiPlanIssue.IDENTITY)
         } else {
