@@ -23,7 +23,9 @@ private const val JOURNAL = "local.ai-plan.journal.v2."
 
 internal class AiPlanConflict : IllegalStateException()
 internal data class AiPlanGoals(val primary: String?, val secondary: List<String>)
-internal data class AiPlanCapture(val data: AiPlanData, val history: String?, val goals: AiPlanGoals)
+internal data class AiPlanCapture(
+    val data: AiPlanData, val history: String?, val goals: AiPlanGoals, val focus: AiCoachScope
+)
 
 private data class AiPlanJournal(
     val epoch: String?, val before: List<AiPlanRow>, val after: List<AiPlanRow>,
@@ -48,17 +50,19 @@ internal class AiPlanStore(
     private val qualities by lazy { canonical.physicalQualityRelations().groupBy { it.exerciseStableKey } }
     private val core by lazy { canonical.coreCatalog() }
 
-    suspend fun capture(window: AiPlanWindow, now: Instant): AiPlanCapture = withContext(Dispatchers.IO) {
+    suspend fun capture(
+        window: AiPlanWindow, now: Instant, focus: AiCoachScope = AiCoachScope.OVERALL
+    ): AiPlanCapture = withContext(Dispatchers.IO) {
         db.withTransaction {
             val data = read(window)
-            val request = AiCoachScope.OVERALL.request(now, window.zone)
+            val request = focus.request(now, window.zone)
             val summary = try {
                 history(request).toCoachInput(request).payload.json
             } catch (failure: AiCoachFailure) {
                 if (failure.error != AiCoachError.NoRecords) throw failure
                 null
             }
-            AiPlanCapture(data, summary, goals())
+            AiPlanCapture(data, summary, goals(), focus)
         }
     }
 

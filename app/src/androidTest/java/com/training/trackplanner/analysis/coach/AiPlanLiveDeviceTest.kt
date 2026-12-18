@@ -4,6 +4,8 @@ import android.content.res.Configuration
 import android.os.LocaleList
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -23,6 +25,7 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.gson.JsonObject
+import com.training.trackplanner.analysis.insight.AiInsightDomain
 import com.training.trackplanner.data.AndroidKeystoreSessionCipher
 import com.training.trackplanner.data.InitialUserProfile
 import com.training.trackplanner.data.SeedData
@@ -42,6 +45,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.time.Instant
 import java.time.LocalDate
 import java.util.Locale
 import java.util.UUID
@@ -77,6 +81,12 @@ class AiPlanLiveDeviceTest {
         try {
             local.connect(key)
             local.select(AiCoachPrivacyPolicy.liquidRoute)
+            if (!emptyPlan) local.save(AiCoachResult(
+                AiCoachAssessment.Sections(listOf("최근 스쿼트를 평가했습니다."), listOf("다음 훈련의 세트 구성을 확인하세요.")),
+                Instant.now().toEpochMilli(), AiInsightDomain.STRENGTH, today.toString(),
+                AiCoachPrivacyPolicy.liquidRoute.model, AiCoachPrivacyPolicy.liquidRoute.providerName,
+                AiCoachPrompt.VERSION, "fixture", "saved-analysis", AiCoachPrompt.VALIDATION, null
+            ))
             runBlocking {
                 db.exerciseDao().insertAll(SeedData.exercises(context))
                 db.initialUserProfileDao().upsert(InitialUserProfile(primaryGoal = "STRENGTH_GAIN"))
@@ -129,15 +139,22 @@ class AiPlanLiveDeviceTest {
                 val density = LocalDensity.current.density
                 CompositionLocalProvider(LocalContext provides localized, LocalConfiguration provides configuration,
                     LocalDensity provides Density(density, 1.3f)) {
-                    MaterialTheme { Box(Modifier.width(320.dp)) { AiPlanEntry(controller, oauth) } }
+                    MaterialTheme {
+                        Box(Modifier.width(320.dp).verticalScroll(rememberScrollState())) {
+                            AiCoachEntry(oauth, plan = controller)
+                        }
+                    }
                 }
             }
-            compose.onNodeWithText("AI 계획 조율").performClick()
+            compose.waitUntil(10_000) { oauth.state.value.ready }
+            if (!emptyPlan) compose.onNodeWithText("최근 스쿼트를 평가했습니다.").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("aiCoachPlan").performScrollTo().performClick()
+            if (!emptyPlan) compose.onNodeWithText("분석 관점 · 근력운동 중심").performScrollTo().assertIsDisplayed()
             if (emptyPlan) {
                 compose.onNodeWithText("4주").performClick()
                 compose.waitUntil(10_000) { controller.state.value.recommend == true }
                 compose.onNodeWithText("AI 계획 추천받기").assertIsDisplayed().performClick()
-            } else compose.onNodeWithText("AI 계획 평가받기").assertIsDisplayed().performClick()
+            } else compose.onNodeWithText("AI 변경 제안받기").assertIsDisplayed().performClick()
             compose.waitUntil(10_000) { controller.state.value.stage == AiPlanStage.Consent }
             compose.onNodeWithTag("aiWorkoutAdultCheck").performScrollTo().performClick()
             compose.onNodeWithText("동의하고 평가받기").performScrollTo().performClick()
@@ -153,6 +170,12 @@ class AiPlanLiveDeviceTest {
                 }.toSet()
                 assertEquals(setOf(0L, 1L, 2L, 3L), weeks)
                 if (!live) assertTrue(preview.answer.fromRecentHistory)
+            }
+            if (!live && !emptyPlan) {
+                compose.onNodeWithTag("aiPlanCalendar-Added").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithTag("aiPlanCalendar-Existing").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithTag("aiPlanCalendar-Removed").performScrollTo().assertIsDisplayed()
+                assertEquals(AiCoachScope.STRENGTH, controller.state.value.focus)
             }
             assertEquals(before, runBlocking { db.workoutDao().allEntriesWithSets() })
             val approve = compose.onNodeWithText("변경 승인하고 반영").assertIsDisplayed()
@@ -206,17 +229,23 @@ private class AiPlanFixtureTransport(private val exercise: String) : AiCoachTran
                 val input = checkNotNull(jsonObject(checkNotNull(body).getAsJsonArray("messages")[1].asJsonObject.text("content")!!))
                 val id = input.text("requestId")
                 val emptyPlan = input.text("intent") == "RECOMMEND_NEW_PLAN"
+                if (!emptyPlan) assertEquals("STRENGTH", input.text("focus"))
                 val text = if (emptyPlan) {
                     "{"
                 } else {
                     val firstScheduled = checkNotNull(input.obj("future")?.array("days"))
                         .first { it.asJsonArray[2].asJsonArray.size() > 0 }.asJsonArray
                     val date = firstScheduled[0].asString
+                    val next = LocalDate.parse(date).plusDays(1)
                     """
                         {"requestId":"$id","status":"CHANGE","assessment":"스쿼트 처방이 같은 날 겹칩니다.",
                         "proposal":"두 번째 스쿼트만 제거합니다.","commands":[{"batch":"duplicate",
                         "type":"REMOVE_PLANNED_ITEM","date":"$date","itemRef":"p2","stableKey":"$exercise",
-                        "newStableKey":null,"toDate":null,"newOrder":null,"sets":[]}]}
+                        "newStableKey":null,"toDate":null,"newOrder":null,"sets":[]},
+                        {"batch":"new","type":"ADD_EXERCISE","date":"$next","itemRef":null,"stableKey":"$exercise",
+                        "newStableKey":null,"toDate":null,"newOrder":null,"sets":[
+                          {"reps":5,"seconds":null,"loadKg":null,"secondaryKg":null,"restSeconds":150,
+                           "loadState":"USER_CALIBRATION_REQUIRED"}]}]}
                     """.trimIndent()
                 }
                 val finish = if (emptyPlan) "length" else "stop"

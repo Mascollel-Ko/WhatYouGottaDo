@@ -1,5 +1,16 @@
 <resources>
-    <string name="ai_plan_title">AI 계획 조율</string>
+    <string name="ai_plan_title">AI 계획 제안</string>
+    <string name="ai_plan_focus">분석 관점 · %1$s</string>
+    <string name="ai_plan_calendar_comparison">날짜별 계획</string>
+    <string name="ai_plan_calendar_existing">기존 일정</string>
+    <string name="ai_plan_calendar_protected">확정 기록 포함</string>
+    <string name="ai_plan_calendar_add">추가 제안</string>
+    <string name="ai_plan_calendar_remove">삭제 제안</string>
+    <string name="ai_plan_calendar_change">변경 제안</string>
+    <string name="ai_plan_calendar_move_out">이동 전</string>
+    <string name="ai_plan_calendar_move_in">이동 후</string>
+    <string name="ai_plan_show_totals">주별 변화 보기</string>
+    <string name="ai_plan_hide_totals">주별 변화 접기</string>
     <string name="ai_plan_weeks">%1$d주</string>
     <string name="ai_plan_edit_window">변경 대상 기간</string>
     <string name="ai_plan_dates">%1$s ~ %2$s</string>
@@ -22,11 +33,10 @@
     <string name="ai_plan_undo_detail">마지막 조율의 운동 항목과 처방을 복원합니다. 이후 편집하거나 확정한 기록과 충돌하면 복원을 중단합니다.</string>
     <string name="ai_plan_withdraw">계획 전송 동의 철회</string>
     <string name="ai_plan_apply">변경 승인하고 반영</string>
-    <string name="ai_plan_evaluate">AI 계획 평가받기</string>
+    <string name="ai_plan_evaluate">AI 변경 제안받기</string>
     <string name="ai_plan_close">닫기</string>
     <string name="ai_plan_insufficient">판단 근거가 부족합니다.</string>
     <string name="ai_plan_no_change">적용할 변경이 없습니다.</string>
-    <string name="ai_plan_verified">앱에서 확인한 계획</string>
     <string name="ai_plan_week_heading">%1$d주차 · %2$s ~ %3$s</string>
     <string name="ai_plan_week_counts">예정일 %1$d → %2$d · 세트 %3$d → %4$d · 빈 날 %5$d → %6$d</string>
     <string name="ai_plan_exercise_counts">%1$s · 발생 %2$d → %3$d회 · %4$d → %5$d세트</string>
@@ -50,7 +60,6 @@
     <string name="ai_plan_ai_opinion">AI 판단 이유 보기</string>
     <string name="ai_plan_before">변경 전</string>
     <string name="ai_plan_after">변경 후</string>
-    <string name="ai_plan_row">%1$s · %2$s · %3$s · 순서값 %4$d</string>
     <string name="ai_plan_sets">%1$d세트</string>
     <string name="ai_plan_reps">%1$d회</string>
     <string name="ai_plan_seconds">%1$d초</string>

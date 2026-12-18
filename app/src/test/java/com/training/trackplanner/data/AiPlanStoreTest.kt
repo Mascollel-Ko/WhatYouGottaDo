@@ -60,6 +60,18 @@ class AiPlanStoreTest {
             val pending = db.programProgressionDao().suggestions().single { it.targetEntryId == week1Squats[0].entry.id }
             val preview = preview(source, applyCommands)
             assertTrue(preview.excluded.toString(), preview.excluded.isEmpty())
+            val byDate = preview.calendarComparison()
+            val timeline = byDate.values.flatten()
+            assertTrue(timeline.any { it.kind == AiPlanCalendarKind.Existing })
+            assertTrue(timeline.any { it.kind == AiPlanCalendarKind.Added })
+            assertTrue(timeline.any { it.kind == AiPlanCalendarKind.Changed })
+            assertTrue(timeline.any { it.kind == AiPlanCalendarKind.Removed })
+            assertTrue(byDate.getValue(week1Squats[1].entry.date).any {
+                it.row.entry.id == week1Squats[1].entry.id && it.kind == AiPlanCalendarKind.MovedOut
+            })
+            assertTrue(byDate.getValue("2026-12-10").any {
+                it.row.entry.id == week1Squats[1].entry.id && it.kind == AiPlanCalendarKind.MovedIn
+            })
             assertTrue(pending in preview.pending)
             assertEquals(beforeRecord, db.workoutDao().allEntriesWithSets())
             repository.aiPlan.apply(preview, today, zone)
@@ -335,6 +347,7 @@ class AiPlanStoreTest {
                 val draft = AiPlanRecommendation.preview(capture.data, noChange, true)
                 assertTrue(draft.answer.fromRecentHistory)
                 assertEquals(weeks, draft.changes.size)
+                assertEquals(setOf(AiPlanCalendarKind.Added), draft.calendarComparison().values.flatten().map { it.kind }.toSet())
                 assertTrue(draft.changes.all { it.before == null && window.allows(checkNotNull(it.after).entry.date) })
                 assertTrue(draft.changes.all {
                     val set = checkNotNull(it.after).sets.single()

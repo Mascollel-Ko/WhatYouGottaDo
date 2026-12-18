@@ -28,7 +28,8 @@ internal data class AiPlanViewState(
     val window: AiPlanWindow = AiPlanWindow.current(1), val stage: AiPlanStage = AiPlanStage.Idle, val preview: AiPlanPreview? = null,
     val hasUndo: Boolean = false, val hasConsent: Boolean = false, val error: AiCoachError? = null,
     val retryAt: Instant? = null,
-    val consentRoute: AiModelSelection? = null, val recommend: Boolean? = null
+    val consentRoute: AiModelSelection? = null, val recommend: Boolean? = null,
+    val focus: AiCoachScope = AiCoachScope.OVERALL
 ) {
     val busy: Boolean get() = stage in setOf(AiPlanStage.Checking, AiPlanStage.Collecting, AiPlanStage.Requesting,
         AiPlanStage.PreparingResult, AiPlanStage.Applying, AiPlanStage.Restoring)
@@ -41,6 +42,14 @@ internal class AiPlanController(
     private val mutable = MutableStateFlow(AiPlanViewState())
     val state: StateFlow<AiPlanViewState> = mutable.asStateFlow()
     private var action: Job? = null
+
+    fun open(focus: AiCoachScope) {
+        mutable.update {
+            if (it.busy) it
+            else it.copy(focus = focus, preview = null, stage = AiPlanStage.Idle, error = null, retryAt = null)
+        }
+        refresh()
+    }
 
     fun refresh() {
         if (mutable.value.busy) return
@@ -91,7 +100,7 @@ internal class AiPlanController(
         val zone = ZoneId.systemDefault()
         val window = AiPlanWindow(now.atZone(zone).toLocalDate(), zone, mutable.value.window.weeks)
         mutable.update { it.copy(window = window) }
-        val captured = data.capture(window, now)
+        val captured = data.capture(window, now, mutable.value.focus)
         mutable.update { it.copy(recommend = captured.data.needsRecommendation) }
         val requestId = UUID.randomUUID().toString()
         val payload = withContext(Dispatchers.Default) { AiPlanWire.input(captured, requestId) }

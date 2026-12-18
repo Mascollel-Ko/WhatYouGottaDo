@@ -27,7 +27,7 @@ and bodyweight-derived indices. Use observed training load and RPE and leave tho
         "personalBaseline", "evidence", "availability", "strengthEstimates", "badminton", "plan", "omissions"
     )
     private val planFields = setOf(
-        "contractVersion", "requestId", "goal", "secondaryGoals", "asOfLocalDate", "referenceWindow",
+        "contractVersion", "requestId", "goal", "secondaryGoals", "focus", "asOfLocalDate", "referenceWindow",
         "applyWindow", "intent", "history", "catalog", "future"
     )
     private val collectedMetrics = setOf(

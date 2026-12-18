@@ -282,13 +282,10 @@ internal fun RecordScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ScreenHeader(
-                    title = "기록",
-                    body = "세트 입력과 확인을 우선합니다. 확인한 세트만 실제 수행 기록입니다."
-                )
-                com.training.trackplanner.analysis.coach.AiPlanEntry(viewModel.aiPlan, viewModel.aiCoach, viewModel.aiModels)
-            }
+            ScreenHeader(
+                title = "기록",
+                body = "세트 입력과 확인을 우선합니다. 확인한 세트만 실제 수행 기록입니다."
+            )
         }
         if (showPermissionHint) {
             item {

@@ -69,7 +69,10 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 @Composable
-internal fun AiCoachEntry(controller: AiCoachController, models: AiModelController? = null) {
+internal fun AiCoachEntry(
+    controller: AiCoachController, models: AiModelController? = null, plan: AiPlanController? = null
+) {
+    var planning by rememberSaveable { mutableStateOf<AiCoachScope?>(null) }
     val state by controller.state.collectAsState()
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -88,7 +91,18 @@ internal fun AiCoachEntry(controller: AiCoachController, models: AiModelControll
                 selectionRequired = state.stage == AiCoachStage.ModelSelectionRequired,
                 onDismissRequired = controller::cancel, onSelectRequired = { controller.request(korean) })
         } },
-        onReconnect = { controller.connect(korean) { openWeb(context, it) } })
+        onReconnect = { controller.connect(korean) { openWeb(context, it) } },
+        onOpenPlan = plan?.let { planner -> { scope ->
+            planner.open(scope)
+            planning = scope
+        } })
+    val focus = planning
+    if (plan != null && focus != null) {
+        LaunchedEffect(plan, focus) {
+            if (plan.state.value.focus != focus) plan.open(focus)
+        }
+        AiPlanDialog(plan, controller, models) { plan.cancel(); planning = null }
+    }
 
     when (state.stage) {
         AiCoachStage.AccountConnectionRequired -> AlertDialog(
@@ -111,6 +125,16 @@ internal fun AiCoachEntry(controller: AiCoachController, models: AiModelControll
         AiCoachStage.CheckingAvailability, AiCoachStage.CollectingData, AiCoachStage.RequestingAi, AiCoachStage.PreparingResult ->
             AiCoachLoading(state.stage, controller::cancel)
         else -> Unit
+    }
+}
+
+@Composable
+private fun AiCoachPlanButton(focus: AiCoachScope, enabled: Boolean, onOpen: (AiCoachScope) -> Unit) {
+    OutlinedButton(
+        onClick = { onOpen(focus) }, enabled = enabled,
+        modifier = Modifier.fillMaxWidth().testTag("aiCoachPlan")
+    ) {
+        Text(stringResource(R.string.ai_plan_title), textAlign = TextAlign.Center)
     }
 }
 
@@ -166,7 +190,8 @@ internal fun AiCoachCard(
     onCancel: () -> Unit,
     onResultDisplayed: (AiCoachResult) -> Unit = {},
     modelPicker: (@Composable () -> Unit)? = null,
-    onReconnect: (() -> Unit)? = null
+    onReconnect: (() -> Unit)? = null,
+    onOpenPlan: ((AiCoachScope) -> Unit)? = null
 ) {
     var chooseDomain by rememberSaveable { mutableStateOf(false) }
     var accountOptions by rememberSaveable { mutableStateOf(false) }
@@ -190,6 +215,10 @@ internal fun AiCoachCard(
                 Text(stringResource(R.string.ai_coach_based_on, result.cutoff), style = MaterialTheme.typography.bodySmall)
                 if (state.stale) Text(stringResource(R.string.ai_coach_stale), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { details = true }) { Text(stringResource(R.string.ai_coach_details)) }
+            }
+            if (state.result != null && onOpenPlan != null) {
+                val focus = AiCoachScope.entries.firstOrNull { it.savedDomain == state.result.domain } ?: state.scope
+                AiCoachPlanButton(focus, state.ready && !state.busy, onOpenPlan)
             }
             Text(stringResource(R.string.ai_coach_disclosure), style = MaterialTheme.typography.bodySmall)
             modelPicker?.invoke()
@@ -235,6 +264,9 @@ internal fun AiCoachCard(
                 onClick = onRequest, enabled = state.ready && !state.busy,
                 modifier = Modifier.fillMaxWidth().testTag("aiCoachRequest")
             ) { Text(stringResource(R.string.ai_coach_request), textAlign = TextAlign.Center) }
+            if (state.result == null && onOpenPlan != null) {
+                AiCoachPlanButton(state.scope, state.ready && !state.busy, onOpenPlan)
+            }
             TextButton(enabled = !state.busy, onClick = { chooseDomain = true }) {
                 Text(stringResource(R.string.ai_coach_scope, domainLabel(state.scope.savedDomain)))
             }
@@ -460,7 +492,7 @@ private class LegacyAiCoachGif(context: Context, private val animate: Boolean) :
 }
 
 @Composable
-private fun domainLabel(domain: AiInsightDomain): String = stringResource(when (domain) {
+internal fun domainLabel(domain: AiInsightDomain): String = stringResource(when (domain) {
     AiInsightDomain.TRAINING -> R.string.ai_coach_overall
     AiInsightDomain.STRENGTH -> R.string.ai_coach_strength
     AiInsightDomain.BADMINTON -> R.string.ai_coach_badminton

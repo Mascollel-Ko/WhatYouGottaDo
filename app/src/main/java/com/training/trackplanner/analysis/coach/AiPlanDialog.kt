@@ -17,6 +17,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,42 +25,40 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.training.trackplanner.R
+import com.training.trackplanner.data.AiPlanCalendarItem
+import com.training.trackplanner.data.AiPlanCalendarKind
 import com.training.trackplanner.data.AiPlanDecision
+import com.training.trackplanner.data.AiPlanExercise
 import com.training.trackplanner.data.AiPlanIssue
 import com.training.trackplanner.data.AiPlanPreview
 import com.training.trackplanner.data.AiPlanRow
 import com.training.trackplanner.data.ProgramLoadState
 import com.training.trackplanner.data.aiPlanWeeks
+import com.training.trackplanner.data.calendarComparison
 import com.training.trackplanner.data.aiPlanDoses
 import com.training.trackplanner.data.AiPlanDose
 import com.training.trackplanner.data.repeatedPrescriptions
+import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.text.NumberFormat
-
-@Composable
-internal fun AiPlanEntry(controller: AiPlanController, account: AiCoachController, models: AiModelController? = null) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    OutlinedButton(onClick = { controller.refresh(); open = true }, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.ai_plan_title))
-    }
-    if (open) {
-        AiPlanDialog(controller, account, models) { controller.cancel(); open = false }
-    }
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AiPlanDialog(controller: AiPlanController, account: AiCoachController, models: AiModelController?, close: () -> Unit) {
+internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachController, models: AiModelController?, close: () -> Unit) {
     val state by controller.state.collectAsState()
     val chosen = models?.state?.collectAsState()?.value?.selection
     val auth by account.state.collectAsState()
@@ -78,7 +77,7 @@ private fun AiPlanDialog(controller: AiPlanController, account: AiCoachControlle
         onDismissRequest = { if (!committing) close() },
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)
     ) {
-        Card(Modifier.fillMaxWidth(.93f).fillMaxHeight(.92f)) {
+        Card(Modifier.fillMaxWidth(.93f).fillMaxHeight(.92f).testTag("aiPlanDialog")) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.ai_plan_title), style = MaterialTheme.typography.titleLarge)
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -88,6 +87,8 @@ private fun AiPlanDialog(controller: AiPlanController, account: AiCoachControlle
                                 label = { Text(stringResource(R.string.ai_plan_weeks, weeks)) })
                         }
                     }
+                    Text(stringResource(R.string.ai_plan_focus, domainLabel(state.focus.savedDomain)),
+                        style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(R.string.ai_plan_edit_window))
                     Text(stringResource(R.string.ai_plan_dates, window.start.toString(), window.end.toString()))
                     if (window.end != window.referenceEnd) {
@@ -96,9 +97,8 @@ private fun AiPlanDialog(controller: AiPlanController, account: AiCoachControlle
                     if (state.recommend == true && state.preview == null) {
                         Text(stringResource(R.string.ai_plan_empty_hint))
                     }
-                    models?.let {
-                        AiModelPicker(it, auth.connected, !state.busy && !auth.busy,
-                            selectionRequired = state.stage == AiPlanStage.Model,
+                    if (models != null && state.stage == AiPlanStage.Model) {
+                        AiModelPicker(models, auth.connected, !auth.busy, selectionRequired = true,
                             onDismissRequired = controller::cancel, onSelectRequired = { controller.request(korean) })
                     }
                     when (state.stage) {
@@ -201,38 +201,14 @@ private fun AiPlanResult(preview: AiPlanPreview) {
         Text(stringResource(message), style = MaterialTheme.typography.titleMedium)
     }
     if (preview.answer.fromRecentHistory) Text(stringResource(R.string.ai_plan_recommend_history))
-    Text(stringResource(R.string.ai_plan_verified), style = MaterialTheme.typography.titleMedium)
-    val original = aiPlanWeeks(preview.data.window, preview.data.rows, preview.data.exercises)
-    val proposed = aiPlanWeeks(preview.data.window, preview.rows, preview.data.exercises)
-    val profiles = preview.data.exercises.associateBy { it.key }
-    val number = NumberFormat.getNumberInstance(LocalConfiguration.current.locales[0])
-    original.zip(proposed).take(preview.data.window.weeks).forEachIndexed { index, (old, next) ->
-        Text(stringResource(R.string.ai_plan_week_heading, index + 1, old.start, old.end), style = MaterialTheme.typography.titleSmall)
-        Text(stringResource(R.string.ai_plan_week_counts, old.days, next.days, old.sets, next.sets, old.emptyDays, next.emptyDays))
-        val oldDose = aiPlanDoses(preview.data.rows, profiles, old.start, old.end)
-        val nextDose = aiPlanDoses(preview.rows, profiles, old.start, old.end)
-        (old.exercises.keys + next.exercises.keys).sorted().forEach { key ->
-            val from = old.exercises[key] ?: listOf(0, 0)
-            val to = next.exercises[key] ?: listOf(0, 0)
-            Text(stringResource(R.string.ai_plan_exercise_counts, catalog.getValue(key).localName, from[0], to[0], from[1], to[1]))
-            if (oldDose[key] != nextDose[key]) AiPlanDoseText(oldDose[key], nextDose[key], number)
-        }
-        AiPlanExposure(R.string.ai_plan_muscle, old.primaryMuscleSets, next.primaryMuscleSets)
-        AiPlanExposure(R.string.ai_plan_badminton, old.badmintonDirectSets, next.badmintonDirectSets)
-        AiPlanExposure(R.string.ai_plan_core, old.coreDirectSets, next.coreDirectSets)
-        AiPlanExposure(R.string.ai_plan_quality, old.qualityDirectCapabilitySets, next.qualityDirectCapabilitySets)
-    }
-    for (change in preview.changes) {
-        HorizontalDivider()
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            change.before?.let { AiPlanRowText(it, R.string.ai_plan_before) }
-            change.after?.let { AiPlanRowText(it, R.string.ai_plan_after) }
-            if (change.before?.link != null && change.after?.link == null) Text(stringResource(R.string.ai_plan_detached))
-            if (change.after?.link?.needsReview == true && change.before?.link?.needsReview == false) {
-                Text(stringResource(R.string.ai_plan_review_link))
-            }
+    AiPlanCalendarComparison(preview)
+    var showTotals by rememberSaveable(preview.requestId) { mutableStateOf(false) }
+    if (preview.rows.isNotEmpty() || preview.changes.isNotEmpty()) {
+        TextButton(onClick = { showTotals = !showTotals }) {
+            Text(stringResource(if (showTotals) R.string.ai_plan_hide_totals else R.string.ai_plan_show_totals))
         }
     }
+    if (showTotals) AiPlanWeeklyTotals(preview, catalog)
     preview.repeatedPrescriptions().forEach {
         Text(stringResource(R.string.ai_plan_repeated_prescription, it.date, it.exercise, it.count))
     }
@@ -266,6 +242,89 @@ private fun AiPlanResult(preview: AiPlanPreview) {
 }
 
 @Composable
+private fun AiPlanCalendarComparison(preview: AiPlanPreview) {
+    val days = remember(preview) { preview.calendarComparison() }
+    if (days.isEmpty()) return
+    val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+        .withLocale(LocalConfiguration.current.locales[0])
+    Text(stringResource(R.string.ai_plan_calendar_comparison), style = MaterialTheme.typography.titleMedium)
+    days.forEach { (date, items) ->
+        HorizontalDivider()
+        Text(LocalDate.parse(date).format(dateFormat), style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.testTag("aiPlanDate-$date"))
+        items.forEach { AiPlanCalendarRow(it) }
+    }
+}
+
+@Composable
+private fun AiPlanCalendarRow(item: AiPlanCalendarItem) {
+    val colors = MaterialTheme.colorScheme
+    val kind = item.kind
+    val label = when (kind) {
+        AiPlanCalendarKind.Existing -> if (item.row.protected) R.string.ai_plan_calendar_protected else R.string.ai_plan_calendar_existing
+        AiPlanCalendarKind.Added -> R.string.ai_plan_calendar_add
+        AiPlanCalendarKind.Removed -> R.string.ai_plan_calendar_remove
+        AiPlanCalendarKind.Changed -> R.string.ai_plan_calendar_change
+        AiPlanCalendarKind.MovedOut -> R.string.ai_plan_calendar_move_out
+        AiPlanCalendarKind.MovedIn -> R.string.ai_plan_calendar_move_in
+    }
+    val (background, content) = when (kind) {
+        AiPlanCalendarKind.Existing -> colors.surface to colors.onSurface
+        AiPlanCalendarKind.Added, AiPlanCalendarKind.MovedIn -> colors.primaryContainer to colors.onPrimaryContainer
+        AiPlanCalendarKind.Removed, AiPlanCalendarKind.MovedOut -> colors.errorContainer to colors.onErrorContainer
+        AiPlanCalendarKind.Changed -> colors.tertiaryContainer to colors.onTertiaryContainer
+    }
+    val change = item.change
+    Surface(
+        modifier = Modifier.fillMaxWidth().testTag("aiPlanCalendar-${kind.name}"),
+        shape = MaterialTheme.shapes.medium, color = background, contentColor = content
+    ) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
+            Text(item.row.entry.exerciseName, style = MaterialTheme.typography.titleSmall)
+            if (kind == AiPlanCalendarKind.Changed) {
+                change?.before?.let {
+                    Text(stringResource(R.string.ai_plan_before), style = MaterialTheme.typography.labelMedium)
+                    AiPlanRowPrescription(it)
+                    Text(stringResource(R.string.ai_plan_after), style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            AiPlanRowPrescription(item.row)
+            if (kind == AiPlanCalendarKind.Removed && change?.before?.link != null) {
+                Text(stringResource(R.string.ai_plan_detached))
+            }
+            if (change?.after == item.row && item.row.link?.needsReview == true && change?.before?.link?.needsReview == false) {
+                Text(stringResource(R.string.ai_plan_review_link))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiPlanWeeklyTotals(preview: AiPlanPreview, catalog: Map<String, AiPlanExercise>) {
+    val original = aiPlanWeeks(preview.data.window, preview.data.rows, preview.data.exercises)
+    val proposed = aiPlanWeeks(preview.data.window, preview.rows, preview.data.exercises)
+    val profiles = preview.data.exercises.associateBy { it.key }
+    val number = NumberFormat.getNumberInstance(LocalConfiguration.current.locales[0])
+    original.zip(proposed).take(preview.data.window.weeks).forEachIndexed { index, (old, next) ->
+        Text(stringResource(R.string.ai_plan_week_heading, index + 1, old.start, old.end), style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.ai_plan_week_counts, old.days, next.days, old.sets, next.sets, old.emptyDays, next.emptyDays))
+        val oldDose = aiPlanDoses(preview.data.rows, profiles, old.start, old.end)
+        val nextDose = aiPlanDoses(preview.rows, profiles, old.start, old.end)
+        (old.exercises.keys + next.exercises.keys).sorted().forEach { key ->
+            val from = old.exercises[key] ?: listOf(0, 0)
+            val to = next.exercises[key] ?: listOf(0, 0)
+            Text(stringResource(R.string.ai_plan_exercise_counts, catalog.getValue(key).localName, from[0], to[0], from[1], to[1]))
+            if (oldDose[key] != nextDose[key]) AiPlanDoseText(oldDose[key], nextDose[key], number)
+        }
+        AiPlanExposure(R.string.ai_plan_muscle, old.primaryMuscleSets, next.primaryMuscleSets)
+        AiPlanExposure(R.string.ai_plan_badminton, old.badmintonDirectSets, next.badmintonDirectSets)
+        AiPlanExposure(R.string.ai_plan_core, old.coreDirectSets, next.coreDirectSets)
+        AiPlanExposure(R.string.ai_plan_quality, old.qualityDirectCapabilitySets, next.qualityDirectCapabilitySets)
+    }
+}
+
+@Composable
 private fun AiPlanDoseText(old: AiPlanDose?, next: AiPlanDose?, number: NumberFormat) {
     fun label(value: Number?) = value?.let(number::format) ?: "—"
     fun loads(dose: AiPlanDose?): String = dose?.loadRange?.let {
@@ -291,10 +350,8 @@ private fun AiPlanExposure(label: Int, old: Map<String, Int>, next: Map<String, 
 }
 
 @Composable
-private fun AiPlanRowText(row: AiPlanRow, label: Int) {
+private fun AiPlanRowPrescription(row: AiPlanRow) {
     val number = NumberFormat.getNumberInstance(LocalConfiguration.current.locales[0])
-    Text(stringResource(R.string.ai_plan_row, stringResource(label), row.entry.date, row.entry.exerciseName,
-        row.entry.displayOrder), style = MaterialTheme.typography.titleSmall)
     row.sets.groupBy { listOf(it.reps, it.seconds, it.loadState, it.weightKg, it.secondaryWeightKg,
         it.restSecondsOverride ?: row.entry.restSeconds) }.values.forEach { group ->
         val set = group.first()

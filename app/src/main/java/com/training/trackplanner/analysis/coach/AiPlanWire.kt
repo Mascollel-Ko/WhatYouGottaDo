@@ -49,6 +49,7 @@ internal object AiPlanWire {
         val value = mapOf(
             "contractVersion" to "1.0.0", "requestId" to id, "goal" to capture.goals.primary,
             "secondaryGoals" to capture.goals.secondary,
+            "focus" to capture.focus.name,
             "asOfLocalDate" to window.today.toString(), "zoneId" to window.zone.id,
             "referenceWindow" to listOf(window.start.toString(), window.referenceEnd.toString()),
             "applyWindow" to listOf(window.start.toString(), window.end.toString()),

@@ -1,5 +1,16 @@
 <resources>
-    <string name="ai_plan_title">AI plan adjustment</string>
+    <string name="ai_plan_title">AI plan proposal</string>
+    <string name="ai_plan_focus">Analysis focus · %1$s</string>
+    <string name="ai_plan_calendar_comparison">Plan by date</string>
+    <string name="ai_plan_calendar_existing">Existing</string>
+    <string name="ai_plan_calendar_protected">Includes confirmed work</string>
+    <string name="ai_plan_calendar_add">Proposed addition</string>
+    <string name="ai_plan_calendar_remove">Proposed removal</string>
+    <string name="ai_plan_calendar_change">Proposed change</string>
+    <string name="ai_plan_calendar_move_out">Move from</string>
+    <string name="ai_plan_calendar_move_in">Move to</string>
+    <string name="ai_plan_show_totals">Show weekly changes</string>
+    <string name="ai_plan_hide_totals">Hide weekly changes</string>
     <string name="ai_plan_weeks">%1$d wk</string>
     <string name="ai_plan_edit_window">Dates eligible for changes</string>
     <string name="ai_plan_dates">%1$s to %2$s</string>
@@ -22,11 +33,10 @@
     <string name="ai_plan_undo_detail">Restore the entries and prescriptions affected by the last adjustment. Undo stops if later changes or confirmed workouts conflict.</string>
     <string name="ai_plan_withdraw">Withdraw plan-sharing consent</string>
     <string name="ai_plan_apply">Approve and apply</string>
-    <string name="ai_plan_evaluate">Evaluate plan</string>
+    <string name="ai_plan_evaluate">Suggest changes</string>
     <string name="ai_plan_close">Close</string>
     <string name="ai_plan_insufficient">There is insufficient evidence to adjust the plan.</string>
     <string name="ai_plan_no_change">There are no changes to apply.</string>
-    <string name="ai_plan_verified">Calendar comparison</string>
     <string name="ai_plan_week_heading">Week %1$d · %2$s to %3$s</string>
     <string name="ai_plan_week_counts">Scheduled days %1$d → %2$d · sets %3$d → %4$d · empty days %5$d → %6$d</string>
     <string name="ai_plan_exercise_counts">%1$s · entries %2$d → %3$d · sets %4$d → %5$d</string>
@@ -50,7 +60,6 @@
     <string name="ai_plan_ai_opinion">Show AI coaching rationale</string>
     <string name="ai_plan_before">Before</string>
     <string name="ai_plan_after">After</string>
-    <string name="ai_plan_row">%1$s · %2$s · %3$s · order %4$d</string>
     <string name="ai_plan_sets">%1$d sets</string>
     <string name="ai_plan_reps">%1$d reps</string>
     <string name="ai_plan_seconds">%1$d s</string>
