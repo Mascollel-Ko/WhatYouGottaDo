@@ -102,8 +102,20 @@ internal class AiPlanController(
             "$instructions\n$language" to schema
         }
         mutable.update { it.copy(stage = AiPlanStage.Requesting) }
-        val answer = remote.plan(key, route, payload, requestId, prompt, format) {
-            if (account.key() != key || !account.hasPlanConsent(selection)) throw AiCoachFailure(AiCoachError.InputRejected)
+        val answer = try {
+            remote.plan(key, route, payload, requestId, prompt, format) {
+                if (account.key() != key || !account.hasPlanConsent(selection)) throw AiCoachFailure(AiCoachError.InputRejected)
+            }
+        } catch (failure: AiCoachFailure) {
+            if (!captured.data.needsRecommendation || failure.error !in setOf(
+                    AiCoachError.AnswerTruncated, AiCoachError.AnswerEmpty, AiCoachError.AnswerInvalid
+                )) throw failure
+            mutable.update { it.copy(stage = AiPlanStage.PreparingResult) }
+            val draft = withContext(Dispatchers.Default) {
+                AiPlanRecommendation.fromHistory(captured.data, requestId, korean)
+            } ?: throw failure
+            mutable.update { it.copy(stage = AiPlanStage.Idle, preview = draft) }
+            return@start
         }
         mutable.update { it.copy(stage = AiPlanStage.PreparingResult) }
         val preview = withContext(Dispatchers.Default) {

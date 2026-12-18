@@ -460,15 +460,13 @@ internal class OpenRouterAiCoach(
         if (choice.get("error")?.isJsonNull == false || finish == AiCoachFinish.Error) {
             throw AiCoachFailure(AiCoachError.ServiceError)
         }
-        when (finish) {
-            AiCoachFinish.Stop -> Unit
-            AiCoachFinish.Length -> throw AiCoachFailure(AiCoachError.AnswerTruncated)
-            else -> throw AiCoachFailure(AiCoachError.AnswerIncomplete)
+        if (finish != AiCoachFinish.Stop && finish != AiCoachFinish.Length) {
+            throw AiCoachFailure(AiCoachError.AnswerIncomplete)
         }
-
         verifyBilling(key, id, response.obj("usage"))
         usage(response.obj("usage"))
         report(AiCoachEvaluationEvent(AiCoachEvaluationStep.BillingVerified))
+        if (finish == AiCoachFinish.Length) throw AiCoachFailure(AiCoachError.AnswerTruncated)
         val message = choice.obj("message") ?: throw AiCoachFailure(AiCoachError.InvalidResponse)
         return message to model
     }

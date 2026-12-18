@@ -90,7 +90,9 @@ private fun AiPlanDialog(controller: AiPlanController, account: AiCoachControlle
                     }
                     Text(stringResource(R.string.ai_plan_edit_window))
                     Text(stringResource(R.string.ai_plan_dates, window.start.toString(), window.end.toString()))
-                    Text(stringResource(R.string.ai_plan_reference_window, window.start.toString(), window.referenceEnd.toString()))
+                    if (window.end != window.referenceEnd) {
+                        Text(stringResource(R.string.ai_plan_reference_window, window.start.toString(), window.referenceEnd.toString()))
+                    }
                     if (state.recommend == true && state.preview == null) {
                         Text(stringResource(R.string.ai_plan_empty_hint))
                     }

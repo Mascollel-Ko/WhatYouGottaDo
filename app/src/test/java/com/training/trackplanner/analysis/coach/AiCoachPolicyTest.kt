@@ -421,8 +421,12 @@ class AiCoachPolicyTest {
         assertEquals(4, lookups)
         assertTrue(events.none { "private" in it.label() })
         finish = "length"
-        assertEquals(AiCoachError.AnswerTruncated, failed())
+        assertEquals(AiCoachError.BillingUnverified, failed())
         assertTrue(events.any { it.finish == AiCoachFinish.Length })
+        responseId = "gen-123-mock"
+        generationMetadata = """{"data":{"id":"gen-123-mock","total_cost":0,"is_byok":false}}"""
+        assertEquals(AiCoachError.AnswerTruncated, failed())
+        assertEquals(5, lookups)
         finish = "content_filter"
         assertEquals(AiCoachError.AnswerIncomplete, failed())
         serviceError = true

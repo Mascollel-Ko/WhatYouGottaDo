@@ -205,8 +205,9 @@ private class AiPlanFixtureTransport(private val exercise: String) : AiCoachTran
                 beforePost()
                 val input = checkNotNull(jsonObject(checkNotNull(body).getAsJsonArray("messages")[1].asJsonObject.text("content")!!))
                 val id = input.text("requestId")
-                val text = if (input.text("intent") == "RECOMMEND_NEW_PLAN") {
-                    """{"requestId":"$id","status":"INSUFFICIENT_DATA","assessment":"운동 이력 확인","proposal":"초안 필요","commands":[]}"""
+                val emptyPlan = input.text("intent") == "RECOMMEND_NEW_PLAN"
+                val text = if (emptyPlan) {
+                    "{"
                 } else {
                     val firstScheduled = checkNotNull(input.obj("future")?.array("days"))
                         .first { it.asJsonArray[2].asJsonArray.size() > 0 }.asJsonArray
@@ -218,9 +219,10 @@ private class AiPlanFixtureTransport(private val exercise: String) : AiCoachTran
                         "newStableKey":null,"toDate":null,"newOrder":null,"sets":[]}]}
                     """.trimIndent()
                 }
+                val finish = if (emptyPlan) "length" else "stop"
                 val response = checkNotNull(jsonObject("""
                     {"id":"gen-synthetic","model":"$model","provider":"Liquid","usage":{"cost":0,"is_byok":false},
-                    "choices":[{"finish_reason":"stop","message":{}}]}
+                    "choices":[{"finish_reason":"$finish","message":{}}]}
                 """.trimIndent()))
                 response.getAsJsonArray("choices")[0].asJsonObject.getAsJsonObject("message").addProperty("content", text)
                 onStatus(200)

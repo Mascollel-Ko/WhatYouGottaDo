@@ -8,17 +8,22 @@ internal object AiPlanRecommendation {
     fun preview(data: AiPlanData, answer: AiPlanAnswer, korean: Boolean): AiPlanPreview {
         val model = AiPlanSimulation.build(data, answer)
         if (!data.needsRecommendation || model.weeksWithAdditions() == data.window.weeks) return model
-        val commands = recentWeekCommands(data)
-        if (commands.isEmpty()) return model
+        val fallback = fromHistory(data, answer.requestId, korean) ?: return model
+        return if (fallback.weeksWithAdditions() > model.weeksWithAdditions()) fallback else model
+    }
 
-        val fromHistory = AiPlanSimulation.build(data, answer.copy(
-            status = AiPlanDecision.CHANGE, commands = commands, fromRecentHistory = true,
+    fun fromHistory(data: AiPlanData, requestId: String, korean: Boolean): AiPlanPreview? {
+        if (!data.needsRecommendation) return null
+        val commands = recentWeekCommands(data)
+        if (commands.isEmpty()) return null
+
+        return AiPlanSimulation.build(data, AiPlanAnswer(
+            requestId, AiPlanDecision.CHANGE, commands = commands, fromRecentHistory = true,
             assessment = if (korean) "최근에 완료한 운동을 바탕으로 시작 계획을 만들었습니다."
                 else "This starter plan is based on recently completed workouts.",
             proposal = if (korean) "같은 요일에 익숙한 운동을 배치했습니다. 중량 운동은 시작 전에 중량을 확인해 주세요."
                 else "Familiar exercises are scheduled on the same weekdays. Check starting loads before lifting."
-        ))
-        return if (fromHistory.weeksWithAdditions() > model.weeksWithAdditions()) fromHistory else model
+        )).takeIf { it.changes.isNotEmpty() }
     }
 
     private fun AiPlanPreview.weeksWithAdditions(): Int = changes.mapNotNull { change ->
