@@ -73,7 +73,6 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
     var confirmUndo by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(account) { account.refresh() }
     LaunchedEffect(chosen) {
-        if (models != null && state.stage == AiPlanStage.Consent && state.consentRoute != chosen) controller.cancel()
         controller.refresh()
     }
     Dialog(
@@ -104,8 +103,8 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
                         AiRequestConsiderationField(consideration, controller::editConsideration, true,
                             Modifier.testTag("aiPlanConsideration"))
                     }
-                    if (models != null && state.stage == AiPlanStage.Model) {
-                        AiModelPicker(models, auth.connected, !auth.busy, selectionRequired = true,
+                    if (models != null && state.stage !in setOf(AiPlanStage.Consent, AiPlanStage.Connect) && !state.busy) {
+                        AiModelPicker(models, auth.connected, !auth.busy, selectionRequired = state.stage == AiPlanStage.Model,
                             onDismissRequired = controller::cancel, onSelectRequired = { controller.request(korean) })
                     }
                     when (state.stage) {
@@ -152,7 +151,15 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
                         }
                         else -> Unit
                     }
-                    if (!state.busy) state.preview?.let { AiPlanResult(it) }
+                    if (!state.busy) state.preview?.let {
+                        AiPlanResult(it)
+                        val model = state.modelUsed
+                        val provider = state.providerUsed
+                        if (model != null && provider != null) {
+                            Text(stringResource(R.string.ai_model_result_route, model, provider),
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     if (!state.busy && state.hasUndo) {
                         OutlinedButton(onClick = { confirmUndo = true }, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.ai_plan_undo))

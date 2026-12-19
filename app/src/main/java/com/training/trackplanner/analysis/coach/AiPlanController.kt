@@ -30,7 +30,9 @@ internal data class AiPlanViewState(
     val hasUndo: Boolean = false, val hasConsent: Boolean = false, val error: AiCoachError? = null,
     val retryAt: Instant? = null,
     val consentRoute: AiModelSelection? = null, val recommend: Boolean? = null,
-    val focus: AiCoachScope = AiCoachScope.OVERALL
+    val focus: AiCoachScope = AiCoachScope.OVERALL,
+    val modelUsed: String? = null,
+    val providerUsed: String? = null
 ) {
     val busy: Boolean get() = stage in setOf(AiPlanStage.Checking, AiPlanStage.Collecting, AiPlanStage.Requesting,
         AiPlanStage.PreparingResult, AiPlanStage.Applying, AiPlanStage.Restoring)
@@ -59,7 +61,7 @@ internal class AiPlanController(
         val window = AiPlanWindow.current(mutable.value.window.weeks)
         mutable.update { if (it.window == window) it else it.copy(window = window, preview = null, recommend = null) }
         scope.launch {
-            val consent = withContext(Dispatchers.IO) { runCatching { account.hasPlanConsent(remote.selection()) }.getOrDefault(false) }
+            val consent = withContext(Dispatchers.IO) { runCatching { account.hasStoredPlanConsent() }.getOrDefault(false) }
             val undo = runCatching { data.hasUndo() }.getOrDefault(false)
             val recommend = runCatching { data.needsRecommendation(window) }.getOrNull()
             mutable.update {
@@ -82,20 +84,17 @@ internal class AiPlanController(
     }
 
     fun request(korean: Boolean, consent: Boolean = false) = start(AiPlanStage.Checking) {
-        mutable.update { it.copy(preview = null) }
+        mutable.update { it.copy(preview = null, modelUsed = null, providerUsed = null) }
         val consideration = AiRequestConsideration.fromDraft(draft.value)
         val key = withContext(Dispatchers.IO) { account.key() }
         if (key == null) {
             mutable.update { it.copy(stage = AiPlanStage.Connect) }
             return@start
         }
-        remote.requireInputAllowed()
-        val selection = remote.selection()
-        if (consent && mutable.value.consentRoute != selection) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
         val route = remote.preflight(key)
-        if (selection != null && route.selection != selection) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
+        val selection = if (route.strictPrivacy) route.selection else remote.selection()
         val allowed = withContext(Dispatchers.IO) {
-            if (consent) account.setPlanConsent(true, selection)
+            if (consent && mutable.value.consentRoute == selection) account.setPlanConsent(true, selection)
             account.hasPlanConsent(selection)
         }
         mutable.update { it.copy(hasConsent = allowed) }
@@ -119,8 +118,9 @@ internal class AiPlanController(
             "$instructions\n$language" to schema
         }
         mutable.update { it.copy(stage = AiPlanStage.Requesting) }
+        var modelUsed: String? = null
         val answer = try {
-            remote.plan(key, route, payload, requestId, prompt, format, consideration) {
+            remote.plan(key, route, payload, requestId, prompt, format, consideration, onModel = { modelUsed = it }) {
                 if (account.key() != key || !account.hasPlanConsent(selection)) throw AiCoachFailure(AiCoachError.InputRejected)
             }
         } catch (failure: AiCoachFailure) {
@@ -140,7 +140,7 @@ internal class AiPlanController(
             if (consideration == null) AiPlanRecommendation.preview(captured.data, answer, korean)
             else AiPlanSimulation.build(captured.data, answer)
         }
-        mutable.update { it.copy(stage = AiPlanStage.Idle, preview = preview) }
+        mutable.update { it.copy(stage = AiPlanStage.Idle, preview = preview, modelUsed = modelUsed, providerUsed = route.providerName) }
     }
 
     fun apply() {

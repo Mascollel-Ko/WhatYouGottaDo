@@ -7,7 +7,9 @@
     <string name="ai_model_missing">The selected route is no longer listed. Refresh or choose another model.</string>
     <string name="ai_model_refresh">Refresh list</string>
     <string name="ai_model_partial">Some provider listings could not be retrieved.</string>
-    <string name="ai_model_no_routes">No free model is available for workout analysis. Refresh the list in a moment.</string>
+    <string name="ai_model_no_routes">No free model currently meets the strict privacy requirements. Your workout data was not sent. Try again when an eligible route becomes available.</string>
+    <string name="ai_model_automatic">Automatic (OpenRouter Free)</string>
+    <string name="ai_model_result_route">Used %1$s · %2$s</string>
     <string name="ai_model_checks">Synthetic tests</string>
     <string name="ai_model_fixture_notice">Tests send only synthetic records and may use your OpenRouter free quota.</string>
     <string name="ai_model_short_ok">Short connection test passed</string>

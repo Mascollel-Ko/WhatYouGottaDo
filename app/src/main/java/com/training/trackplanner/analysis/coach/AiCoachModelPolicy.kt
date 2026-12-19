@@ -15,7 +15,8 @@ internal data class AiCoachRoute(
     val completionLimit: Int = AiCoachModelPolicy.MAX_COMPLETION_TOKENS,
     val strictJson: Boolean = false,
     val temperature: Boolean = true,
-    val reasoning: Boolean = true
+    val reasoning: Boolean = true,
+    val strictPrivacy: Boolean = false
 ) {
     val selection get() = AiModelSelection(model, revision, providerTag, providerName)
 }
@@ -23,7 +24,7 @@ internal data class AiCoachRoute(
 internal object AiCoachModelPolicy {
     const val MAX_COMPLETION_TOKENS = 4096
 
-    // Only the original debug replay uses this reference route. Product selection has no default.
+    // Only the original debug replay uses this reference route.
     val route = AiCoachRoute("google/gemma-4-31b-it:free", "google/gemma-4-31b-it-20260402",
         "google-ai-studio", "Google AI Studio")
     val requiredParameters = setOf("temperature", "max_tokens", "response_format", "reasoning")
@@ -98,13 +99,17 @@ internal object AiCoachPrivacyPolicy {
             trialOnly = true),
         "liquid" to AiModelPrivacy("https://openrouter.ai/provider/liquid", "liquid-2026-12-16-workout-relative-v1",
             AiModelPrivacy.Training.MayTrain, null, terms = "https://www.liquid.ai/terms-conditions",
-            workoutRoute = liquidRoute, regions = "US", privacyContact = "legal@liquid.ai",
+            regions = "US", privacyContact = "legal@liquid.ai",
             privacyUrl = "https://www.liquid.ai/privacy-policy", legalName = "Liquid AI, Inc.", retentionAsNeeded = true),
         "recursive/bf16" to AiModelPrivacy("https://openrouter.ai/provider/recursive", "recursive-2026-12-16",
             AiModelPrivacy.Training.No, null)
     )
 
-    val workoutModelIds get() = reviewed.values.mapNotNull { it.workoutRoute?.model }.toSet()
+    // Enrollment requires exact route review and successful synthetic coaching and planning.
+    val strictWorkoutRoutes: Set<AiModelSelection> = reviewed.values.mapNotNull { policy ->
+        policy.workoutRoute?.takeIf { policy.allows(it) && policy.training == AiModelPrivacy.Training.No &&
+            policy.noRoutineRetention && it.model.endsWith(":free") }
+    }.toSet()
 
     fun forRoute(selection: AiModelSelection): AiModelPrivacy =
         reviewed[selection.providerTag] ?: AiModelPrivacy(
@@ -113,5 +118,5 @@ internal object AiCoachPrivacyPolicy {
         )
 
     fun consentBinding(selection: AiModelSelection): String =
-        selection.id + "|" + forRoute(selection).version + "|" + AiWorkoutTransfer.VERSION
+        selection.id + "|" + forRoute(selection).version + "|" + AiWorkoutTransfer.VERSION + "|strict-zdr-v1"
 }

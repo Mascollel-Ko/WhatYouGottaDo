@@ -51,8 +51,8 @@ internal fun AiModelPicker(
     if (selected?.allowsWorkoutData() == true) {
         Text(stringResource(R.string.ai_model_current, selected.model, selected.providerName),
             style = MaterialTheme.typography.bodySmall)
-    } else if (connected && selected != null) {
-        Text(stringResource(R.string.ai_model_workout_required), style = MaterialTheme.typography.bodySmall)
+    } else {
+        Text(stringResource(R.string.ai_model_automatic), style = MaterialTheme.typography.bodySmall)
     }
     if (!open && !selectionRequired) return
     val owner = LocalLifecycleOwner.current
@@ -64,7 +64,12 @@ internal fun AiModelPicker(
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    AiModelPickerDialog(state, connected, controller::refresh, select = { candidate ->
+    AiModelPickerDialog(state, connected, controller::refresh, automatic = {
+        controller.useAutomatic {
+            open = false
+            if (selectionRequired) onSelectRequired()
+        }
+    }, select = { candidate ->
         controller.select(candidate) {
             open = false
             if (selectionRequired) onSelectRequired()
@@ -78,11 +83,14 @@ internal fun AiModelPicker(
 @Composable
 internal fun AiModelPickerDialog(
     state: AiModelState, connected: Boolean, refresh: () -> Unit,
-    select: (AiModelCandidate) -> Unit, close: () -> Unit
+    select: (AiModelCandidate) -> Unit, automatic: () -> Unit, close: () -> Unit
 ) {
-    val selected = state.selection?.takeIf { it.allowsWorkoutData() }
     val listing = state.listing
-    val candidates = listing?.candidates.orEmpty().filter { it.selection.allowsWorkoutData() }
+    val candidates = listing?.candidates.orEmpty().filter { it.workoutEligible }
+    val selected = state.selection?.takeIf { manual ->
+        candidates.any { it.selection == manual } || manual.allowsWorkoutData()
+    }
+    val sortedCandidates = candidates
         .sortedWith(compareBy<AiModelCandidate> { it.issue != null }.thenBy { it.title })
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Card(Modifier.fillMaxWidth(.94f).fillMaxHeight(.92f).testTag("aiModelPicker")) {
@@ -95,10 +103,14 @@ internal fun AiModelPickerDialog(
                         listing?.usage?.let {
                             Text(stringResource(R.string.ai_model_quota, it.remaining, it.used, it.limit))
                         } ?: Text(stringResource(R.string.ai_model_quota_unknown))
-                        if (connected && (selected == null || (listing != null &&
-                                candidates.none { it.selection == selected && it.issue == null }))) {
+                        if (state.selection != null && (selected == null || (listing != null &&
+                                candidates.none { it.selection == selected }))) {
                             Text(stringResource(R.string.ai_model_workout_required))
                         }
+                        OutlinedButton(onClick = automatic, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.ai_model_automatic))
+                        }
+                        if (selected == null) Text(stringResource(R.string.ai_model_selected))
                         TextButton(onClick = refresh, enabled = !state.busy) { Text(stringResource(R.string.ai_model_refresh)) }
                         state.error?.let { FailureText(it) }
                         listing?.accountIssue?.takeUnless { it == AiCoachError.Account && !connected }?.let {
@@ -109,7 +121,7 @@ internal fun AiModelPickerDialog(
                         }
                         if (listing != null && candidates.isEmpty()) Text(stringResource(R.string.ai_model_no_routes))
                     }
-                    items(candidates, key = { it.selection.id }) { candidate ->
+                    items(sortedCandidates, key = { it.selection.id }) { candidate ->
                         ModelCandidate(candidate, selected, connected && !state.busy, select)
                     }
                 }

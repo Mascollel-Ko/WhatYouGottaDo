@@ -513,6 +513,7 @@ internal fun domainLabel(domain: AiInsightDomain): String = stringResource(when 
 internal fun errorLabel(error: AiCoachError): Int = when (error) {
     AiCoachError.Account -> R.string.ai_coach_error_account
     AiCoachError.FreeUnavailable -> R.string.ai_coach_error_free
+    AiCoachError.StrictFreeUnavailable -> R.string.ai_model_no_routes
     AiCoachError.ModelRetired -> R.string.ai_coach_model_retired
     AiCoachError.ModelSelectionRequired -> R.string.ai_model_error_select
     AiCoachError.ModelJsonUnsupported -> R.string.ai_model_error_json

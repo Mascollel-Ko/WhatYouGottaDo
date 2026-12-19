@@ -63,6 +63,12 @@ internal class AiModelController(
         }
     }
 
+    fun useAutomatic(onSelected: () -> Unit) = launch {
+        withContext(Dispatchers.IO) { store.select(null) }
+        mutable.update { it.copy(selection = null, error = null) }
+        onSelected()
+    }
+
     private fun launch(block: suspend () -> Unit) {
         if (job?.isActive == true) return
         job = scope.launch {

@@ -53,7 +53,10 @@ class AiModelLiveRouteTest {
             store.disconnect()
         }
     }
-    @Test fun liquidWorkoutTransferUsesTheSameCoachAndPlanNetworkPaths() = runBlocking<Unit> {
+    @Test fun strictWorkoutTransferUsesTheSameCoachAndPlanNetworkPaths() = runBlocking<Unit> {
+        val liveRoute = AiCoachPrivacyPolicy.strictWorkoutRoutes.firstOrNull()
+        assumeTrue("Opt-in preflight requires an enrolled strict Free route", liveRoute != null)
+        val selection = checkNotNull(liveRoute)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val credential = context.cacheDir.resolve("openrouter-workout-transfer-test-credential")
         assumeTrue("Opt-in synthetic test requires a developer key in private app cache", credential.isFile)
@@ -62,7 +65,6 @@ class AiModelLiveRouteTest {
         val root = Files.createTempDirectory(context.cacheDir.toPath(), "ai-workout-transfer").toFile()
         val store = AiCoachLocalStore(root,
             AndroidKeystoreSessionCipher("whatyougottado.workout-transfer-test", "whatyougottado/workout-transfer-test"))
-        val selection = AiCoachPrivacyPolicy.liquidRoute
         val https = AiCoachHttpsTransport()
         var posts = 0
         val remote = OpenRouterAiCoach(object : AiCoachTransport {
@@ -75,7 +77,7 @@ class AiModelLiveRouteTest {
                     assertTrue(user.contains("WORKOUT_RELATIVE_V1"))
                     assertTrue(!user.contains("2026-12") && !user.contains("ofiAtCutoff") && !user.contains("zoneId"))
                     val usage = reply.obj("usage")
-                    println("Liquid synthetic POST $posts input=" + usage?.get("prompt_tokens") +
+                    println("Strict Free synthetic POST $posts input=" + usage?.get("prompt_tokens") +
                         " output=" + usage?.get("completion_tokens") + " cost=" + usage?.get("cost") +
                         " byok=" + usage?.get("is_byok"))
                 }
@@ -98,7 +100,7 @@ class AiModelLiveRouteTest {
                             context.assets.open("ai-coach/$name").bufferedReader().use { it.readText() }
                         }
                         val reply = remote.evaluate(key, route, input, prompt, {}) { check(store.hasConsent(selection)) }
-                        assertEquals("Liquid", reply.provider)
+                        assertEquals(selection.providerName, reply.provider)
                     } else {
                         store.setPlanConsent(true, selection)
                         val schema = context.assets.open("ai-plan/response.json").bufferedReader().use {
@@ -113,8 +115,8 @@ class AiModelLiveRouteTest {
                     if (failure is AiCoachFailure) "${failure.error} (HTTP ${failure.httpStatus})" else failure::class.simpleName
                 }
             }
-            println("Liquid synthetic outcomes $results")
-            assertTrue("Liquid synthetic outcomes: $results", results.values.all { it == null })
+            println("Strict Free synthetic outcomes $results")
+            assertTrue("Strict Free synthetic outcomes: $results", results.values.all { it == null })
             assertEquals(2, posts)
         } finally {
             store.disconnect()

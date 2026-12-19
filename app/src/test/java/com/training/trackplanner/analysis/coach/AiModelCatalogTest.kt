@@ -42,6 +42,26 @@ class AiModelCatalogTest {
         assertEquals(48, listing.usage?.remaining)
     }
 
+    @Test fun automaticAndManualRequireAnExplicitStrictEndpointAndNeverUseLiquidOrTheAlias() = runBlocking {
+        val remote = Router()
+        val catalog = AiModelCatalog(remote, setOf(selected)) { now }
+        for (preference in listOf(null, selected, AiCoachPrivacyPolicy.liquidRoute)) {
+            val route = catalog.workoutRoute("fixture-key", preference)
+            assertEquals(selected, route.selection)
+            assertTrue(route.strictPrivacy)
+        }
+        for (unverified in listOf(null, "true", "null", "\"false\"")) {
+            remote.safetyRetention = unverified
+            assertTrue(catalog.list("fixture-key", workoutOnly = true).candidates.isEmpty())
+            assertEquals(AiCoachError.StrictFreeUnavailable, errorFrom { catalog.workoutRoute("fixture-key", null) })
+            assertEquals(AiCoachError.StrictFreeUnavailable, errorFrom { catalog.verifyWorkout("fixture-key", selected) })
+        }
+        remote.safetyRetention = "false"
+        remote.extra = true
+        assertEquals(AiCoachError.FreeUnavailable, errorFrom { catalog.verifyWorkout("fixture-key", selected) })
+        assertFalse(remote.calls.any { it == "chat/completions" })
+    }
+
     @Test fun rechecksExpiryPricelessRoutesAccountRulesAndProviderChanges() = runBlocking {
         val remote = Router()
         val catalog = AiModelCatalog(remote) { now }
@@ -88,6 +108,7 @@ class AiModelCatalogTest {
         var tag = selected.providerTag
         var extra = false
         var status = 0
+        var safetyRetention: String? = "false"
 
         override suspend fun request(path: String, key: String?, body: JsonObject?, onStatus: (Int) -> Unit,
             beforePost: () -> Unit): JsonObject {
@@ -100,6 +121,10 @@ class AiModelCatalogTest {
                 "context_length":200096,"max_completion_tokens":8192,"status":$status,"supported_parameters":$params}"""
             return checkNotNull(jsonObject(when (path) {
                 "key" -> """{"data":{"is_free_tier":true,"free_model_daily_requests":{"limit":50,"used":2,"remaining":48}}}"""
+                "endpoints/zdr" -> {
+                    val safety = safetyRetention?.let { ""","safety_retention":$it""" }.orEmpty()
+                    """{"data":[${endpoint(tag).dropLast(1)}$safety}]}"""
+                }
                 "models/user" -> if (allowed) """{"data":[$model]}""" else """{"data":[]}"""
                 "models" -> """{"data":[$model,${model.replace(selected.model, "openrouter/free")},
                     ${model.replace(selected.model, "test/paid").replace("\"prompt\":0", "\"prompt\":0.1")},

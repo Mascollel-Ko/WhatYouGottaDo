@@ -32,7 +32,7 @@ internal enum class AiCoachStage {
 }
 
 internal enum class AiCoachError {
-    Account, FreeUnavailable, ModelRetired, ModelContext, ModelSelectionRequired, ModelJsonUnsupported, FreeAccountRequired, PrivacyUnavailable, ProviderPrivacyPending,
+    Account, FreeUnavailable, StrictFreeUnavailable, ModelRetired, ModelContext, ModelSelectionRequired, ModelJsonUnsupported, FreeAccountRequired, PrivacyUnavailable, ProviderPrivacyPending,
     NoRecords, InputRejected, RequestConsiderationRejected, RateLimit, FreeDailyLimit, FreeMinuteLimit, ProviderBusy, ProviderSharedLimit, TokenMinuteLimit,
     Network, ServiceHttp, ServiceError, InvalidResponse, RouteMismatch, BillingUnverified,
     AnswerTruncated, AnswerIncomplete, AnswerEmpty, AnswerInvalid, ResultStorage, Storage,

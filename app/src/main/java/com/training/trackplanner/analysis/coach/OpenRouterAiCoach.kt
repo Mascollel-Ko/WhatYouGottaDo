@@ -63,7 +63,7 @@ internal class AiCoachHttpsTransport(
                 connection.setRequestProperty("Accept", "application/json")
                 connection.setRequestProperty("Cache-Control", "no-store")
                 if (key != null) connection.setRequestProperty("Authorization", "Bearer $key")
-                if (generating && (syntheticFixtures || BuildConfig.DEBUG && observeError != null)) connection.setRequestProperty("X-OpenRouter-Cache", "false")
+                if (generating) connection.setRequestProperty("X-OpenRouter-Cache", "false")
                 if (body != null) {
                     val bytes = body.toString().toByteArray(Charsets.UTF_8)
                     connection.requestMethod = "POST"
@@ -226,7 +226,6 @@ private fun java.io.InputStream.readLimitedText(limit: Int): String? {
 }
 
 internal interface AiCoachRemote {
-    fun requireInputAllowed() {}
     fun selection(): AiModelSelection? = null
     suspend fun exchange(code: String, verifier: String): String
     suspend fun freeUsage(key: String): AiCoachFreeUsage?
@@ -244,21 +243,14 @@ internal class OpenRouterAiCoach(
     private val transport: AiCoachTransport = AiCoachHttpsTransport(),
     private val syntheticValidation: Boolean = false,
     private val now: () -> Instant = Instant::now,
-    private val selected: () -> AiModelSelection? = { null }
+    private val selected: () -> AiModelSelection? = { null },
+    private val catalog: AiModelCatalog = AiModelCatalog(transport, now = now)
 ) : AiCoachRemote {
     private val route = AiCoachModelPolicy.route
 
-    private val catalog = AiModelCatalog(transport, now)
-
     override fun selection() = selected()
 
-    override fun requireInputAllowed() {
-        if (BuildConfig.DEBUG && syntheticValidation) return
-        val selected = selection() ?: throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
-        if (!AiCoachPrivacyPolicy.forRoute(selected).allows(selected)) {
-            throw AiCoachFailure(AiCoachError.ProviderPrivacyPending)
-        }
-    }
+    private val debugReplay get() = BuildConfig.DEBUG && syntheticValidation
 
     suspend fun listModels(key: String?, workoutOnly: Boolean = false): AiModelListing = catalog.list(key, workoutOnly)
 
@@ -287,8 +279,8 @@ internal class OpenRouterAiCoach(
     override suspend fun freeUsage(key: String): AiCoachFreeUsage? = freeModelDailyRequests(account(key))
 
     override suspend fun preflight(key: String, onUsage: (AiCoachFreeUsage?) -> Unit): AiCoachRoute {
-        requireInputAllowed()
         requireFreeAccount(key, onUsage)
+        if (!debugReplay) return catalog.workoutRoute(key, selection())
         val selection = selection()
         if (selection != null) return catalog.verify(key, selection)
         check(BuildConfig.DEBUG && syntheticValidation)
@@ -359,6 +351,7 @@ internal class OpenRouterAiCoach(
     internal suspend fun plan(
         key: String, route: AiCoachRoute, user: String, requestId: String, prompt: String, responseFormat: JsonObject,
         consideration: AiRequestConsideration? = null,
+        onModel: (String) -> Unit = {},
         beforePost: () -> Unit
     ): AiPlanAnswer {
         val transfer = if (usesWorkoutTransfer(route)) AiWorkoutTransfer.plan(user) else null
@@ -366,20 +359,17 @@ internal class OpenRouterAiCoach(
         val schema = responseFormat.obj("json_schema")?.obj("schema")
             ?: throw AiCoachFailure(AiCoachError.InputRejected)
         val body = request(route, instructions, transfer?.json ?: user, schema, consideration?.message(transfer?.axis))
-        val (message, _) = completedGeneration(key, route, body, {}, beforePost)
+        val (message, actualModel) = completedGeneration(key, route, body, {}, beforePost)
         val content = message.text("content")?.takeIf { it.isNotBlank() } ?: throw AiCoachFailure(AiCoachError.AnswerEmpty)
         val answer = AiPlanWire.answer(content, requestId)
+        onModel(actualModel)
         return transfer?.axis?.restore(answer) ?: answer
     }
 
     private fun usesWorkoutTransfer(route: AiCoachRoute): Boolean {
-        requireInputAllowed()
-        if (BuildConfig.DEBUG && syntheticValidation && selection() == null) return false
-        val selected = route.selection
-        if (selection() != selected || !AiCoachPrivacyPolicy.forRoute(selected).allows(selected)) {
-            throw AiCoachFailure(AiCoachError.ProviderPrivacyPending)
-        }
-        return true
+        if (route.strictPrivacy) return true
+        if (debugReplay && selection() == null) return false
+        throw AiCoachFailure(AiCoachError.StrictFreeUnavailable)
     }
 
     internal suspend fun testSynthetic(
@@ -417,13 +407,16 @@ internal class OpenRouterAiCoach(
         report: (AiCoachEvaluationEvent) -> Unit, beforePost: () -> Unit,
         fixture: Boolean = false, usage: (JsonObject?) -> Unit = {}
     ): Pair<JsonObject, String> {
-        if (!fixture) requireInputAllowed()
-        fun requireSelectedRoute() {
-            val current = selection()
-            val debugReplay = BuildConfig.DEBUG && syntheticValidation && current == null && route.selection == this.route.selection
-            if (!debugReplay && route.selection != current) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
+        val preference = selection()
+        if (!fixture && !debugReplay && !route.strictPrivacy) throw AiCoachFailure(AiCoachError.StrictFreeUnavailable)
+        if (route.strictPrivacy) {
+            // Repeat the policy check after local input collection and before any inference POST.
+            requireFreeAccount(key) {}
+            if (catalog.verifyWorkout(key, route.selection) != route) {
+                throw AiCoachFailure(AiCoachError.StrictFreeUnavailable)
+            }
         }
-        requireSelectedRoute()
+        if (fixture && route.selection != preference) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
         // With no exact on-device tokenizer, the entire serialized text (including its envelope)
         // is a conservative budget for this byte-fallback tokenizer. The output budget is reserved separately.
         if (body.toString().toByteArray(Charsets.UTF_8).size > route.promptLimit) {
@@ -433,7 +426,7 @@ internal class OpenRouterAiCoach(
             "chat/completions", key, body,
             onStatus = { report(AiCoachEvaluationEvent(AiCoachEvaluationStep.HttpStatus, httpStatus = it)) },
             beforePost = {
-                requireSelectedRoute()
+                if (selection() != preference) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
                 beforePost()
             }
         )
@@ -516,7 +509,10 @@ internal class OpenRouterAiCoach(
             add("only", JsonArray().apply { add(route.providerTag) })
             addProperty("allow_fallbacks", false)
             addProperty("require_parameters", true)
-            // Omitting both data-policy overrides preserves restrictions on the user's account.
+            if (route.strictPrivacy) {
+                addProperty("data_collection", "deny")
+                addProperty("zdr", true)
+            }
             add("max_price", JsonObject().apply {
                 listOf("prompt", "completion", "request", "image").forEach { addProperty(it, 0) }
             })

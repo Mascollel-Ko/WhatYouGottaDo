@@ -146,16 +146,15 @@ internal class AiCoachController(
                 mutable.update { it.copy(connected = false, freeUsage = null, stage = AiCoachStage.AccountConnectionRequired) }
                 return@start
             }
-            remote.requireInputAllowed()
-            val selection = remote.selection()
-            if (consent && mutable.value.consentRoute != selection) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
             fun report(event: AiCoachEvaluationEvent) = evaluationEvent(thisTicket, event)
 
             val route = remote.preflight(key) { usage ->
                 if (ticket == thisTicket) mutable.update { it.copy(freeUsage = usage) }
             }
-            if (selection != null && route.selection != selection) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
-            if (consent) withContext(Dispatchers.IO) { store.setConsent(true, selection) }
+            val selection = if (route.strictPrivacy) route.selection else remote.selection()
+            if (consent && mutable.value.consentRoute == selection) {
+                withContext(Dispatchers.IO) { store.setConsent(true, selection) }
+            }
             if (!withContext(Dispatchers.IO) { store.hasConsent(selection) }) {
                 mutable.update { it.copy(consentRoute = selection, stage = AiCoachStage.ConsentRequired) }
                 return@start

@@ -22,9 +22,9 @@ import org.junit.runner.RunWith
 class AiModelPickerUiTest {
     @get:Rule val compose = createComposeRule()
 
-    private val route = AiCoachPrivacyPolicy.liquidRoute
-    private val candidate = AiModelCandidate(route, "Liquid LFM3 1.7B", 262_144, 8192, null, false, null)
-    private val synthetic = candidate.copy(selection = AiCoachModelPolicy.route.selection, title = "Test-only Gemma")
+    private val route = AiModelSelection("example/stable:free", "example/stable-20261216", "example/fp4", "Example")
+    private val candidate = AiModelCandidate(route, "Liquid LFM3 1.7B", 262_144, 8192, null, false, null, workoutEligible = true)
+    private val synthetic = candidate.copy(selection = AiCoachPrivacyPolicy.liquidRoute, title = "Liquid legacy route", workoutEligible = false)
 
     @Test fun workoutPickerHidesSyntheticToolsAndRecoversAnOldSelectionAtLargeFont() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -43,7 +43,7 @@ class AiModelPickerUiTest {
             MaterialTheme {
                 if (open.value) AiModelPickerDialog(state.value, true, { refreshed++ }, {
                     state.value = state.value.copy(selection = it.selection)
-                }, { open.value = false })
+                }, { state.value = state.value.copy(selection = null) }, { open.value = false })
             }
         }
         compose.onNodeWithTag("aiModelPicker").assertIsDisplayed()
@@ -56,6 +56,9 @@ class AiModelPickerUiTest {
         reveal(R.string.ai_model_select)
         compose.onNodeWithText(display(R.string.ai_model_select)).performClick()
         compose.runOnIdle { assertEquals(route, state.value.selection) }
+        reveal(R.string.ai_model_automatic)
+        compose.onNodeWithText(display(R.string.ai_model_automatic)).performClick()
+        compose.runOnIdle { assertEquals(null, state.value.selection) }
         for (id in listOf(R.string.ai_model_short, R.string.ai_model_full, R.string.ai_model_change_format)) {
             compose.onNodeWithText(display(id)).assertDoesNotExist()
         }

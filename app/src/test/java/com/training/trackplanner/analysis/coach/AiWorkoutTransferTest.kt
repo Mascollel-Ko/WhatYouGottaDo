@@ -11,9 +11,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AiWorkoutTransferTest {
-    private val selection = AiCoachPrivacyPolicy.liquidRoute
-    private val route = AiCoachRoute(selection.model, selection.revision, selection.providerTag, selection.providerName,
-        completionLimit = 8192, strictJson = true)
+    private val selection = AiModelSelection("sample/coach:free", "sample/coach-20261216", "example/v2", "Example")
+
+    private fun gateway(transport: Reply, selected: () -> AiModelSelection? = { selection }) =
+        OpenRouterAiCoach(transport, selected = selected, catalog = AiModelCatalog(transport, setOf(selection)) { java.time.Instant.EPOCH })
+
 
     @Test fun coachSharesTrainingOnlyWithConsistentDatesAndDictionaryReferences() {
         val request = AiWorkoutTransfer.coach(history)
@@ -58,7 +60,8 @@ class AiWorkoutTransferTest {
             {"batch":"invalid","type":"MOVE_ITEM","date":"2026-12-17","itemRef":"p1","stableKey":"barbell_back_squat",
               "toDate":"2000-02-04","newStableKey":null,"newOrder":null,"sets":[]}]}"""
         val transport = Reply(answer)
-        val remote = OpenRouterAiCoach(transport, selected = { selection })
+        val remote = gateway(transport)
+        val route = remote.preflight("fixture")
         val result = remote.plan("fixture", route, raw, "req", "system",
             checkNotNull(jsonObject("""{"json_schema":{"schema":{"type":"object"}}}"""))) {}
         assertEquals(AiPlanDecision.CHANGE, result.status)
@@ -83,11 +86,13 @@ class AiWorkoutTransferTest {
         val expected = "2000-01-08과 2000-01-09엔 운동을 쉬고 싶어요."
         val input = AiCoachVerifiedInput(AiInsightPayload(history, history.length, 1, "fixture"), false, note)
         val evaluation = Reply("""{"diagnosis":["기록 확인"],"improvement":["휴식일 반영"]}""")
-        OpenRouterAiCoach(evaluation, selected = { selection }).evaluate("fixture", route, input, "system", {}) {}
+        val coach = gateway(evaluation) { null }
+        coach.evaluate("fixture", coach.preflight("fixture"), input, "system", {}) {}
         evaluation.assertConsideration(expected)
 
         val plan = Reply("""{"requestId":"req","status":"NO_CHANGE","assessment":"운동 기록","proposal":"휴식 유지","commands":[]}""")
-        OpenRouterAiCoach(plan, selected = { selection }).plan("fixture", route, """{"asOfLocalDate":"2026-12-16"}""",
+        val planner = gateway(plan) { null }
+        planner.plan("fixture", planner.preflight("fixture"), """{"asOfLocalDate":"2026-12-16"}""",
             "req", "system", checkNotNull(jsonObject("""{"json_schema":{"schema":{"type":"object"}}}""")), note) {}
         plan.assertConsideration(expected)
 
@@ -100,8 +105,9 @@ class AiWorkoutTransferTest {
     }
 
     @Test fun approvalIsSpecificToTheCostFreeModelRevisionAndTermsBinding() {
+        val selection = AiCoachPrivacyPolicy.liquidRoute
         val policy = AiCoachPrivacyPolicy.forRoute(selection)
-        assertTrue(policy.allows(selection))
+        assertFalse(selection.allowsWorkoutData())
         assertEquals(AiModelPrivacy.Training.MayTrain, policy.training)
         val other = listOf(
             selection.copy(model = "liquid/alternative:free"),
@@ -112,13 +118,14 @@ class AiWorkoutTransferTest {
             assertFalse(AiCoachPrivacyPolicy.forRoute(unapproved).allows(unapproved))
             assertTrue(AiCoachPrivacyPolicy.consentBinding(unapproved) != AiCoachPrivacyPolicy.consentBinding(selection))
         }
-        assertTrue(AiCoachPrivacyPolicy.consentBinding(selection).endsWith(AiWorkoutTransfer.VERSION))
+        assertTrue(AiCoachPrivacyPolicy.consentBinding(selection).endsWith(AiWorkoutTransfer.VERSION + "|strict-zdr-v1"))
     }
 
     @Test fun providerBoundaryChecksRoutedModelConsentCallbackAndMinimizesCoachBody() = runBlocking {
         var selected = selection
         val transport = Reply("""{"diagnosis":["Training on 2000-01-04"],"improvement":["Keep workload steady"]}""")
-        val remote = OpenRouterAiCoach(transport, selected = { selected })
+        val remote = gateway(transport) { selected }
+        val route = remote.preflight("fixture")
         val input = AiCoachVerifiedInput(AiInsightPayload(history, history.length, 1, "fixture"), false)
         val blocked = runCatching {
             remote.evaluate("fixture", route, input, "prompt", {}) { throw AiCoachFailure(AiCoachError.InputRejected) }
@@ -131,19 +138,24 @@ class AiWorkoutTransferTest {
         assertFalse(transport.sent().contains("2026"))
         assertFalse(transport.sent().contains("tissue"))
         val routing = checkNotNull(transport.body?.obj("provider"))
-        assertEquals("liquid", routing.array("only")?.get(0)?.asString)
+        assertEquals(selection.providerTag, routing.array("only")?.get(0)?.asString)
+        assertEquals(true, routing.bool("zdr"))
+        assertEquals("deny", routing.text("data_collection"))
         assertFalse(checkNotNull(routing.bool("allow_fallbacks")))
         assertTrue(routing.obj("max_price")!!.entrySet().all { it.value.asInt == 0 })
 
-        selected = selection.copy(revision = "liquid/different")
+        transport.safetyRetention = true
+        transport.body = null
         val failure = runCatching {
             remote.evaluate("fixture", route, input, "system", {}) { error("route must not post") }
         }.exceptionOrNull() as AiCoachFailure
-        assertEquals(AiCoachError.ProviderPrivacyPending, failure.error)
+        assertEquals(AiCoachError.StrictFreeUnavailable, failure.error)
+        assertEquals(null, transport.body)
     }
 
     private inner class Reply(private val content: String) : AiCoachTransport {
         var body: JsonObject? = null
+        var safetyRetention = false
         fun sent() = checkNotNull(body?.array("messages")?.get(1)?.asJsonObject?.text("content"))
 
         fun assertConsideration(expected: String) {
@@ -159,11 +171,25 @@ class AiWorkoutTransferTest {
         override suspend fun request(
             path: String, key: String?, body: JsonObject?, onStatus: (Int) -> Unit, beforePost: () -> Unit
         ): JsonObject {
-            assertEquals("chat/completions", path)
+            val model = selection.model
+            val revision = selection.revision
+            val endpoint = """{"model_id":"$model","tag":"${selection.providerTag}","provider_name":"${selection.providerName}",
+                "name":"${selection.providerName} | $revision:free","status":0,"context_length":262144,
+                "max_completion_tokens":8192,"pricing":{"prompt":0,"completion":0},
+                "safety_retention":$safetyRetention,"supported_parameters":["max_tokens","structured_outputs"]}"""
+            if (path != "chat/completions") return checkNotNull(jsonObject(when (path) {
+                "key" -> """{"data":{"is_free_tier":true}}"""
+                "endpoints/zdr" -> """{"data":[$endpoint]}"""
+                "models", "models/user" -> """{"data":[{"id":"$model","canonical_slug":"$revision",
+                    "pricing":{"prompt":0,"completion":0},
+                    "architecture":{"input_modalities":["text"],"output_modalities":["text"]}}]}"""
+                "models/$model/endpoints" -> """{"data":{"id":"$model","endpoints":[$endpoint]}}"""
+                else -> error("Unexpected path")
+            }))
             assertNotNull(body)
             beforePost()
             this.body = body
-            return checkNotNull(jsonObject("""{"provider":"${route.providerName}","model":"${route.model}",
+            return checkNotNull(jsonObject("""{"provider":"${selection.providerName}","model":"${selection.model}",
                 "usage":{"cost":0,"is_byok":false},"choices":[{"finish_reason":"stop","message":{}}]}""")).apply {
                 array("choices")!![0].asJsonObject.obj("message")!!.addProperty("content", content)
             }

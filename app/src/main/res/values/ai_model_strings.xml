@@ -7,7 +7,9 @@
     <string name="ai_model_missing">선택한 경로를 목록에서 확인할 수 없습니다. 새로고침하거나 새 모델을 선택하세요.</string>
     <string name="ai_model_refresh">목록 새로고침</string>
     <string name="ai_model_partial">일부 제공자 목록을 조회하지 못했습니다.</string>
-    <string name="ai_model_no_routes">지금 선택할 수 있는 운동 평가용 무료 모델이 없습니다. 잠시 후 목록을 새로고침해 주세요.</string>
+    <string name="ai_model_no_routes">현재 엄격한 개인정보 보호 조건을 충족하는 무료 모델이 없습니다. 운동 기록을 보내지 않았습니다. 이용 가능한 경로가 생기면 다시 시도해 주세요.</string>
+    <string name="ai_model_automatic">자동 선택(OpenRouter Free)</string>
+    <string name="ai_model_result_route">사용한 모델 %1$s · %2$s</string>
     <string name="ai_model_checks">합성 데이터 시험</string>
     <string name="ai_model_fixture_notice">시험에는 합성 기록만 사용하며 OpenRouter 무료 호출량을 사용할 수 있습니다.</string>
     <string name="ai_model_short_ok">간단한 연결 시험 성공</string>

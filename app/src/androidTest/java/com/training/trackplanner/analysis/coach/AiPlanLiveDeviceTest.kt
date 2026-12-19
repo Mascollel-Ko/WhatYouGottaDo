@@ -65,6 +65,9 @@ class AiPlanLiveDeviceTest {
     @Test fun emptyCalendarOffersAndRestoresFourWeekRecommendation() = verify(live = false, emptyPlan = true)
 
     private fun verify(live: Boolean, emptyPlan: Boolean = false) {
+        val route = if (live) AiCoachPrivacyPolicy.strictWorkoutRoutes.firstOrNull() else fixturePlanModel
+        assumeTrue("Live plan test requires an enrolled strict Free route", route != null)
+        val selection = checkNotNull(route)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val file = File(context.filesDir, "ai-plan-live-test-key")
         val key = if (live && file.isFile) file.readText().trim().also { check(file.delete()) }
@@ -81,7 +84,7 @@ class AiPlanLiveDeviceTest {
         val squat = "barbell_back_squat"
         try {
             local.connect(key)
-            local.select(AiCoachPrivacyPolicy.liquidRoute)
+            if (live) local.select(selection)
             if (!emptyPlan) local.save(AiCoachResult(
                 AiCoachAssessment.Sections(listOf("최근 스쿼트를 평가했습니다."), listOf("다음 훈련의 세트 구성을 확인하세요.")),
                 Instant.now().toEpochMilli(), AiInsightDomain.STRENGTH, today.toString(),
@@ -127,7 +130,8 @@ class AiPlanLiveDeviceTest {
                     return response
                 }
             }
-            val coach = OpenRouterAiCoach(transport, selected = local::selection)
+            val coach = if (live) OpenRouterAiCoach(transport, selected = local::selection) else
+                OpenRouterAiCoach(transport, selected = local::selection, catalog = AiModelCatalog(transport, setOf(selection), Instant::now))
             val oauth = AiCoachController(scope, local, coach, capture = { error("not used") },
                 prompt = { _, _, _ -> "" }, revisions = emptyFlow())
             val controller = AiPlanController(scope, context, repository.aiPlan, local, coach)
@@ -213,23 +217,28 @@ class AiPlanLiveDeviceTest {
     }
 }
 
+private val fixturePlanModel = AiModelSelection("example/plan:free", "example/plan-20261216", "example/fp4", "Example")
+
 private class AiPlanFixtureTransport(private val exercise: String) : AiCoachTransport {
     override suspend fun request(path: String, key: String?, body: JsonObject?, onStatus: (Int) -> Unit,
         beforePost: () -> Unit): JsonObject {
-        val selection = AiCoachPrivacyPolicy.liquidRoute
+        val selection = fixturePlanModel
         val model = selection.model
         val revision = selection.revision
         val zero = """{"prompt":"0","completion":"0"}"""
+        val endpoint = """{"tag":"${selection.providerTag}","provider_name":"${selection.providerName}","model_id":"$model",
+            "name":"${selection.providerName} | $revision:free","context_length":262144,"max_completion_tokens":8192,
+            "status":0,"pricing":$zero,"safety_retention":false,
+            "supported_parameters":["temperature","max_tokens","response_format","structured_outputs","reasoning"]}"""
         val result = when (path) {
+            "endpoints/zdr" -> """{"data":[$endpoint]}"""
             "key" -> """{"data":{"is_free_tier":true}}"""
             "models", "models/user" -> """
                 {"data":[{"id":"$model","canonical_slug":"$revision","pricing":$zero,
                 "architecture":{"input_modalities":["text"],"output_modalities":["text"]}}]}
             """.trimIndent()
             "models/$model/endpoints" -> """
-                {"data":{"id":"$model","endpoints":[{"tag":"liquid","provider_name":"Liquid","model_id":"$model",
-                "name":"Liquid | $revision:free","context_length":262144,"max_completion_tokens":8192,"status":0,"pricing":$zero,
-                "supported_parameters":["temperature","max_tokens","response_format","reasoning"]}]}}
+                {"data":{"id":"$model","endpoints":[$endpoint]}}
             """.trimIndent()
             "chat/completions" -> {
                 beforePost()
@@ -264,7 +273,7 @@ private class AiPlanFixtureTransport(private val exercise: String) : AiCoachTran
                 }
                 val finish = if (emptyPlan) "length" else "stop"
                 val response = checkNotNull(jsonObject("""
-                    {"id":"gen-synthetic","model":"$model","provider":"Liquid","usage":{"cost":0,"is_byok":false},
+                    {"id":"gen-synthetic","model":"$model","provider":"${selection.providerName}","usage":{"cost":0,"is_byok":false},
                     "choices":[{"finish_reason":"$finish","message":{}}]}
                 """.trimIndent()))
                 response.getAsJsonArray("choices")[0].asJsonObject.getAsJsonObject("message").addProperty("content", text)

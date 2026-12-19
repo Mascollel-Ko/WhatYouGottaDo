@@ -255,15 +255,19 @@ class AiCoachPolicyTest {
         val gateway = OpenRouterAiCoach(object : AiCoachTransport {
             override suspend fun request(
                 path: String, key: String?, body: JsonObject?, onStatus: (Int) -> Unit, beforePost: () -> Unit
-            ): JsonObject = error("The privacy gate must run before transport")
-        }, selected = { route.selection })
+            ): JsonObject {
+                assertEquals("key", path)
+                assertNull(body)
+                return checkNotNull(jsonObject("""{"data":{"is_free_tier":true}}"""))
+            }
+        }, selected = { AiCoachPrivacyPolicy.liquidRoute })
         suspend fun failure(block: suspend () -> Unit) =
             (runCatching { block() }.exceptionOrNull() as AiCoachFailure).error
-        assertEquals(AiCoachError.ProviderPrivacyPending, failure { gateway.preflight(FAKE_KEY) })
-        assertEquals(AiCoachError.ProviderPrivacyPending, failure {
+        assertEquals(AiCoachError.StrictFreeUnavailable, failure { gateway.preflight(FAKE_KEY) })
+        assertEquals(AiCoachError.StrictFreeUnavailable, failure {
             gateway.evaluate(FAKE_KEY, route, coachInput(), "system", {}) { error("must not post") }
         })
-        assertEquals(AiCoachError.ProviderPrivacyPending, failure {
+        assertEquals(AiCoachError.StrictFreeUnavailable, failure {
             gateway.plan(FAKE_KEY, route, "{}", "req", "system", checkNotNull(jsonObject("""{"json_schema":{"schema":{}}}"""))) {
                 error("must not post")
             }

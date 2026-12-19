@@ -58,10 +58,14 @@ internal class AiCoachLocalStore(
         }.getOrNull()
     }
 
-    fun select(selection: AiModelSelection) = synchronized(lock) {
+    fun select(selection: AiModelSelection?) = synchronized(lock) {
         if (selection() == selection) return@synchronized
         remove("consent")
         remove("plan-consent")
+        if (selection == null) {
+            remove("model-selection")
+            return@synchronized
+        }
         write("model-selection", JsonObject().apply {
             addProperty("model", selection.model)
             addProperty("revision", selection.revision)
@@ -91,15 +95,24 @@ internal class AiCoachLocalStore(
     fun setConsent(granted: Boolean, route: AiModelSelection? = null) = setRouteConsent("consent", granted, route)
     fun setPlanConsent(granted: Boolean, route: AiModelSelection? = null) = setRouteConsent("plan-consent", granted, route)
 
+    fun hasStoredPlanConsent(): Boolean = synchronized(lock) {
+        read("plan-consent") != null
+    }
+
+    private fun matchesPreference(route: AiModelSelection?): Boolean {
+        val manual = selection()?.takeIf { it.allowsWorkoutData() }
+        return route == null || manual == null || route == manual
+    }
+
     private fun hasRouteConsent(file: String, route: AiModelSelection?): Boolean = synchronized(lock) {
         val version = route?.let(AiCoachPrivacyPolicy::consentBinding) ?: AiCoachPrivacyPolicy.CONSENT_VERSION
-        (route == null || selection() == route) && read(file) == version
+        matchesPreference(route) && read(file) == version
     }
 
     private fun setRouteConsent(file: String, granted: Boolean, route: AiModelSelection?) = synchronized(lock) {
         if (!granted) remove(file)
         else {
-            if (route != null && selection() != route) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
+            if (!matchesPreference(route)) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
             write(file, route?.let(AiCoachPrivacyPolicy::consentBinding) ?: AiCoachPrivacyPolicy.CONSENT_VERSION)
         }
     }
