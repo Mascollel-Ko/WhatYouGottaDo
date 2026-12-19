@@ -3,7 +3,7 @@
 | 항목 | 값 |
 |---|---|
 | Protocol ID | `AI-COACH-OPENROUTER` |
-| Protocol version | `1.13.0` |
+| Protocol version | `1.14.0` |
 | Status | `ACTIVE` |
 | Implementation status | `PARTIALLY_IMPLEMENTED` |
 | Implemented from app version | `v0.5.1.5` |
@@ -37,9 +37,9 @@ PKCE는 OAuth 인증 코드와 연결을 시작한 기기를 묶는다. ZDR은 �
 
 ## 7. 계산 또는 분류 계약
 
-모델 목록, 계정 허용 목록, 모델별 제공자 목록, ZDR 목록과 계정 정보를 대조한다. 앱은 검토된 정확한 모델·리비전·제공자 경로에 Safety Retention이 명시적으로 꺼져 있고, 무료 가격, 경로 상태, 종료일, JSON 지원과 용량을 확인할 때만 허용한다. 데이터 취합 후 전송 직전에도 검사한다. 자동 선택은 확인된 모델 ID와 제공자 하나를 고정한다. [무료 라우터](https://openrouter.ai/docs/guides/routing/routers/free-router) · [엄격한 ZDR과 Safety Retention](https://openrouter.ai/docs/guides/features/zdr)
+모델 목록, 계정 허용 목록, 모델별 제공자 목록과 계정 정보를 대조한다. 검토된 정확한 모델·리비전·제공자가 입력과 출력을 모델 학습에 사용하지 않으며 보존 정책이 확인된 때에만 운동 기록을 보낼 수 있다. ZDR을 우선하며, 검증된 제한 보존 정책을 별도로 허용할 수 있다. ZDR로 등록한 경로는 Safety Retention이 명시적으로 꺼진 목록과 대조한다. 무료 가격, 상태, 종료일, JSON 지원 및 용량도 전송 전에 검사한다. [제공자 데이터 정책](https://openrouter.ai/docs/guides/privacy/provider-logging) · [ZDR](https://openrouter.ai/docs/guides/features/zdr)
 
-실제 기록 요청은 제공자 태그 하나를 지정하고 데이터 수집 거부, ZDR, 필수 파라미터, 가격 상한 0 및 fallback 금지를 적용한다. 제공자 태그 접두어에 복수 후보가 매칭되면 차단한다. 생성 요청의 OpenRouter 응답 캐시를 끈다. 응답에서 실제 모델·제공자, 종료 상태, 비용 0 및 BYOK 미사용을 검증한다. 사용량에 비용이나 BYOK가 없으면 같은 생성 ID로 검증한다. [제공자 라우팅](https://openrouter.ai/docs/guides/routing/provider-selection) · [응답 캐시](https://openrouter.ai/docs/guides/features/response-caching)
+실제 기록은 확인된 모델 ID와 제공자 태그 하나에만 전송한다. 데이터 수집 거부, 필수 파라미터, 가격 상한 0 및 fallback 금지를 강제하며 ZDR 등록 경로에는 ZDR을 추가한다. 미검토 경로로 자동 전환하지 않는다. 요청 캐시를 끄고, 응답 모델·제공자·종료 상태·비용 0·BYOK 미사용을 재검증한다. [무료 라우터](https://openrouter.ai/docs/guides/routing/routers/free-router) · [제공자 라우팅](https://openrouter.ai/docs/guides/routing/provider-selection)
 
 
 계정은 시스템 브라우저의 OpenRouter OAuth 화면에서 연결한다. S256 verifier와 일회용 state는 기기 메모리에서만 유지한다. 앱이 임시 IPv4 루프백 포트에서 콜백을 받으며 HTTP Host, 경로, 중복 매개변수와 별도로 전달한 state를 검사한다. 콜백 주소의 고정 `wygd=1` 표지는 쿼리 보존을 확인하는 진단값이다. 이 표지는 state 검증을 대신하지 않는다. 검증된 코드를 한 번 소비해 키로 교환한다. 앱 복귀 링크는 화면만 이동시킨다. 사용자가 먼저 돌아오면 키 발급 및 저장 진행을 표시하고, 암호화해 저장한 키를 다시 읽었을 때 연결을 완료한다.
@@ -74,7 +74,7 @@ OpenRouter의 제공자 가격 상한은 사용자가 별도로 연동한 제공
 
 키는 Android Keystore AES-GCM으로 보호하여 Android 백업 대상에서 제외된 앱 전용 경로에 둔다. 동의와 마지막 결과도 이 경로에 로컬 저장한다. 사용량은 앱 메모리에 표시용으로 유지한다. 연결을 해제하면 로컬 키와 동의를 삭제한다. 계정에서 발급한 키를 폐기하려면 OpenRouter 키 관리 화면을 사용한다. 동의를 철회하거나 저장된 평가를 삭제할 수 있다.
 
-동의는 모델 ID, 리비전, 제공자 경로, 엄격한 ZDR 정책과 전송 표현 버전에 묶는다. 이전 제공자 동의는 승계하지 않는다. 날짜를 요일과 간격이 보존되는 가상 달력으로 바꾼다. OFI·연결조직·체중 파생 지표를 외부용 표현에서 제외한다. 로컬 분석은 유지한다.
+동의는 모델 ID, 리비전, 제공자, 비학습 및 보존 정책 버전과 전송 표현 버전에 묶는다. 기존 동의는 승계하지 않는다. 분석, 달력 조율, 생성 프로그램 개선은 각각 동의를 받는다. 운동 기록의 날짜는 가상 달력을 사용하고 OFI·연결조직·체중 파생 지표를 제외한다. OpenRouter 메타데이터 처리 및 선택적 계정 로깅과 제공자의 정책을 구분한다.
 
 
 결과에는 `diagnosis`와 `improvement` 문자열 배열, 생성 일시, 범위, 기준 날짜, 모델·제공자, 프롬프트·엔진 버전, 입력 fingerprint 및 응답 검증 버전을 저장한다. 응답 검증 `completed-coaching-v3`는 정상 종료한 무료 응답에서 사용 가능한 항목을 읽는다. 각 영역의 3~6개 항목은 권장 범위다. 항목 순서와 줄바꿈을 유지하며 여분의 필드나 빈 항목을 허용한다. 문자열로만 온 영역은 하나의 항목으로 표시한다. 이전의 `insight` 문단은 원래 형태로 표시하고 저장 형식도 읽는다. 표시할 내용이 없거나 서비스 오류 및 출력 잘림이 발생하면 유형별 메시지를 표시한다.
@@ -85,7 +85,7 @@ Free 플랜 또는 검토한 리비전·가격이 확인되지 않으면 전송 
 
 ## 15. 현재 구현 상태
 
-기존 OAuth 키와 무료 사용량을 표시하며, 평가 상세에 실제 모델과 제공자를 표시한다. 현재 승인된 실사용 경로는 없어서 실제 운동 데이터 취합 전에 중단한다. Liquid는 새로운 ZDR 기준에서 제외한다. Debug 합성 시험은 실제 운동 데이터를 조회하지 않는다. [상세 검증](../../validation/AI_OPENROUTER_STRICT_FREE_REPORT.md)
+기존 OAuth와 무료 사용량 조회를 유지한다. 실제 적용 가격표로 무료 모델을 판단하며 :free 접미사는 해당 무료 횟수 적용에만 사용한다. 외부 BYOK 비용을 사전 차단할 수 있는 Free 계정만 지원한다. Decart의 확인된 GLM 5.3 경로를 검토 목록에 등록했다. Liquid 및 명시적으로 확인되지 않은 학습 정책의 경로는 제외한다. [검증 보고서](../../validation/AI_BCOACH_PROGRAM_IMPROVEMENT_REPORT.md)
 
 ## 16. 구현 위치
 
@@ -134,3 +134,5 @@ Free 플랜 또는 검토한 리비전·가격이 확인되지 않으면 전송 
 `1.12.0`은 요청마다 사용자가 입력하는 최대 500자의 운동 선호나 조건을 별도 사용자 메시지로 보낸다. 입력란은 요청 시 전송을 알리고 식별·건강정보 입력을 피하도록 안내한다. 알려진 연락처와 인증정보 형식은 전송 전에 확인하고, ISO·한국어 형식의 완전한 날짜는 운동 데이터와 같은 기준으로 이동한다. 입력란의 초안은 메모리에 둔다.
 
 1.13.0은 자동 선택, 엄격한 ZDR 경로의 전송 전 검증 및 응답 캐시 비활성화를 적용했다.
+
+1.14.0은 검토된 비학습 정책을 필수로 하며 ZDR 우선, 실제 요청 가격 검증 및 프로그램 개선 목적별 동의를 적용했다.

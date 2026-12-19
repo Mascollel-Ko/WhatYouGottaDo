@@ -16,7 +16,9 @@ internal data class AiCoachRoute(
     val strictJson: Boolean = false,
     val temperature: Boolean = true,
     val reasoning: Boolean = true,
-    val strictPrivacy: Boolean = false
+    val workoutApproved: Boolean = false,
+    val requireZdr: Boolean = false,
+    val maximumOutput: Int = completionLimit
 ) {
     val selection get() = AiModelSelection(model, revision, providerTag, providerName)
 }
@@ -30,7 +32,7 @@ internal object AiCoachModelPolicy {
     val requiredParameters = setOf("temperature", "max_tokens", "response_format", "reasoning")
 
     fun completionBudget(selection: AiModelSelection): Int =
-        if (selection == AiCoachPrivacyPolicy.liquidRoute) 8192 else MAX_COMPLETION_TOKENS
+        if (selection == AiCoachPrivacyPolicy.liquidRoute || selection == AiCoachPrivacyPolicy.decartRoute) 8192 else MAX_COMPLETION_TOKENS
 
     fun reasoningBudget(selection: AiModelSelection): Int? =
         if (selection.revision == "nvidia/nemotron-3.5-super-vl-20261015" && selection.providerTag == "nvidia") 1024
@@ -56,7 +58,10 @@ internal object AiCoachModelPolicy {
     fun isFree(pricing: JsonObject?): Boolean =
         pricing?.get("prompt")?.number()?.signum() == 0 &&
             pricing.get("completion")?.number()?.signum() == 0 &&
-            pricing.entrySet().all { (key, value) -> key == "discount" || value.number()?.signum() == 0 }
+            pricing.entrySet().all { (key, value) ->
+                // The app sends plain text with no tools, media, web search, or cache writes.
+                key in setOf("discount", "image", "audio", "video", "web_search") || value.number()?.signum() == 0
+            }
 }
 
 internal data class AiModelPrivacy(
@@ -88,11 +93,15 @@ internal object AiCoachPrivacyPolicy {
 
     val liquidRoute = AiModelSelection("liquid/lfm-3-1.7b:free", "liquid/lfm-3-1.7b-20261106", "liquid", "Liquid")
 
+    val decartRoute = AiModelSelection("z-ai/glm-5.3:free", "z-ai/glm-5.3-20260816", "decart/fp4", "Decart")
+
     private val reviewed = mapOf(
         "google-ai-studio" to AiModelPrivacy(PROVIDER_POLICY, "google-2026-12-16", AiModelPrivacy.Training.No, 55,
             terms = GOOGLE_TERMS, regions = "US"),
         "decart/fp4" to AiModelPrivacy("https://openrouter.ai/provider/decart", "decart-2026-12-16",
-            AiModelPrivacy.Training.No, null, noRoutineRetention = true, regions = "US"),
+            AiModelPrivacy.Training.No, null, noRoutineRetention = true,
+            terms = "https://cogito.decart.ai/legal/terms.pdf", workoutRoute = decartRoute, regions = "US",
+            legalName = "Decart.AI, Inc."),
         "nvidia" to AiModelPrivacy("https://openrouter.ai/provider/nvidia", "nvidia-2026-12-16",
             AiModelPrivacy.Training.MayTrain, null,
             terms = "https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf",
@@ -105,11 +114,15 @@ internal object AiCoachPrivacyPolicy {
             AiModelPrivacy.Training.No, null)
     )
 
-    // Enrollment requires exact route review and successful synthetic coaching and planning.
-    val strictWorkoutRoutes: Set<AiModelSelection> = reviewed.values.mapNotNull { policy ->
+    // Enrollment requires an exact reviewed no-training route with documented retention.
+    val workoutRoutes: Set<AiModelSelection> = reviewed.values.mapNotNull { policy ->
         policy.workoutRoute?.takeIf { policy.allows(it) && policy.training == AiModelPrivacy.Training.No &&
-            policy.noRoutineRetention && it.model.endsWith(":free") }
+            (policy.noRoutineRetention || policy.retentionDays != null) }
     }.toSet()
+
+    val retainedWorkoutRoutes: Set<AiModelSelection> = workoutRoutes.filterTo(linkedSetOf()) {
+        !forRoute(it).noRoutineRetention
+    }
 
     fun forRoute(selection: AiModelSelection): AiModelPrivacy =
         reviewed[selection.providerTag] ?: AiModelPrivacy(
@@ -118,5 +131,5 @@ internal object AiCoachPrivacyPolicy {
         )
 
     fun consentBinding(selection: AiModelSelection): String =
-        selection.id + "|" + forRoute(selection).version + "|" + AiWorkoutTransfer.VERSION + "|strict-zdr-v1"
+        selection.id + "|" + forRoute(selection).version + "|" + AiWorkoutTransfer.VERSION + "|no-training-v2"
 }

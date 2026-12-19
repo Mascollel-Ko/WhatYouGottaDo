@@ -65,7 +65,7 @@ class AiPlanLiveDeviceTest {
     @Test fun emptyCalendarOffersAndRestoresFourWeekRecommendation() = verify(live = false, emptyPlan = true)
 
     private fun verify(live: Boolean, emptyPlan: Boolean = false) {
-        val route = if (live) AiCoachPrivacyPolicy.strictWorkoutRoutes.firstOrNull() else fixturePlanModel
+        val route = if (live) AiCoachPrivacyPolicy.workoutRoutes.firstOrNull() else fixturePlanModel
         assumeTrue("Live plan test requires an enrolled strict Free route", route != null)
         val selection = checkNotNull(route)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -131,7 +131,7 @@ class AiPlanLiveDeviceTest {
                 }
             }
             val coach = if (live) OpenRouterAiCoach(transport, selected = local::selection) else
-                OpenRouterAiCoach(transport, selected = local::selection, catalog = AiModelCatalog(transport, setOf(selection), Instant::now))
+                OpenRouterAiCoach(transport, selected = local::selection, catalog = AiModelCatalog(transport, setOf(selection), now = Instant::now))
             val oauth = AiCoachController(scope, local, coach, capture = { error("not used") },
                 prompt = { _, _, _ -> "" }, revisions = emptyFlow())
             val controller = AiPlanController(scope, context, repository.aiPlan, local, coach)

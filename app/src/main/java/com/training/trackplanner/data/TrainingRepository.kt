@@ -36,6 +36,7 @@ import com.training.trackplanner.data.personalized.PersonalizedPlanningPreflight
 import com.training.trackplanner.data.personalized.personalizedProgramFingerprint
 import com.training.trackplanner.data.v22.V22GeneratedProgram
 import com.training.trackplanner.data.v22.V22GenerationRequest
+import com.training.trackplanner.data.v22.BCoachMultiobjectiveDecision
 import com.training.trackplanner.data.v22.V22ProgramPlanningService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -1561,6 +1562,20 @@ class TrainingRepository internal constructor(
         withContext(Dispatchers.IO) {
             v22ProgramPlanningService.generate(request)
         }
+
+    internal suspend fun prepareAiProgram(
+        request: V22GenerationRequest, baseline: GeneratedProgramSkeleton,
+        formerDecision: BCoachMultiobjectiveDecision?
+    ): com.training.trackplanner.data.v22.AiProgramReviewSession = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            val window = AiProgramDraft.window(baseline, request, java.time.ZoneId.systemDefault())
+            val now = minOf(java.time.Instant.now(),
+                request.asOf.plusDays(1).atStartOfDay(window.zone).toInstant().minusNanos(1))
+            val capture = aiPlan.captureProgram(window, now, baseline.items.map { it.exerciseStableKey }.toSet())
+            v22ProgramPlanningService.prepareAiProgram(request, baseline, capture,
+                resolvedRuntimeMetadataCatalog(db.exerciseDao().allExercises()), formerDecision)
+        }
+    }
 
     suspend fun generatePersonalizedProgram(
         request: ProgramSkeletonRequest,

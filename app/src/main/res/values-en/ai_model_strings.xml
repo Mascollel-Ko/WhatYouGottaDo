@@ -7,7 +7,7 @@
     <string name="ai_model_missing">The selected route is no longer listed. Refresh or choose another model.</string>
     <string name="ai_model_refresh">Refresh list</string>
     <string name="ai_model_partial">Some provider listings could not be retrieved.</string>
-    <string name="ai_model_no_routes">No free model currently meets the strict privacy requirements. Your workout data was not sent. Try again when an eligible route becomes available.</string>
+    <string name="ai_model_no_routes">No free model currently satisfies the no-training policy and verified routing requirements. Your workout data has not been sent.</string>
     <string name="ai_model_automatic">Automatic (OpenRouter Free)</string>
     <string name="ai_model_result_route">Used %1$s · %2$s</string>
     <string name="ai_model_checks">Synthetic tests</string>
@@ -61,11 +61,22 @@
     <string name="ai_request_consideration_rejected">Remove contact details, identifiers, or unsupported characters from your request, then try again.</string>
     <string name="ai_workout_transfer_consideration">Training constraints or preferences you type for this request are also sent when provided.</string>
     <string name="ai_workout_transfer_method">After consent, each request sends data over an encrypted connection from your device to the US OpenRouter API. OpenRouter can associate the request with your account.</string>
-    <string name="ai_workout_transfer_router">OpenRouter stores request metadata. Content retention follows your account settings and its service policy.</string>
+    <string name="ai_workout_transfer_router">OpenRouter stores request metadata. Its optional input/output logging and forwarding follow your account and workspace settings. The provider’s policy is separate.</string>
     <string name="ai_workout_transfer_decline">Declining disables AI coaching or plan adjustments on this route. Withdraw consent in AI account options or the plan dialog to stop further transfers.</string>
     <string name="ai_workout_transfer_adult">I am at least 18 and can legally consent to use this service where I live.</string>
     <string name="ai_workout_transfer_router_settings">OpenRouter privacy settings</string>
     <string name="ai_workout_transfer_contact">Provider privacy contact %1$s</string>
     <string name="ai_workout_transfer_retention_as_needed">%1$s may retain data as needed to operate, secure, and improve the service or meet legal obligations. It publishes no fixed retention period.</string>
     <string name="ai_model_workout_required">Choose a free model that can process workout records.</string>
+    <string name="ai_workout_transfer_decart_terms">Decart’s API terms treat submitted content as non-confidential. Submit only permitted ordinary workout data and do not enter health information. Decart is not responsible for this app or its generated recommendations, to the extent allowed by law.</string>
+    <string name="ai_program_title">Improve program with AI</string>
+    <string name="ai_program_improve">Improve existing program</string>
+    <string name="ai_program_alternatives">Create alternatives (up to 3)</string>
+    <string name="ai_program_rebuild">Rebuild entire program</string>
+    <string name="ai_program_start">Request AI</string>
+    <string name="ai_program_collecting">Collecting program and exercise records</string>
+    <string name="ai_program_requesting">AI is reviewing the program</string>
+    <string name="ai_program_validating">Validating AI adjustments</string>
+    <string name="ai_program_comparing">Comparing and reevaluating programs</string>
+    <string name="ai_program_consent">This request sends the unsaved program, generation settings, exercise catalog, and permitted workout data to the selected provider. Applying program changes requires separate approval.</string>
 </resources>

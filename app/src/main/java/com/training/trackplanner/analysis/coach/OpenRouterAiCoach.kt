@@ -254,13 +254,19 @@ internal class OpenRouterAiCoach(
 
     suspend fun listModels(key: String?, workoutOnly: Boolean = false): AiModelListing = catalog.list(key, workoutOnly)
 
-    private suspend fun requireFreeAccount(key: String, onUsage: (AiCoachFreeUsage?) -> Unit) {
+    private suspend fun requireFreeAccount(key: String, onUsage: (AiCoachFreeUsage?) -> Unit): AiCoachFreeUsage? {
         val account = account(key)
         val usage = freeModelDailyRequests(account)
         onUsage(usage)
         // The Free plan excludes BYOK, which is billed outside OpenRouter's provider price cap.
         if (account.bool("is_free_tier") != true) throw AiCoachFailure(AiCoachError.FreeAccountRequired)
-        if (usage?.remaining == 0) throw AiCoachFailure(AiCoachError.FreeDailyLimit)
+        return usage
+    }
+
+    private fun requireQuota(route: AiCoachRoute, usage: AiCoachFreeUsage?) {
+        // OpenRouter documents this counter for :free models. Other zero-price routes
+        // are gated by their own exact prices and provider response.
+        if (route.model.endsWith(":free") && usage?.remaining == 0) throw AiCoachFailure(AiCoachError.FreeDailyLimit)
     }
 
     override suspend fun exchange(code: String, verifier: String): String {
@@ -279,10 +285,11 @@ internal class OpenRouterAiCoach(
     override suspend fun freeUsage(key: String): AiCoachFreeUsage? = freeModelDailyRequests(account(key))
 
     override suspend fun preflight(key: String, onUsage: (AiCoachFreeUsage?) -> Unit): AiCoachRoute {
-        requireFreeAccount(key, onUsage)
-        if (!debugReplay) return catalog.workoutRoute(key, selection())
+        val usage = requireFreeAccount(key, onUsage)
+        if (!debugReplay) return catalog.workoutRoute(key, selection(), usage).also { requireQuota(it, usage) }
         val selection = selection()
-        if (selection != null) return catalog.verify(key, selection)
+        if (selection != null) return catalog.verify(key, selection).also { requireQuota(it, usage) }
+        requireQuota(route, usage)
         check(BuildConfig.DEBUG && syntheticValidation)
         val path = "models/" + route.model + "/endpoints"
         val listing = transport.request(path).obj("data")
@@ -366,8 +373,36 @@ internal class OpenRouterAiCoach(
         return transfer?.axis?.restore(answer) ?: answer
     }
 
+    internal suspend fun program(
+        key: String, route: AiCoachRoute, user: String, requestId: String,
+        prompt: String, schema: JsonObject, mode: com.training.trackplanner.data.AiProgramMode, commandLimit: Int,
+        consideration: AiRequestConsideration?, onModel: (String) -> Unit,
+        beforePost: () -> Unit, onValidating: () -> Unit
+    ): List<AiPlanAnswer> {
+        if (!route.workoutApproved) throw AiCoachFailure(AiCoachError.PrivacyUnavailable)
+        val transfer = AiWorkoutTransfer.program(user)
+        val output = minOf(route.maximumOutput,
+            if (commandLimit > 120 || mode.maximumCandidates > 1) 32_768 else 16_384)
+        val programRoute = route.copy(completionLimit = output,
+            promptLimit = minOf(route.promptLimit, route.contextLimit - output))
+        val body = request(programRoute, prompt + "\n" + AiWorkoutTransfer.INSTRUCTIONS.trim(),
+            transfer.json, schema, consideration?.message(transfer.axis))
+        // The transport verifies the original route again. The larger output budget is
+        // bounded by the same endpoint's published context and completion capacity.
+        if (body.toString().toByteArray(Charsets.UTF_8).size > programRoute.promptLimit)
+            throw AiCoachFailure(AiCoachError.ModelContext)
+        val (message, model) = completedGeneration(key, route, body, {}, beforePost)
+        onValidating()
+        val content = message.text("content")?.takeIf { it.isNotBlank() }
+            ?: throw AiCoachFailure(AiCoachError.AnswerEmpty)
+        val answers = AiPlanWire.programAnswers(content, requestId, mode.maximumCandidates, commandLimit)
+            .map(transfer.axis::restore)
+        onModel(model)
+        return answers
+    }
+
     private fun usesWorkoutTransfer(route: AiCoachRoute): Boolean {
-        if (route.strictPrivacy) return true
+        if (route.workoutApproved) return true
         if (debugReplay && selection() == null) return false
         throw AiCoachFailure(AiCoachError.StrictFreeUnavailable)
     }
@@ -386,8 +421,9 @@ internal class OpenRouterAiCoach(
         report: (AiCoachEvaluationEvent) -> Unit, verifySession: () -> Unit
     ): AiModelTestReceipt {
         check(BuildConfig.DEBUG)
-        requireFreeAccount(key) {}
+        val accountUsage = requireFreeAccount(key) {}
         val route = catalog.verify(key, candidate)
+        requireQuota(route, accountUsage)
         val sample = fixture.load(assets)
         val started = android.os.SystemClock.elapsedRealtime()
         var tokens: Triple<Int?, Int?, Int?> = Triple(null, null, null)
@@ -408,10 +444,10 @@ internal class OpenRouterAiCoach(
         fixture: Boolean = false, usage: (JsonObject?) -> Unit = {}
     ): Pair<JsonObject, String> {
         val preference = selection()
-        if (!fixture && !debugReplay && !route.strictPrivacy) throw AiCoachFailure(AiCoachError.StrictFreeUnavailable)
-        if (route.strictPrivacy) {
+        if (!fixture && !debugReplay && !route.workoutApproved) throw AiCoachFailure(AiCoachError.StrictFreeUnavailable)
+        if (route.workoutApproved) {
             // Repeat the policy check after local input collection and before any inference POST.
-            requireFreeAccount(key) {}
+            requireQuota(route, requireFreeAccount(key) {})
             if (catalog.verifyWorkout(key, route.selection) != route) {
                 throw AiCoachFailure(AiCoachError.StrictFreeUnavailable)
             }
@@ -509,9 +545,9 @@ internal class OpenRouterAiCoach(
             add("only", JsonArray().apply { add(route.providerTag) })
             addProperty("allow_fallbacks", false)
             addProperty("require_parameters", true)
-            if (route.strictPrivacy) {
+            if (route.workoutApproved) {
                 addProperty("data_collection", "deny")
-                addProperty("zdr", true)
+                if (route.requireZdr) addProperty("zdr", true)
             }
             add("max_price", JsonObject().apply {
                 listOf("prompt", "completion", "request", "image").forEach { addProperty(it, 0) }

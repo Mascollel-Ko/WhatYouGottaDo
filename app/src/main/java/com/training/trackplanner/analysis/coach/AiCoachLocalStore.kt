@@ -47,6 +47,7 @@ internal class AiCoachLocalStore(
         remove("key")
         remove("consent")
         remove("plan-consent")
+        remove("program-consent")
         remove("model-tests")
     }
 
@@ -62,6 +63,7 @@ internal class AiCoachLocalStore(
         if (selection() == selection) return@synchronized
         remove("consent")
         remove("plan-consent")
+        remove("program-consent")
         if (selection == null) {
             remove("model-selection")
             return@synchronized
@@ -94,6 +96,9 @@ internal class AiCoachLocalStore(
     fun hasPlanConsent(route: AiModelSelection? = null): Boolean = hasRouteConsent("plan-consent", route)
     fun setConsent(granted: Boolean, route: AiModelSelection? = null) = setRouteConsent("consent", granted, route)
     fun setPlanConsent(granted: Boolean, route: AiModelSelection? = null) = setRouteConsent("plan-consent", granted, route)
+
+    fun hasProgramConsent(route: AiModelSelection): Boolean = hasRouteConsent("program-consent", route)
+    fun setProgramConsent(granted: Boolean, route: AiModelSelection? = null) = setRouteConsent("program-consent", granted, route)
 
     fun hasStoredPlanConsent(): Boolean = synchronized(lock) {
         read("plan-consent") != null

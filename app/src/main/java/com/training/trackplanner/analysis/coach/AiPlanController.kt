@@ -92,7 +92,7 @@ internal class AiPlanController(
             return@start
         }
         val route = remote.preflight(key)
-        val selection = if (route.strictPrivacy) route.selection else remote.selection()
+        val selection = if (route.workoutApproved) route.selection else remote.selection()
         val allowed = withContext(Dispatchers.IO) {
             if (consent && mutable.value.consentRoute == selection) account.setPlanConsent(true, selection)
             account.hasPlanConsent(selection)

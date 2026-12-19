@@ -118,7 +118,7 @@ class AiWorkoutTransferTest {
             assertFalse(AiCoachPrivacyPolicy.forRoute(unapproved).allows(unapproved))
             assertTrue(AiCoachPrivacyPolicy.consentBinding(unapproved) != AiCoachPrivacyPolicy.consentBinding(selection))
         }
-        assertTrue(AiCoachPrivacyPolicy.consentBinding(selection).endsWith(AiWorkoutTransfer.VERSION + "|strict-zdr-v1"))
+        assertTrue(AiCoachPrivacyPolicy.consentBinding(selection).endsWith(AiWorkoutTransfer.VERSION + "|no-training-v2"))
     }
 
     @Test fun providerBoundaryChecksRoutedModelConsentCallbackAndMinimizesCoachBody() = runBlocking {

@@ -151,7 +151,7 @@ internal class AiCoachController(
             val route = remote.preflight(key) { usage ->
                 if (ticket == thisTicket) mutable.update { it.copy(freeUsage = usage) }
             }
-            val selection = if (route.strictPrivacy) route.selection else remote.selection()
+            val selection = if (route.workoutApproved) route.selection else remote.selection()
             if (consent && mutable.value.consentRoute == selection) {
                 withContext(Dispatchers.IO) { store.setConsent(true, selection) }
             }

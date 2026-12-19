@@ -2427,7 +2427,7 @@
       "familyId": "AI_INSIGHT",
       "titleKo": "AI 운동 계획 조율",
       "titleEn": "AI Workout Plan Adjustment",
-      "currentVersion": "1.7.0",
+      "currentVersion": "1.8.0",
       "status": "DRAFT",
       "implementationStatus": "PARTIALLY_IMPLEMENTED",
       "evidenceProfile": ["PRODUCT_POLICY", "ENGINEERING_HEURISTIC"],
@@ -2436,20 +2436,25 @@
       "lastAuditedCommit": "24a6e45d0272b76b996cfc01904751c25bf90538",
       "sourceAnchors": [
         "app/src/main/java/com/training/trackplanner/data/AiPlanStore.kt",
+        "app/src/main/java/com/training/trackplanner/data/AiProgramDraft.kt",
+        "app/src/main/java/com/training/trackplanner/data/v22/AiProgramReviewSession.kt",
+        "app/src/main/java/com/training/trackplanner/analysis/coach/AiProgramController.kt",
         "app/src/main/java/com/training/trackplanner/data/AiPlanModel.kt",
         "app/src/main/java/com/training/trackplanner/analysis/coach/AiPlanWire.kt",
         "app/src/main/java/com/training/trackplanner/analysis/coach/AiPlanDialog.kt"
       ],
       "testAnchors": [
         "app/src/test/java/com/training/trackplanner/data/AiPlanStoreTest.kt",
+        "app/src/test/java/com/training/trackplanner/data/v22/AiProgramIntegrationTest.kt",
         "app/src/androidTest/java/com/training/trackplanner/analysis/coach/AiPlanLiveDeviceTest.kt"
       ],
       "authorityAssets": [
         "app/src/main/assets/ai-plan/prompt.txt",
+        "app/src/main/assets/ai-plan/program_prompt.txt",
         "app/src/main/assets/ai-plan/response.json"
       ],
       "supportingDocuments": ["docs/protocols/insight/AI_INSIGHT_DATA_CONTRACT.md"],
-      "knownGaps": ["향후 기록의 계획 세트 및 직접 관계 집계를 제공하며 실측 자극은 제공하지 않음", "현재 엄격한 ZDR 실사용 승인 경로가 없어 실제 계획 조율 전송은 차단됨"],
+      "knownGaps": ["향후 기록의 계획 세트 및 직접 관계 집계를 제공하며 실측 자극은 제공하지 않음", "프로그램 이중 중량 및 세트별 다른 휴식시간은 저장 형식의 제한으로 AI 초안 변환에서 차단함"],
       "supersedes": [],
       "publicSummaryAvailable": true
     },
@@ -2458,7 +2463,7 @@
       "familyId": "AI_INSIGHT",
       "titleKo": "AI 코치 계정 연결 및 평가 요청",
       "titleEn": "AI Coach Account Connection and Assessment Requests",
-      "currentVersion": "1.13.0",
+      "currentVersion": "1.14.0",
       "status": "ACTIVE",
       "implementationStatus": "PARTIALLY_IMPLEMENTED",
       "evidenceProfile": [
@@ -2501,7 +2506,7 @@
         "docs/protocols/insight/AI_INSIGHT_DATA_CONTRACT.md"
       ],
       "knownGaps": [
-        "현재 엄격한 ZDR 실사용 승인 경로가 없어 실제 기록 요청 취합과 전송은 차단됨",
+        "Decart의 검토된 무료 비학습 경로를 등록했으며 상류 무료 한도 및 정책 변화가 실시간 가용성을 제한함",
         "실제 OpenRouter 계정 승인과 운동 평가 화면은 사용자 기기 검증이 필요함"
       ],
       "supersedes": [],

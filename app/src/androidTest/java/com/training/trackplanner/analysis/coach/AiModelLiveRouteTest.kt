@@ -54,7 +54,7 @@ class AiModelLiveRouteTest {
         }
     }
     @Test fun strictWorkoutTransferUsesTheSameCoachAndPlanNetworkPaths() = runBlocking<Unit> {
-        val liveRoute = AiCoachPrivacyPolicy.strictWorkoutRoutes.firstOrNull()
+        val liveRoute = AiCoachPrivacyPolicy.workoutRoutes.firstOrNull()
         assumeTrue("Opt-in preflight requires an enrolled strict Free route", liveRoute != null)
         val selection = checkNotNull(liveRoute)
         val context = InstrumentationRegistry.getInstrumentation().targetContext

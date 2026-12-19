@@ -31,18 +31,23 @@ internal object AiPlanWire {
         val aliases = data.aliases.entries.associate { (ref, real) -> real to ref }
         val catalog = data.exercises.associateBy { it.key }
         val rowsByDate = data.rows.groupBy { it.entry.date }
-        val days = (0L..27L).map { offset ->
+        val days = (0L until window.referenceDays.toLong()).map { offset ->
             val date = window.start.plusDays(offset).toString()
             val items = rowsByDate[date].orEmpty()
             listOf(date, if (items.isEmpty()) "NO_SCHEDULE" else "SCHEDULED", items.mapIndexed { position, row ->
                 val profile = catalog.getValue(row.entry.exerciseStableKey)
                 listOf(aliases.getValue(row.entry.id), profile.ref, position + 1,
-                    if (row.protected) "LOCKED_ACTUAL_OR_MIXED" else "PLANNED", row.link != null,
+                    if (row.protected) "LOCKED_ACTUAL_OR_MIXED" else "PLANNED",
+                    row.link != null || row.entry.id in data.programLinkedItems,
                     row.sets.map { set ->
                         listOf(set.setIndex, set.reps.takeIf { it > 0 }, set.seconds.takeIf { it > 0 },
                             set.weightKg.takeIf { set.loadState in setOf(ProgramLoadState.EXPLICIT_LOAD, ProgramLoadState.REAL_ZERO_LOAD) },
                             set.secondaryWeightKg, set.restSecondsOverride ?: row.entry.restSeconds,
-                            set.loadState.name, set.confirmed)
+                            set.loadState.name, set.confirmed) + if (window.isProgramDraft) {
+                            val comparableLoad = profile.load in setOf("EXTERNAL_LOAD", "IMPLEMENT_TOTAL_LOAD", "MACHINE_STACK_LOAD")
+                            listOf(set.targetRpeMin, set.estimatedLoadKg.takeIf { comparableLoad },
+                                set.expectedRir.takeIf { comparableLoad }, set.loadSource.name)
+                        } else emptyList()
                     })
             })
         }
@@ -72,30 +77,129 @@ internal object AiPlanWire {
             "future" to mapOf(
                 "dayColumns" to listOf("date", "state", "items"),
                 "itemColumns" to listOf("itemRef", "stableKey", "order", "state", "progressionLinked", "sets"),
-                "setColumns" to listOf("setIndex", "reps", "seconds", "recordedKg", "secondaryKg", "restSeconds", "loadState", "confirmed"),
+                "setColumns" to (listOf("setIndex", "reps", "seconds", "recordedKg", "secondaryKg", "restSeconds", "loadState", "confirmed") +
+                    if (window.isProgramDraft) listOf("targetRpe", "estimatedLoadKg", "expectedRir", "loadSource") else emptyList()),
                 "days" to days,
                 "weeklyPlanExposure" to aiPlanWeeks(window, data.rows, data.exercises)
             )
         )
         return gson.toJson(value).also {
-            if (it.toByteArray(Charsets.UTF_8).size > 240_000 || sensitive.containsMatchIn(it)) {
-                throw AiCoachFailure(AiCoachError.InputRejected)
+            if (it.toByteArray(Charsets.UTF_8).size > (if (window.isProgramDraft) 500_000 else 240_000) || sensitive.containsMatchIn(it)) {
+                throw AiCoachFailure(if (window.isProgramDraft) AiCoachError.ModelContext else AiCoachError.InputRejected)
             }
         }
     }
 
-    fun answer(content: String, id: String): AiPlanAnswer {
+    fun programInput(session: com.training.trackplanner.data.v22.AiProgramReviewSession, id: String,
+        mode: com.training.trackplanner.data.AiProgramMode): String {
+        val draft = session.draft
+        val request = draft.request
+        val root = checkNotNull(jsonObject(input(draft.capture, id)))
+        root.addProperty("contractVersion", "program-draft-1.0.0")
+        root.addProperty("intent", mode.name)
+        root.add("program", gson.toJsonTree(mapOf(
+            "maximumCandidates" to mode.maximumCandidates,
+            "commandLimitPerCandidate" to draft.commandLimit,
+            "conditions" to mapOf(
+                "trainingWeeks" to request.weeks,
+                "durationDays" to draft.original.durationDays,
+                "trainingDays" to request.days,
+                "maximumTrainingDays" to request.bMaxTrainingDays,
+                "sessionMinutes" to request.sessionMinutes,
+                "allowedWeekdays" to request.allowedWeekdays,
+                "fixedWeekdays" to request.fixedWeekdays,
+                "equipment" to request.availableEquipment,
+                "goalImportance" to request.bGoalImportance,
+                "trainingLayoutPreference" to request.trainingLayoutPreference,
+                "blockProgram" to request.blockProgram,
+                "plateOneSideKg" to request.bShadowPlateOneSideKg,
+                "dumbbellIncrementKg" to request.bShadowDumbbellIncrementKg,
+                "machineIncrementKg" to request.bShadowMachineIncrementKg
+            ),
+            "weekPlans" to draft.original.weekPlans,
+            "roleColumns" to listOf("itemRef", "role", "progressionLinked", "canonicalMain"),
+            "roles" to draft.roles(),
+            "recoveryDays" to draft.recoveryDates(),
+            "evaluation" to session.inputEvaluation(),
+            "existingAlternatives" to session.formerDecision?.alternatives.orEmpty().mapIndexed { index, alternative ->
+                mapOf("candidate" to index + 1, "weeklySets" to alternative.weeklySetAverage,
+                    "changes" to alternative.changeCount, "objectiveLosses" to alternative.axisScores.mapKeys { it.key.name },
+                    "reviewConditions" to alternative.reviewConstraints.map { it.id })
+            }
+        )))
+        return gson.toJson(root).also {
+            if (it.toByteArray(Charsets.UTF_8).size > 500_000 || sensitive.containsMatchIn(it)) {
+                throw AiCoachFailure(AiCoachError.ModelContext)
+            }
+        }
+    }
+
+    fun programSchema(planFormat: JsonObject): JsonObject {
+        val candidate = checkNotNull(planFormat.obj("json_schema")?.obj("schema")).deepCopy()
+        val properties = candidate.getAsJsonObject("properties")
+        properties.remove("requestId")
+        candidate.add("required", JsonArray().apply {
+            listOf("status", "assessment", "proposal", "commands").forEach(::add)
+        })
+        val set = properties.getAsJsonObject("commands").getAsJsonObject("items")
+            .getAsJsonObject("properties").getAsJsonObject("sets").getAsJsonObject("items")
+        set.getAsJsonObject("properties").add("targetRpe", JsonObject().apply {
+            add("type", JsonArray().apply { add("number"); add("null") })
+        })
+        set.getAsJsonArray("required").add("targetRpe")
+        return JsonObject().apply {
+            addProperty("type", "object")
+            addProperty("additionalProperties", false)
+            add("required", JsonArray().apply { add("requestId"); add("candidates") })
+            add("properties", JsonObject().apply {
+                add("requestId", JsonObject().apply { addProperty("type", "string") })
+                add("candidates", JsonObject().apply {
+                    addProperty("type", "array")
+                    add("items", candidate)
+                })
+            })
+        }
+    }
+
+    fun answer(content: String, id: String): AiPlanAnswer = parseAnswer(parseRoot(content, 100_000, 64), id, false, 32)
+
+    fun programAnswers(content: String, id: String, maximumCandidates: Int, commandLimit: Int): List<AiPlanAnswer> {
+        val root = parseRoot(content, 280_000, commandLimit.coerceAtLeast(64))
         try {
-            require(content.length <= 100_000 && !sensitive.containsMatchIn(content))
-            val root = JsonReader(StringReader(content)).use { reader ->
+            root.shape("requestId", "candidates")
+            require(root.string("requestId") == id)
+            val candidates = root.getAsJsonArray("candidates")
+            require(candidates.size() in 1..maximumCandidates)
+            return candidates.map { candidate ->
+                val withId = candidate.asJsonObject.deepCopy()
+                require(!withId.has("requestId"))
+                withId.addProperty("requestId", id)
+                parseAnswer(withId, id, true, commandLimit)
+            }
+        } catch (_: Exception) {
+            throw AiCoachFailure(AiCoachError.AnswerInvalid)
+        }
+    }
+
+    private fun parseRoot(content: String, sizeLimit: Int, arrayLimit: Int): JsonObject {
+        try {
+            require(content.length <= sizeLimit && !sensitive.containsMatchIn(content))
+            return JsonReader(StringReader(content)).use { reader ->
                 reader.strictness = Strictness.STRICT
-                val parsed = read(reader, 0).asJsonObject
+                val parsed = read(reader, 0, arrayLimit).asJsonObject
                 require(reader.peek() == JsonToken.END_DOCUMENT)
                 parsed
             }
+        } catch (_: Exception) {
+            throw AiCoachFailure(AiCoachError.AnswerInvalid)
+        }
+    }
+
+    private fun parseAnswer(root: JsonObject, id: String, program: Boolean, commandLimit: Int): AiPlanAnswer {
+        try {
             root.shape("requestId", "status", "assessment", "proposal", "commands")
             require(root.string("requestId") == id)
-            val commands = root.getAsJsonArray("commands").also { require(it.size() <= 32) }.map { command(it.asJsonObject) }
+            val commands = root.getAsJsonArray("commands").also { require(it.size() <= commandLimit) }.map { command(it.asJsonObject, program) }
             val status = AiPlanDecision.valueOf(root.string("status"))
             require(commands.isNotEmpty() == (status == AiPlanDecision.CHANGE))
             return AiPlanAnswer(id, status, root.string("assessment", 4800), root.string("proposal", 6200), commands)
@@ -104,13 +208,15 @@ internal object AiPlanWire {
         }
     }
 
-    private fun command(c: JsonObject): AiPlanCommand {
+    private fun command(c: JsonObject, program: Boolean): AiPlanCommand {
         c.shape("batch", "type", "date", "itemRef", "stableKey", "newStableKey", "toDate", "newOrder", "sets")
         val sets = c.getAsJsonArray("sets").also { require(it.size() <= 20) }.map { part ->
             val s = part.asJsonObject
-            s.shape("reps", "seconds", "loadKg", "secondaryKg", "restSeconds", "loadState")
+            if (program) s.shape("reps", "seconds", "loadKg", "secondaryKg", "restSeconds", "loadState", "targetRpe")
+            else s.shape("reps", "seconds", "loadKg", "secondaryKg", "restSeconds", "loadState")
             AiPlanSet(s.integer("reps"), s.integer("seconds"), s.number("loadKg"), s.number("secondaryKg"),
-                requireNotNull(s.integer("restSeconds")), ProgramLoadState.valueOf(s.string("loadState")))
+                requireNotNull(s.integer("restSeconds")), ProgramLoadState.valueOf(s.string("loadState")),
+                if (program) s.number("targetRpe") else null)
         }
         val batch = c.string("batch", 45)
         require(batch.matches(Regex("[A-Za-z0-9_-]+")))
@@ -119,7 +225,7 @@ internal object AiPlanWire {
             c.nullableString("toDate"), c.integer("newOrder"), sets)
     }
 
-    private fun read(reader: JsonReader, depth: Int): JsonElement {
+    private fun read(reader: JsonReader, depth: Int, arrayLimit: Int): JsonElement {
         require(depth <= 11)
         return when (reader.peek()) {
             JsonToken.BEGIN_OBJECT -> JsonObject().also { out ->
@@ -127,15 +233,15 @@ internal object AiPlanWire {
                 while (reader.hasNext()) {
                     val name = reader.nextName()
                     require(!out.has(name))
-                    out.add(name, read(reader, depth + 1))
+                    out.add(name, read(reader, depth + 1, arrayLimit))
                 }
                 reader.endObject()
             }
             JsonToken.BEGIN_ARRAY -> JsonArray().also { out ->
                 reader.beginArray()
                 while (reader.hasNext()) {
-                    require(out.size() < 64)
-                    out.add(read(reader, depth + 1))
+                    require(out.size() < arrayLimit)
+                    out.add(read(reader, depth + 1, arrayLimit))
                 }
                 reader.endArray()
             }

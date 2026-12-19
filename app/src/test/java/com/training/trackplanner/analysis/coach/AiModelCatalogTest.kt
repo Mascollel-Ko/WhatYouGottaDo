@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.time.Instant
 
@@ -48,7 +49,7 @@ class AiModelCatalogTest {
         for (preference in listOf(null, selected, AiCoachPrivacyPolicy.liquidRoute)) {
             val route = catalog.workoutRoute("fixture-key", preference)
             assertEquals(selected, route.selection)
-            assertTrue(route.strictPrivacy)
+            assertTrue(route.workoutApproved)
         }
         for (unverified in listOf(null, "true", "null", "\"false\"")) {
             remote.safetyRetention = unverified
@@ -88,7 +89,28 @@ class AiModelCatalogTest {
         assertFalse(AiCoachPrivacyPolicy.forRoute(selected).allows(selected))
     }
 
+    @Test fun reviewedNoTrainingRetentionRouteDoesNotRequireZdrAndFreeQuotaIsRouteSpecific() = runBlocking<Unit> {
+        val router = Router()
+        router.safetyRetention = true.toString()
+        val catalog = AiModelCatalog(router, setOf(selected), setOf(selected)) { now }
+        val route = catalog.workoutRoute("fixture-key", selected)
+        assertTrue(route.workoutApproved)
+        assertFalse(route.requireZdr)
+        assertEquals(selected, catalog.list("fixture-key", workoutOnly = true).candidates.single().selection)
+        assertTrue(!AiCoachPrivacyPolicy.liquidRoute.allowsWorkoutData())
+        assertTrue(AiCoachPrivacyPolicy.decartRoute.allowsWorkoutData())
+        assertEquals(AiCoachError.FreeDailyLimit, errorFrom {
+            catalog.workoutRoute("fixture-key", null, AiCoachFreeUsage(50, 50, 0))
+        })
+        val zeroPrice = selected.copy(model = "test/trainer-zero")
+        val zeroRouter = Router(zeroPrice)
+        val zeroCatalog = AiModelCatalog(zeroRouter, setOf(zeroPrice), setOf(zeroPrice)) { now }
+        assertEquals(zeroPrice, zeroCatalog.workoutRoute("fixture-key", null, AiCoachFreeUsage(50, 50, 0)).selection)
+    }
+
     @Test fun validatesOtherFeeFieldsAndExcludesAliases() {
+        assertTrue(AiCoachModelPolicy.isFree(jsonObject("""{"prompt":"0","completion":"0","audio":"1","image":"1"}""")))
+        assertFalse(AiCoachModelPolicy.isFree(jsonObject("""{"prompt":"0","completion":"0","reasoning":"0.1"}""")))
         assertFalse(AiCoachModelPolicy.isFree(jsonObject("""{"prompt":"0","completion":"0","request":"0.1"}""")))
         assertFalse(AiCoachModelPolicy.isFree(jsonObject("""{"prompt":"0","completion":"0","input_cache_write":null}""")))
         assertFalse(AiModelSelection.isDirectModel("openrouter/free"))
@@ -99,7 +121,7 @@ class AiModelCatalogTest {
     private suspend fun errorFrom(call: suspend () -> Unit) =
         (runCatching { call() }.exceptionOrNull() as AiCoachFailure).error
 
-    private inner class Router : AiCoachTransport {
+    private inner class Router(private val selected: AiModelSelection = this@AiModelCatalogTest.selected) : AiCoachTransport {
         val calls = mutableListOf<String>()
         var price = "0"
         var params = """["max_tokens","structured_outputs"]"""
@@ -116,7 +138,7 @@ class AiModelCatalogTest {
             val model = """{"id":"${selected.model}","name":"Example workout model","canonical_slug":"${selected.revision}",
                 "context_length":262144,"expiration_date":$expiry,"pricing":{"prompt":0,"completion":0},
                 "architecture":{"input_modalities":["text"],"output_modalities":["text"]}}"""
-            fun endpoint(tag: String) = """{"name":"Example | ${selected.revision}:free","model_id":"${selected.model}",
+            fun endpoint(tag: String) = """{"name":"Example | ${selected.revision}${if (selected.model.endsWith(":free")) ":free" else ""}","model_id":"${selected.model}",
                 "tag":"$tag","provider_name":"Example","pricing":{"prompt":0,"completion":0,"request":$price},
                 "context_length":200096,"max_completion_tokens":8192,"status":$status,"supported_parameters":$params}"""
             return checkNotNull(jsonObject(when (path) {

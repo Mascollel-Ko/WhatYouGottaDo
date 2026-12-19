@@ -4,11 +4,20 @@ import com.training.trackplanner.analysis.strengthperformance.StrengthLoadSemant
 import java.time.LocalDate
 import java.time.ZoneId
 
-internal data class AiPlanWindow(val today: LocalDate, val zone: ZoneId, val weeks: Int) {
-    init { require(weeks in setOf(1, 2, 4)) }
-    val start: LocalDate get() = today.plusDays(1)
-    val end: LocalDate get() = today.plusDays(7L * weeks)
-    val referenceEnd: LocalDate get() = today.plusDays(28)
+internal data class AiPlanWindow(
+    val today: LocalDate, val zone: ZoneId, val weeks: Int,
+    val draftStart: LocalDate? = null, val draftDays: Int? = null
+) {
+    init {
+        if (draftDays == null) require(weeks in setOf(1, 2, 4) && draftStart == null)
+        else require(draftDays in 1..189 && weeks == (draftDays + 6) / 7 &&
+            draftStart != null && draftStart > today)
+    }
+    val isProgramDraft get() = draftDays != null
+    val start: LocalDate get() = draftStart ?: today.plusDays(1)
+    val end: LocalDate get() = start.plusDays((draftDays ?: weeks * 7).toLong() - 1)
+    val referenceDays: Int get() = draftDays ?: 28
+    val referenceEnd: LocalDate get() = start.plusDays(referenceDays.toLong() - 1)
     fun allows(date: String): Boolean = runCatching { LocalDate.parse(date) in start..end }.getOrDefault(false)
 
     companion object {
@@ -42,7 +51,8 @@ internal data class AiPlanData(
     val aliases: Map<String, Long>, val knownLoads: Set<String>,
     val revision: String, val restoreEpoch: String?,
     val pending: List<ProgressionSuggestion>, val crossing: List<Pair<ProgramWorkoutLink, String>>,
-    val recentActual: List<WorkoutEntryWithSets> = emptyList()
+    val recentActual: List<WorkoutEntryWithSets> = emptyList(),
+    val programLinkedItems: Set<Long> = emptySet()
 ) {
     val needsRecommendation = rows.none { window.allows(it.entry.date) && !it.protected && it.sets.isNotEmpty() }
 }
@@ -53,7 +63,8 @@ internal enum class AiPlanIssue { RANGE, IDENTITY, PROTECTED, PRESCRIPTION, COLL
 
 internal data class AiPlanSet(
     val reps: Int?, val seconds: Int?, val loadKg: Double?, val secondaryKg: Double?,
-    val restSeconds: Int, val loadState: ProgramLoadState
+    val restSeconds: Int, val loadState: ProgramLoadState,
+    val targetRpe: Double? = null
 )
 
 internal data class AiPlanCommand(
@@ -131,9 +142,9 @@ internal fun aiPlanDoses(
 /** Counts scheduled exposure. Prescribed effort does not constitute measured stimulus. */
 internal fun aiPlanWeeks(window: AiPlanWindow, rows: List<AiPlanRow>, exercises: List<AiPlanExercise>): List<AiPlanWeek> {
     val catalog = exercises.associateBy { it.key }
-    return (0L..3L).map { week ->
+    return (0L until ((window.referenceDays + 6) / 7).toLong()).map { week ->
         val start = window.start.plusDays(7 * week)
-        val end = start.plusDays(6)
+        val end = minOf(start.plusDays(6), window.referenceEnd)
         val scheduled = rows.filter { LocalDate.parse(it.entry.date) in start..end }
         val planned = scheduled.map { row -> row.copy(sets = row.sets.filterNot { it.confirmed }) }.filter { it.sets.isNotEmpty() }
         val muscles = sortedMapOf<String, Int>()
@@ -151,7 +162,7 @@ internal fun aiPlanWeeks(window: AiPlanWindow, rows: List<AiPlanRow>, exercises:
             count(quality, profile.quality.filter { it[1] == "DIRECT_CAPABILITY" }.map { it[0].toString() }, row.sets.size)
         }
         val days = planned.map { it.entry.date }.distinct().size
-        AiPlanWeek(start.toString(), end.toString(), days, 7 - scheduled.map { it.entry.date }.distinct().size,
+        AiPlanWeek(start.toString(), end.toString(), days, (java.time.temporal.ChronoUnit.DAYS.between(start, end) + 1).toInt() - scheduled.map { it.entry.date }.distinct().size,
             planned.size, planned.sumOf { it.sets.size },
             planned.groupBy { it.entry.exerciseStableKey }.mapKeys { (key, _) -> catalog.getValue(key).ref }
                 .mapValues { (_, items) -> listOf(items.size, items.sumOf { it.sets.size }) }.toSortedMap(),
@@ -279,12 +290,15 @@ internal object AiPlanSimulation {
             val entry = WorkoutEntry(id = newId, date = date, exerciseStableKey = profile.key,
                 exerciseName = profile.localName, category = profile.category, displayOrder = position,
                 restSeconds = profile.rest, createdAt = Long.MAX_VALUE + newId, sessionStableKey = "preview:$newId")
-            val planned = applySets(entry.id, profile, null, command.sets, profile.key in data.knownLoads)
+            val planned = applySets(entry.id, profile, null, command.sets, profile.key in data.knownLoads, data.window.isProgramDraft)
             before?.let { draft.remove(it.entry.id) }
             AiPlanRow(entry, planned, null, emptyList())
         } else {
             val old = checkNotNull(before)
-            val sets = if (writesSets) applySets(old.entry.id, profile, old, command.sets, true) else old.sets
+            val sets = if (writesSets) applySets(old.entry.id, profile, old, command.sets,
+                !data.window.isProgramDraft || profile.key in data.knownLoads || old.sets.any {
+                    it.loadState == ProgramLoadState.EXPLICIT_LOAD && it.weightKg > 0.0
+                }, data.window.isProgramDraft) else old.sets
             val link = old.link
             val changedLink = if (writesSets && link?.anchorSetIndex?.let { it > sets.size } == true) {
                 link.copy(needsReview = true)
@@ -335,9 +349,16 @@ internal object AiPlanSimulation {
     }
 
     private fun applySets(
-        entry: Long, profile: AiPlanExercise, old: AiPlanRow?, desired: List<AiPlanSet>, hasKnownLoad: Boolean
+        entry: Long, profile: AiPlanExercise, old: AiPlanRow?, desired: List<AiPlanSet>, hasKnownLoad: Boolean,
+        programDraft: Boolean
     ): List<WorkoutSet> {
         check(desired.size in 1..20, AiPlanIssue.PRESCRIPTION)
+        if (programDraft) {
+            // A saved program currently has one rest duration per exercise and no second load column.
+            check(!profile.dual && desired.map { it.restSeconds }.distinct().size == 1 &&
+                desired.all { it.targetRpe?.let { rpe -> rpe.isFinite() && rpe in 1.0..10.0 } != false },
+                AiPlanIssue.PRESCRIPTION)
+        }
         return desired.mapIndexed { i, set ->
             val current = old?.sets?.getOrNull(i)
             val repsAllowed = profile.repetitions || current?.reps?.let { it > 0 } == true
@@ -363,10 +384,12 @@ internal object AiPlanSimulation {
             check(validLoad, AiPlanIssue.PRESCRIPTION)
             val base = current ?: WorkoutSet(entryId = entry, setIndex = i + 1)
             val changed = base.copy(reps = set.reps ?: 0, seconds = set.seconds ?: 0, weightKg = set.loadKg ?: 0.0,
-                secondaryWeightKg = set.secondaryKg, loadState = set.loadState, restSecondsOverride = set.restSeconds)
+                secondaryWeightKg = set.secondaryKg, loadState = set.loadState, restSecondsOverride = set.restSeconds,
+                targetRpeMin = if (programDraft) set.targetRpe else base.targetRpeMin)
             val loadWasChanged = current == null || base.weightKg != changed.weightKg ||
                 base.secondaryWeightKg != changed.secondaryWeightKg || base.loadState != changed.loadState
-            val prescriptionChanged = loadWasChanged || base.reps != changed.reps || base.seconds != changed.seconds
+            val prescriptionChanged = loadWasChanged || base.reps != changed.reps || base.seconds != changed.seconds ||
+                programDraft && (base.restSecondsOverride != changed.restSecondsOverride || base.targetRpeMin != changed.targetRpeMin)
             if (!prescriptionChanged) changed else changed.copy(
                 manualWeight = if (loadWasChanged) set.loadState == ProgramLoadState.EXPLICIT_LOAD else base.manualWeight,
                 loadSource = if (!loadWasChanged) base.loadSource else when (set.loadState) {

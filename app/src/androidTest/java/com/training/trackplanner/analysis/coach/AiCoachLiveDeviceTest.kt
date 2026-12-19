@@ -76,7 +76,7 @@ class AiCoachLiveDeviceTest {
         val args = InstrumentationRegistry.getArguments()
         val mixed = args.getString("aiCoachCase") == "mixed"
         val productionRoute = args.getString("aiCoachRoute") == "workout"
-        val selected = AiCoachPrivacyPolicy.strictWorkoutRoutes.firstOrNull().takeIf { productionRoute }
+        val selected = AiCoachPrivacyPolicy.workoutRoutes.firstOrNull().takeIf { productionRoute }
         assumeTrue("Workout route mode requires an enrolled strict Free route", !productionRoute || selected != null)
         val assessment = args.getString("aiCoachScope")?.let(AiCoachScope::valueOf) ?: AiCoachScope.OVERALL
         val caseName = (if (productionRoute) "workout-" else "") +

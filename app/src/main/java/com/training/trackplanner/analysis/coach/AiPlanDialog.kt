@@ -193,7 +193,7 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
         AiPlanStage.PreparingResult -> AiCoachStage.PreparingResult
         else -> null
     }
-    if (loadingStage != null) AiCoachLoading(loadingStage, controller::cancel)
+    if (loadingStage != null) AiCoachLoading(loadingStage, onCancel = controller::cancel)
     if (confirmUndo) AlertDialog(
         onDismissRequest = { confirmUndo = false },
         title = { Text(stringResource(R.string.ai_plan_undo)) },

@@ -252,7 +252,7 @@ class AiCoachPolicyTest {
     }
 
     @Test fun productionPrivacyGateStopsBothFeaturesBeforeNetworkEvenWithAnExistingKey() = runBlocking {
-        val gateway = OpenRouterAiCoach(object : AiCoachTransport {
+        val transport = object : AiCoachTransport {
             override suspend fun request(
                 path: String, key: String?, body: JsonObject?, onStatus: (Int) -> Unit, beforePost: () -> Unit
             ): JsonObject {
@@ -260,7 +260,9 @@ class AiCoachPolicyTest {
                 assertNull(body)
                 return checkNotNull(jsonObject("""{"data":{"is_free_tier":true}}"""))
             }
-        }, selected = { AiCoachPrivacyPolicy.liquidRoute })
+        }
+        val gateway = OpenRouterAiCoach(transport, selected = { AiCoachPrivacyPolicy.liquidRoute },
+            catalog = AiModelCatalog(transport, emptySet()) { java.time.Instant.EPOCH })
         suspend fun failure(block: suspend () -> Unit) =
             (runCatching { block() }.exceptionOrNull() as AiCoachFailure).error
         assertEquals(AiCoachError.StrictFreeUnavailable, failure { gateway.preflight(FAKE_KEY) })

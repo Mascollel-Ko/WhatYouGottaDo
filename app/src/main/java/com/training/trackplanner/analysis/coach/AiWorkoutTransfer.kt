@@ -61,6 +61,19 @@ and bodyweight-derived indices. Use observed training load and RPE and leave tho
         return Request(axis.encode(root).toString(), axis)
     }
 
+    fun program(json: String): Request {
+        val root = jsonObject(json) ?: rejected()
+        val cutoff = root.text("asOfLocalDate")?.let(::insightDate) ?: rejected()
+        val end = root.array("applyWindow")?.lastOrNull()?.asString?.let(::insightDate) ?: rejected()
+        val days = ChronoUnit.DAYS.between(cutoff, end)
+        if (days !in 1..196) rejected()
+        val axis = Axis(cutoff, days)
+        retain(root, planFields + "program")
+        root.obj("history")?.let { root.add("history", history(it)) }
+        root.addProperty("transferProfile", VERSION)
+        return Request(axis.encode(root).toString(), axis)
+    }
+
     private fun history(root: JsonObject): JsonObject {
         retain(root, historyFields)
         root.addProperty("privacyPolicy", "WORKOUT_RELATIVE_V1")
@@ -127,7 +140,7 @@ and bodyweight-derived indices. Use observed training load and RPE and leave tho
 
     data class Request(val json: String, val axis: Axis)
 
-    class Axis(private val localCutoff: LocalDate) {
+    class Axis(private val localCutoff: LocalDate, private val commandDays: Long = 28) {
         private val publicCutoff = LocalDate.of(2000, 1, 3).plusDays(localCutoff.dayOfWeek.value.toLong() - 1)
         private val delta = ChronoUnit.DAYS.between(localCutoff, publicCutoff)
         private val isoDate = Regex("""\b\d{4}-\d{2}-\d{2}\b""")
@@ -187,7 +200,7 @@ and bodyweight-derived indices. Use observed training load and RPE and leave tho
 
         // Keep invalid commands invalid for the existing plan simulation to exclude and report.
         private fun commandDate(value: String): String =
-            value.let(::insightDate)?.takeIf { it > publicCutoff && it <= publicCutoff.plusDays(28) }
+            value.let(::insightDate)?.takeIf { it > publicCutoff && it <= publicCutoff.plusDays(commandDays) }
                 ?.minusDays(delta)?.toString().orEmpty()
 
         private fun restoreText(text: String): String = displayedDate.replace(text) { match ->

@@ -1301,7 +1301,7 @@ internal object BCoachV2GlobalSelector {
         left.getValue(it) < right.getValue(it) - BCoachV2Policy.TIE_TOLERANCE
     }
 
-    private fun axes(scores: Map<BCoachObjectiveAxis, Double>): List<BCoachAxisEvaluation> =
+    internal fun axes(scores: Map<BCoachObjectiveAxis, Double>): List<BCoachAxisEvaluation> =
         BCoachObjectiveAxis.entries.map { axis ->
             BCoachAxisEvaluation(axis, listOf(BCoachObjectiveValue(
                 name = "normalizedLoss",
@@ -1312,7 +1312,7 @@ internal object BCoachV2GlobalSelector {
             )))
         }
 
-    private fun inputAudit(
+    internal fun inputAudit(
         request: V22GenerationRequest,
         history: List<V22HistoryRow>,
         relevantKeys: List<String>,

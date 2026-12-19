@@ -66,6 +66,22 @@ internal class AiPlanStore(
         }
     }
 
+    suspend fun captureProgram(window: AiPlanWindow, now: Instant, keys: Set<String>): AiPlanCapture =
+        withContext(Dispatchers.IO) {
+            db.withTransaction {
+                val data = read(window, keys, includeFuture = false)
+                val focus = AiCoachScope.OVERALL
+                val request = focus.request(now, window.zone)
+                val summary = try {
+                    history(request).toCoachInput(request).payload.json
+                } catch (failure: AiCoachFailure) {
+                    if (failure.error != AiCoachError.NoRecords) throw failure
+                    null
+                }
+                AiPlanCapture(data, summary, goals(), focus)
+            }
+        }
+
     suspend fun needsRecommendation(window: AiPlanWindow): Boolean =
         workout.entriesWithSetsBetween(window.start.toString(), window.end.toString())
             .none { it.sets.isNotEmpty() && !it.entry.aiPlanProtected(it.sets) }
@@ -78,10 +94,12 @@ internal class AiPlanStore(
         return AiPlanGoals(primary, secondary)
     }
 
-    internal suspend fun read(window: AiPlanWindow): AiPlanData {
-        val records = workout.entriesWithSetsBetween(window.start.toString(), window.referenceEnd.toString())
-            .groupBy { it.entry.date }.values.flatMap(RecordEntryOrdering::ordered)
-        val keys = records.map { it.entry.exerciseStableKey }.toSet()
+    internal suspend fun read(
+        window: AiPlanWindow, extraKeys: Set<String> = emptySet(), includeFuture: Boolean = true
+    ): AiPlanData {
+        val records = if (includeFuture) workout.entriesWithSetsBetween(window.start.toString(), window.referenceEnd.toString())
+            .groupBy { it.entry.date }.values.flatMap(RecordEntryOrdering::ordered) else emptyList()
+        val keys = records.map { it.entry.exerciseStableKey }.toSet() + extraKeys
         val resolver = canonical.muscleRoleResolver().withUserOverrides(db.exerciseMetadataUserOverrideDao().all())
         val eligible = canonical.selectableIdentities().map { it.stableKey }.toSet()
         val profiles = db.exerciseDao().allExercises().sortedBy { it.stableKey }.filter {

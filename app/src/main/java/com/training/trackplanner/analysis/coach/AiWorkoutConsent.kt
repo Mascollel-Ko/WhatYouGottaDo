@@ -27,6 +27,9 @@ internal fun AiWorkoutConsentDetails(selection: AiModelSelection, plan: Boolean,
     Text(stringResource(R.string.ai_workout_transfer_method))
     ModelPrivacyInfo(selection)
     Text(stringResource(R.string.ai_workout_transfer_router))
+    if (selection == AiCoachPrivacyPolicy.decartRoute) {
+        Text(stringResource(R.string.ai_workout_transfer_decart_terms))
+    }
     Text(stringResource(R.string.ai_workout_transfer_decline))
     TextButton(onClick = { open(AiCoachPrivacyPolicy.OPENROUTER_PRIVACY) }) {
         Text(stringResource(R.string.ai_coach_privacy))

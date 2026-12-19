@@ -144,6 +144,11 @@ class TrainingViewModel(application: Application) : AndroidViewModel(application
             viewModelScope, application, repository.aiPlan, aiAccount, aiRemote
         )
     }
+    internal val aiProgram by lazy {
+        com.training.trackplanner.analysis.coach.AiProgramController(
+            viewModelScope, application, aiAccount, aiRemote, repository::prepareAiProgram
+        )
+    }
     private val communityDatabase = TrainingDatabase.get(application)
     private val authSessionManager = CloudAuthSessionManager.forApplication(application)
     private val authRepository = CloudAuthRepository(application, sessionManager = authSessionManager)

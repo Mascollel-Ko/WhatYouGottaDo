@@ -130,7 +130,7 @@ internal fun AiCoachEntry(
             selection = state.consentRoute
         )
         AiCoachStage.CheckingAvailability, AiCoachStage.CollectingData, AiCoachStage.RequestingAi, AiCoachStage.PreparingResult ->
-            AiCoachLoading(state.stage, controller::cancel)
+            AiCoachLoading(state.stage, onCancel = controller::cancel)
         else -> Unit
     }
 }
@@ -399,8 +399,8 @@ private fun AiCoachAssessmentSection(title: Int, items: List<String>, tag: Strin
 }
 
 @Composable
-internal fun AiCoachLoading(stage: AiCoachStage, onCancel: () -> Unit) {
-    val title = stringResource(when (stage) {
+internal fun AiCoachLoading(stage: AiCoachStage, stageTitle: String? = null, onCancel: () -> Unit) {
+    val title = stageTitle ?: stringResource(when (stage) {
         AiCoachStage.CheckingAvailability -> R.string.ai_coach_checking
         AiCoachStage.CollectingData -> R.string.ai_coach_collecting
         AiCoachStage.PreparingResult -> R.string.ai_coach_preparing_result

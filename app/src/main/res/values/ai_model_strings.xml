@@ -7,7 +7,7 @@
     <string name="ai_model_missing">선택한 경로를 목록에서 확인할 수 없습니다. 새로고침하거나 새 모델을 선택하세요.</string>
     <string name="ai_model_refresh">목록 새로고침</string>
     <string name="ai_model_partial">일부 제공자 목록을 조회하지 못했습니다.</string>
-    <string name="ai_model_no_routes">현재 엄격한 개인정보 보호 조건을 충족하는 무료 모델이 없습니다. 운동 기록을 보내지 않았습니다. 이용 가능한 경로가 생기면 다시 시도해 주세요.</string>
+    <string name="ai_model_no_routes">현재 비학습 정책 및 검증된 무료 경로 조건을 충족하는 모델이 없습니다. 운동 기록을 보내지 않았습니다.</string>
     <string name="ai_model_automatic">자동 선택(OpenRouter Free)</string>
     <string name="ai_model_result_route">사용한 모델 %1$s · %2$s</string>
     <string name="ai_model_checks">합성 데이터 시험</string>
@@ -61,11 +61,22 @@
     <string name="ai_request_consideration_rejected">요청사항에서 연락처·식별정보로 보이는 내용 또는 허용하지 않는 문자를 빼고 다시 요청해 주세요.</string>
     <string name="ai_workout_transfer_consideration">이 요청을 위해 직접 작성한 운동 조건이나 선호사항도 입력한 경우 함께 전송합니다.</string>
     <string name="ai_workout_transfer_method">동의 후 요청 버튼을 누를 때마다 기기에서 미국 OpenRouter API로 암호화 전송합니다. 요약에서 이름을 빼더라도 OpenRouter는 요청을 계정과 연결할 수 있습니다.</string>
-    <string name="ai_workout_transfer_router">OpenRouter는 요청 메타데이터를 저장합니다. 요청 본문 보존은 계정 설정 및 서비스 정책에 따릅니다.</string>
+    <string name="ai_workout_transfer_router">OpenRouter는 요청 메타데이터를 저장합니다. 선택적 입출력 저장 및 외부 전달에는 계정과 워크스페이스 설정이 적용됩니다. 제공자 정책은 별도입니다.</string>
     <string name="ai_workout_transfer_decline">거부하면 이 경로에서 AI 평가나 계획 조율을 사용할 수 없습니다. 동의는 AI 계정 옵션 및 계획 조율 화면에서 철회할 수 있습니다. 철회 후 새 전송이 중단됩니다.</string>
     <string name="ai_workout_transfer_adult">만 18세 이상이며 거주지에서 이 서비스 이용에 동의할 수 있습니다.</string>
     <string name="ai_workout_transfer_router_settings">OpenRouter 개인정보 설정</string>
     <string name="ai_workout_transfer_contact">제공자 개인정보 문의 %1$s</string>
     <string name="ai_workout_transfer_retention_as_needed">%1$s는 서비스 운영·보안·개선과 법적 의무에 필요한 기간 동안 보존할 수 있습니다. 일률적인 보존 일수는 공개하지 않습니다.</string>
     <string name="ai_model_workout_required">실제 운동 데이터를 처리할 수 있는 무료 모델을 선택해 주세요.</string>
+    <string name="ai_workout_transfer_decart_terms">Decart API 약관상 입력 내용은 기밀로 취급되지 않습니다. 허용된 일반 운동 기록만 전송하며 건강정보는 입력하지 마세요. 법이 허용하는 범위에서 Decart는 이 앱 및 생성된 제안에 책임을 지지 않습니다.</string>
+    <string name="ai_program_title">AI로 프로그램 개선</string>
+    <string name="ai_program_improve">기존 프로그램 개선</string>
+    <string name="ai_program_alternatives">여러 대안 만들기 (최대 3개)</string>
+    <string name="ai_program_rebuild">전체 프로그램 재구성</string>
+    <string name="ai_program_start">AI 요청</string>
+    <string name="ai_program_collecting">프로그램 및 운동 기록 취합 중</string>
+    <string name="ai_program_requesting">AI가 프로그램을 검토 중</string>
+    <string name="ai_program_validating">AI 수정안 검증 중</string>
+    <string name="ai_program_comparing">프로그램 비교 및 재평가 중</string>
+    <string name="ai_program_consent">이번 요청은 저장 전 프로그램 초안, 생성 조건, 운동 카탈로그 및 허용된 운동 기록을 지정한 제공자에게 전송합니다. 프로그램 변경은 따로 승인합니다.</string>
 </resources>
