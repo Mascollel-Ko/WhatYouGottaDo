@@ -2433,7 +2433,7 @@
       "evidenceProfile": ["PRODUCT_POLICY", "ENGINEERING_HEURISTIC"],
       "canonicalDocument": "insight/AI_PLAN_ADJUSTMENT.md",
       "implementedFromAppVersion": "UNRELEASED_AI_PLAN_ADJUSTMENT",
-      "lastAuditedCommit": "24a6e45d0272b76b996cfc01904751c25bf90538",
+      "lastAuditedCommit": "b3371081360e54a09326421605af7296cd994f73",
       "sourceAnchors": [
         "app/src/main/java/com/training/trackplanner/data/AiPlanStore.kt",
         "app/src/main/java/com/training/trackplanner/data/AiProgramDraft.kt",
@@ -2472,7 +2472,7 @@
       ],
       "canonicalDocument": "insight/AI_COACH_OPENROUTER.md",
       "implementedFromAppVersion": "v0.5.1.5",
-      "lastAuditedCommit": "24a6e45d0272b76b996cfc01904751c25bf90538",
+      "lastAuditedCommit": "b3371081360e54a09326421605af7296cd994f73",
       "sourceAnchors": [
         "app/src/main/java/com/training/trackplanner/analysis/coach/AiCoachController.kt",
         "app/src/main/java/com/training/trackplanner/analysis/coach/AiCoachOAuth.kt",

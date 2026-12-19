@@ -97,3 +97,18 @@ OpenRouter 응답 캐시 비활성화 헤더를 보냈다. 복수안 마지막 �
 ## 사용자 추가 운동 메타데이터
 
 달력 조율 및 B-Coach는 편집기에 저장된 사용자 운동의 근육 역할, 기록 지표, 동작 및 배드민턴 분류를 같은 카탈로그 별칭으로 참조한다. 중량/반복·시간 기준은 저장한 기록 지표를 반영한다. AI 코칭은 보존된 근거에 등장하는 사용자 운동에 동일한 분류를 연결한다. 계획의 과거 근거와 카탈로그는 별칭 대응표로 연결한다. 미등록 값, 사용자 운동명과 로컬 ID, 설명 및 메모는 전송하지 않는다. 사용자 편집 분류는 정본 목적별 계수나 코어 분류를 신설하지 않으며 B-Coach의 기존 운동 자격 확인을 유지한다.
+
+추가 운동의 저장→달력·프로그램 카탈로그→AI 전달 데이터 경로를 Room으로 검증했다. 햄스트링 주동근, 감속 보조, 중량·반복 지표를 읽고 모델 명령의 별칭으로 정확한 로컬 운동을 찾았다. 사용자 정의 운동명, 실제 ID, 설명 및 허용하지 않은 자유입력 문구가 두 가지 전송 형식에 포함되지 않는 것을 확인했다.
+
+동일 형식의 합성 카탈로그에 추가 운동 한 개를 넣어 무료 GLM 실험을 실행했다. HTTP 200, 입력 49,150토큰, 출력 558토큰, 33.141초, 비용 $0, BYOK=false였다. 모델은 별칭에 연결된 햄스트링·감속·중량/반복을 식별하고 사용자 분류와 정본 점수를 구분했다. 원본 유지 요청에 따라 NO_CHANGE를 반환했다. 이 검증에는 손으로 추가한 합성 카탈로그 항목을 사용했고 앱에서 저장된 실제 운동 메타데이터의 직렬화는 별도의 Room 테스트로 검사했다. 전체 실제 성공 요청 8건의 응답 비용 합계는 $0이었다.
+
+사용자 추가 운동 반영 앱 커밋은 b3371081360e54a09326421605af7296cd994f73이다. 로컬 초점 테스트 84건과 320dp/130% Android 에뮬레이터 테스트 10건이 실패·오류·생략 없이 성공했다.
+
+### GitHub 검증 및 설치 파일
+
+- 호환성 목록을 갱신한 중간 앱 커밋 7fd2deb914a9fe73cb34f3ba4974e9d5f9e182cc의 전체 CI와 두 APK 생성을 확인했다. [중간 CI](https://github.com/Mascollel-Ko/WhatYouGottaDo/actions/runs/50511383465)
+- 사용자 추가 운동을 포함한 앱 커밋 b3371081360e54a09326421605af7296cd994f73에서 자동 테스트 450개 스위트의 3,001건 중 2,976건 성공, 실패·오류 0건, 기존 비공개 자료에 의존하는 25건 생략을 확인했다. [최신 테스트 결과](https://github.com/Mascollel-Ko/WhatYouGottaDo/actions/runs/50512536192/artifacts/17320167022)
+- [Debug APK](https://github.com/Mascollel-Ko/WhatYouGottaDo/actions/runs/50512536192/artifacts/17320620110)의 SHA-256은 `D324ACE599CAF97F4F2E4E3F5A2EA6C7DB4290C4EEA0DE41700AC3C858C4538A`다.
+- [Performance APK](https://github.com/Mascollel-Ko/WhatYouGottaDo/actions/runs/50512536192/artifacts/17319997754)의 SHA-256은 `94979ECA4F59319D25BDC7B43AACD4B3DA244B18BF78F89D50A4CDCD259618F1`이다. 두 APK를 내려받아 동일 CI 서명과 패키지, Performance의 디버깅 비활성화를 확인했다.
+- 최신 CI는 전체 성공했다. Release Kotlin 컴파일, Debug APK 서명 검증, 최적화 Performance APK 조립 및 업로드를 완료했다. [최종 CI](https://github.com/Mascollel-Ko/WhatYouGottaDo/actions/runs/50512536192)
+- 사용자 실기기 검증 범위는 운동 편집기에 추가한 운동이 들어간 기록 평가, 기존 OpenRouter 계정의 무료량 및 변경된 동의, B-Coach 초안 선택 및 재열기다. 현 작업의 Android 화면 검증은 에뮬레이터에서 모의 API를 사용했다. 실험에는 개인 운동 기록을 전송하지 않았다. main 병합은 보류한다.

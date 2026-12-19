@@ -7,7 +7,7 @@
 | Status | `ACTIVE` |
 | Implementation status | `PARTIALLY_IMPLEMENTED` |
 | Implemented from app version | `v0.5.1.5` |
-| Last audited commit | `24a6e45d0272b76b996cfc01904751c25bf90538` |
+| Last audited commit | `b3371081360e54a09326421605af7296cd994f73` |
 | Evidence profile | `PRODUCT_POLICY`, `ENGINEERING_HEURISTIC` |
 | Supersedes | 없음 |
 
