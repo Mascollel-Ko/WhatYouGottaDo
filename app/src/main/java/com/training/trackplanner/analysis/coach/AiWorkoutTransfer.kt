@@ -1,11 +1,13 @@
 package com.training.trackplanner.analysis.coach
 
+import com.google.gson.Gson
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonPrimitive
 import com.training.trackplanner.analysis.badminton.BadmintonObjective
 import com.training.trackplanner.analysis.insight.insightDate
+import com.training.trackplanner.data.AiCustomExerciseEvidence
 import com.training.trackplanner.data.AiPlanAnswer
 import java.time.LocalDate
 import java.time.YearMonth
@@ -18,13 +20,16 @@ internal object AiWorkoutTransfer {
 The request uses a fictional calendar anchored to the weekday of the local cutoff. Dates, intervals and weekdays
 are consistent within the request. In the visible explanation use relative phrases such as "last week" or write
 an exact date as YYYY-MM-DD so the app can restore it. Copy exact dates from future.days into date and toDate.
+When present, customMetadata and customExerciseMetadata are user-entered exercise classifications. Resolve
+them by the supplied alias. Use history.customExerciseCatalogRefs to match history and catalog aliases. They do not certify canonical sport transfer, core classification, or performance.
 This projection contains exercise and training workload data. It omits health check-ins, fatigue and tissue scores,
 and bodyweight-derived indices. Use observed training load and RPE and leave those omitted measures unassessed.
 """
     private val historyFields = setOf(
         "schemaVersion", "summaryEngineVersion", "metricDefinitionVersion", "cutoff", "level", "scope",
         "context", "periods", "exposure", "metricDictionary", "metricQuality", "weekly", "daily",
-        "personalBaseline", "evidence", "availability", "strengthEstimates", "badminton", "plan", "omissions"
+        "personalBaseline", "evidence", "availability", "strengthEstimates", "badminton", "plan", "omissions",
+        "customExerciseCatalogRefs"
     )
     private val planFields = setOf(
         "contractVersion", "requestId", "goal", "secondaryGoals", "focus", "asOfLocalDate", "referenceWindow",
@@ -46,10 +51,23 @@ and bodyweight-derived indices. Use observed training load and RPE and leave tho
         "dailycheckin", "localobservations", "healthconnect", "symptoms", "injury", "medicalhistory", "diagnosis"
     )
 
-    fun coach(json: String): Request {
+    fun coach(json: String, custom: Map<String, AiCustomExerciseEvidence> = emptyMap()): Request {
         val root = jsonObject(json) ?: rejected()
         val axis = Axis(root.text("cutoff")?.let(::insightDate) ?: rejected())
-        return Request(axis.encode(history(root)).toString(), axis)
+        val projection = axis.encode(history(root)).asJsonObject
+        if (custom.isNotEmpty()) {
+            val references = exerciseReferences(projection)
+            val metadata = JsonObject()
+            val gson = Gson()
+            for ((alias, details) in custom) {
+                if (alias !in references) continue
+                metadata.add(alias, gson.toJsonTree(details))
+                projection.add("customExerciseMetadata", metadata)
+                if (projection.toString().toByteArray(Charsets.UTF_8).size > 48_000) metadata.remove(alias)
+            }
+            if (metadata.size() == 0) projection.remove("customExerciseMetadata")
+        }
+        return Request(projection.toString(), axis)
     }
 
     fun plan(json: String): Request {
@@ -72,6 +90,16 @@ and bodyweight-derived indices. Use observed training load and RPE and leave tho
         root.obj("history")?.let { root.add("history", history(it)) }
         root.addProperty("transferProfile", VERSION)
         return Request(axis.encode(root).toString(), axis)
+    }
+
+    internal fun exerciseReferences(root: JsonElement): Set<String> = buildSet {
+        fun visit(node: JsonElement) {
+            if (node.isJsonObject) {
+                node.asJsonObject.text("exercise")?.let(::add)
+                node.asJsonObject.entrySet().forEach { visit(it.value) }
+            } else if (node.isJsonArray) node.asJsonArray.forEach(::visit)
+        }
+        visit(root)
     }
 
     private fun history(root: JsonObject): JsonObject {

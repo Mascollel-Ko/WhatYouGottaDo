@@ -54,7 +54,7 @@
     <string name="ai_model_plan_consent">OpenRouter, Inc. and %1$s receive your workout summary, the next 28 days of plans and the exercise catalog to suggest changes. Applying changes requires separate approval.</string>
     <string name="ai_model_trial_only">Provider trial terms · synthetic tests only</string>
     <string name="ai_model_terms">Provider terms of use</string>
-    <string name="ai_workout_transfer_contents">Shared workout data includes goals, exercise types, sets, reps, recorded loads, duration, RPE, frequency, and performance trends. Shifted dates preserve weekdays and intervals.</string>
+    <string name="ai_workout_transfer_contents">Shared workout data includes goals, exercise types, sets, reps, recorded loads, duration, RPE, frequency, and performance trends. For custom exercises, saved classifications and recording units are linked by aliases. Shifted dates preserve weekdays and intervals.</string>
     <string name="ai_workout_transfer_excludes">The workout body excludes names, emails, account and device IDs, notes, actual dates, body weight, sleep, symptoms and medical data, and fatigue and tissue scores.</string>
     <string name="ai_request_consideration_label">What should the AI consider? (optional)</string>
     <string name="ai_request_consideration_privacy">Your text is sent to OpenRouter and the model provider when you request. Use up to %1$d characters and leave out names, contact details, and health information.</string>

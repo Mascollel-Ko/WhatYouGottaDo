@@ -24,7 +24,8 @@ private const val JOURNAL = "local.ai-plan.journal.v2."
 internal class AiPlanConflict : IllegalStateException()
 internal data class AiPlanGoals(val primary: String?, val secondary: List<String>)
 internal data class AiPlanCapture(
-    val data: AiPlanData, val history: String?, val goals: AiPlanGoals, val focus: AiCoachScope
+    val data: AiPlanData, val history: String?, val goals: AiPlanGoals, val focus: AiCoachScope,
+    val customHistoryAliases: Map<String, String> = emptyMap()
 )
 
 private data class AiPlanJournal(
@@ -40,6 +41,7 @@ internal class AiPlanStore(
     private val canonical: CanonicalExerciseMetadataRepository,
     private val strength: StrengthPerformanceRegistry,
     private val sourceIdentity: WorkoutSourceIdentityProvider,
+    private val runtimeMetadata: suspend (List<Exercise>) -> RuntimeExerciseMetadataCatalog,
     private val history: suspend (AiInsightRequest) -> AiInsightSnapshot
 ) {
     private val workout = db.workoutDao()
@@ -56,13 +58,14 @@ internal class AiPlanStore(
         db.withTransaction {
             val data = read(window)
             val request = focus.request(now, window.zone)
+            val snapshot = history(request)
             val summary = try {
-                history(request).toCoachInput(request).payload.json
+                snapshot.toCoachInput(request).payload.json
             } catch (failure: AiCoachFailure) {
                 if (failure.error != AiCoachError.NoRecords) throw failure
                 null
             }
-            AiPlanCapture(data, summary, goals(), focus)
+            AiPlanCapture(data, summary, goals(), focus, snapshot.customExerciseAliases())
         }
     }
 
@@ -72,13 +75,14 @@ internal class AiPlanStore(
                 val data = read(window, keys, includeFuture = false)
                 val focus = AiCoachScope.OVERALL
                 val request = focus.request(now, window.zone)
+                val snapshot = history(request)
                 val summary = try {
-                    history(request).toCoachInput(request).payload.json
+                    snapshot.toCoachInput(request).payload.json
                 } catch (failure: AiCoachFailure) {
                     if (failure.error != AiCoachError.NoRecords) throw failure
                     null
                 }
-                AiPlanCapture(data, summary, goals(), focus)
+                AiPlanCapture(data, summary, goals(), focus, snapshot.customExerciseAliases())
             }
         }
 
@@ -102,21 +106,36 @@ internal class AiPlanStore(
         val keys = records.map { it.entry.exerciseStableKey }.toSet() + extraKeys
         val resolver = canonical.muscleRoleResolver().withUserOverrides(db.exerciseMetadataUserOverrideDao().all())
         val eligible = canonical.selectableIdentities().map { it.stableKey }.toSet()
-        val profiles = db.exerciseDao().allExercises().sortedBy { it.stableKey }.filter {
+        val exercises = db.exerciseDao().allExercises()
+        val customExercises = exercises.filter { it.isCustom && (it.isActive && it.archivedAt == null || it.stableKey in keys) }
+        val runtime = if (customExercises.isEmpty()) RuntimeExerciseMetadataCatalog.EMPTY else runtimeMetadata(customExercises)
+        val profiles = exercises.sortedBy { it.stableKey }.filter {
             it.stableKey in keys || it.isActive && it.archivedAt == null && (it.isCustom || it.stableKey in eligible)
         }.mapIndexed { index, item ->
             val key = item.stableKey
             val approved = if (item.isCustom) null else canonical.identity(key)?.exerciseName
             val dual = key == "split_stance_contralateral_cable_row_dumbbell_press"
+            val custom = runtime.resolve(item)?.let { AiCustomExerciseDetails.from(item, it) }
+            val metric = custom?.recordingMetric
+            val loadedMetric = ExerciseMetadataAdapter.progressMetricBehavior(metric.orEmpty()) in setOf(
+                ProgressMetricRuntimeBehavior.LOAD_REPS, ProgressMetricRuntimeBehavior.VOLUME_LOAD,
+                ProgressMetricRuntimeBehavior.ESTIMATED_1RM
+            ) || metric in setOf("DISTANCE_OR_TIME_LOAD", "QUALITY_LOAD_REPS")
             val mode = item.mode
-            val byTime = item.category == "스포츠" || "시간" in mode
-            val byReps = "횟수" in mode || "반복" in mode || "중량" in mode && !byTime
+            val byTime = item.category == "스포츠" || "시간" in mode || metric in setOf(
+                "LOAD_REPS_OR_TIME", "REPS_OR_TIME", "TIME_OR_REPS", "TIME", "TIME_OR_COMPLETION",
+                "TIME_DISTANCE", "TIME_OR_DISTANCE", "DISTANCE_OR_TIME_LOAD", "TIME_DISTANCE_PACE_OR_INTENSITY",
+                "SESSION_DURATION"
+            )
+            val byReps = "횟수" in mode || "반복" in mode || "중량" in mode && !byTime ||
+                loadedMetric && metric != "DISTANCE_OR_TIME_LOAD" ||
+                metric in setOf("COUNT_ONLY", "REPS_OR_TIME", "TIME_OR_REPS")
             val meaning = strength.directTarget(key)?.loadSemantics
                 ?: strength.proxyLoadings(key).map { it.loadSemantics }.distinct().singleOrNull()
             val load = when {
                 dual -> "DUAL_INDEPENDENT_LOAD_KG"
                 meaning != null -> meaning.name
-                "무게" in mode || "중량" in mode -> "RECORDED_KG_UNSPECIFIED"
+                "무게" in mode || "중량" in mode || loadedMetric -> "RECORDED_KG_UNSPECIFIED"
                 else -> "NO_NUMERIC_LOAD_DECLARED"
             }
             val coreProfile = core.resolve(key)
@@ -127,7 +146,7 @@ internal class AiPlanStore(
                 resolver.lookup(item).relations.map { listOf(it.muscleCode, it.role.name, it.coefficient, it.status.ifBlank { null }) },
                 objectives.relations(key).map { listOf(it.objective.name, it.transferLevel.name) },
                 qualities[key].orEmpty().map { listOf(it.qualityId.name, it.relationLevel.name, it.regionQualifier.name, it.modeQualifier.name) },
-                listOfNotNull(coreProfile?.coreClass?.name, coreProfile?.directTarget?.name))
+                listOfNotNull(coreProfile?.coreClass?.name, coreProfile?.directTarget?.name), custom)
         }
         val allLinks = progression.links()
         val links = allLinks.associateBy { it.entryId }

@@ -33,7 +33,8 @@ internal data class AiPlanExercise(
     val selectable: Boolean, val category: String, val rest: Int,
     val repetitions: Boolean, val seconds: Boolean, val load: String, val dual: Boolean,
     val muscle: List<List<Any?>>, val badminton: List<List<Any?>>,
-    val quality: List<List<Any?>>, val core: List<String>
+    val quality: List<List<Any?>>, val core: List<String>,
+    val custom: AiCustomExerciseDetails? = null
 )
 
 internal data class AiPlanRow(

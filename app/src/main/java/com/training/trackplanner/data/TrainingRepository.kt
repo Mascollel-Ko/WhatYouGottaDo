@@ -673,7 +673,7 @@ class TrainingRepository internal constructor(
     /** On-demand capture of the same authorities used by the analysis screens. */
     internal val aiPlan by lazy {
         AiPlanStore(db, canonicalMetadataRepository, strengthPerformanceRegistry,
-            workoutSourceIdentityProvider, ::aiInsightSnapshot)
+            workoutSourceIdentityProvider, ::resolvedRuntimeMetadataCatalog, ::aiInsightSnapshot)
     }
 
     internal suspend fun aiInsightSnapshot(
@@ -685,7 +685,10 @@ class TrainingRepository internal constructor(
             val workouts = workoutDao.entriesWithSetsUntil(cutoff)
             val knownExercises = exerciseDao.allExercises().associateBy(Exercise::stableKey)
             val exerciseKeys = workouts.map { it.entry.exerciseStableKey }.distinct()
-            val muscleRoles = if (request.includes(AiInsightDomain.STRENGTH)) {
+            val custom = exerciseKeys.mapNotNull(knownExercises::get).filter(Exercise::isCustom)
+            val customRuntime = if (custom.isEmpty()) RuntimeExerciseMetadataCatalog.EMPTY
+                else resolvedRuntimeMetadataCatalog(custom)
+            val muscleRoles = if (request.includes(AiInsightDomain.STRENGTH) || custom.isNotEmpty()) {
                 canonicalMetadataRepository.muscleRoleResolver().withUserOverrides(db.exerciseMetadataUserOverrideDao().all())
             } else null
             AiInsightInput(
@@ -703,6 +706,8 @@ class TrainingRepository internal constructor(
                         roles(CanonicalMuscleRole.SECONDARY), canonicalStrengthTarget = target != null,
                         canonicalBadmintonDrill = badmintonObjectiveCatalog.relations(key).any {
                             it.transferLevel.coefficient > 0.0
+                        }, customMetadata = knownExercises[key]?.takeIf(Exercise::isCustom)?.let { item ->
+                            customRuntime.resolve(item)?.let { AiCustomExerciseDetails.from(item, it) }
                         })
                 },
                 trend = performanceTrendSummaryService.build(today = request.endDate,

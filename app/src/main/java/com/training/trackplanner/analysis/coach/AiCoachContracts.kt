@@ -2,6 +2,7 @@ package com.training.trackplanner.analysis.coach
 
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
+import com.training.trackplanner.data.AiCustomExerciseEvidence
 import com.google.gson.JsonParser
 import com.training.trackplanner.analysis.insight.AiInsightDomain
 import com.training.trackplanner.analysis.insight.AiInsightLevel
@@ -138,7 +139,8 @@ internal class AiCoachFailure(
     val retryAt: Instant? = null
 ) : Exception()
 internal data class AiCoachVerifiedInput(
-    val payload: AiInsightPayload, val hypertrophyGoal: Boolean, val consideration: AiRequestConsideration? = null
+    val payload: AiInsightPayload, val hypertrophyGoal: Boolean, val consideration: AiRequestConsideration? = null,
+    val customExerciseMetadata: Map<String, AiCustomExerciseEvidence> = emptyMap()
 )
 
 internal fun AiInsightSnapshot.toCoachInput(request: AiInsightRequest): AiCoachVerifiedInput {
@@ -150,7 +152,7 @@ internal fun AiInsightSnapshot.toCoachInput(request: AiInsightRequest): AiCoachV
         if (focused) project(compact, standard.maxBytes) else project(standard)
     } else primary
     val ready = projection as? AiInsightProjection.Ready ?: throw AiCoachFailure(AiCoachError.InputRejected)
-    return AiCoachInputPolicy.inspect(ready.payload)
+    return AiCoachInputPolicy.inspect(ready.payload).copy(customExerciseMetadata = customExerciseMetadata())
 }
 
 internal object AiCoachInputPolicy {

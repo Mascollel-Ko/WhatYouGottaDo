@@ -59,7 +59,15 @@ internal object AiPlanWire {
             "referenceWindow" to listOf(window.start.toString(), window.referenceEnd.toString()),
             "applyWindow" to listOf(window.start.toString(), window.end.toString()),
             "intent" to if (data.needsRecommendation) "RECOMMEND_NEW_PLAN" else "ADJUST_EXISTING_PLAN",
-            "history" to capture.history?.let { com.google.gson.JsonParser.parseString(it) },
+            "history" to capture.history?.let { body ->
+                checkNotNull(jsonObject(body)).apply {
+                    val references = AiWorkoutTransfer.exerciseReferences(this)
+                    val links = capture.customHistoryAliases.filterKeys { it in references }.mapNotNull { (alias, key) ->
+                        catalog[key]?.takeIf { it.custom != null }?.let { alias to it.ref }
+                    }.toMap()
+                    if (links.isNotEmpty()) add("customExerciseCatalogRefs", gson.toJsonTree(links))
+                }
+            },
             "catalog" to mapOf(
                 "columns" to listOf("stableKey", "exerciseName", "selectable", "muscle", "badminton", "physicalQuality", "core", "recording"),
                 "muscleColumns" to listOf("muscleGroup", "role", "coefficient", "status"),
@@ -69,6 +77,9 @@ internal object AiPlanWire {
                 "physicalQualityColumns" to listOf("quality", "relationLevel", "region", "mode"),
                 "coreColumns" to listOf("classification", "directTargetIfAny"),
                 "recordingColumns" to listOf("acceptsReps", "acceptsSeconds", "loadMeaning"),
+                "customMetadata" to data.exercises.mapNotNull { profile ->
+                    profile.custom?.let { profile.ref to it }
+                }.toMap().takeIf { it.isNotEmpty() },
                 "rows" to data.exercises.map {
                     listOf(it.ref, it.publicName, it.selectable, it.muscle, it.badminton, it.quality, it.core,
                         listOf(it.repetitions, it.seconds, it.load))

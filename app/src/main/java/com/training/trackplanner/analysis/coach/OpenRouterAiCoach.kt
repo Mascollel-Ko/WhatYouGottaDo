@@ -340,7 +340,7 @@ internal class OpenRouterAiCoach(
         report: (AiCoachEvaluationEvent) -> Unit,
         beforePost: () -> Unit
     ): AiCoachReply {
-        val transfer = if (usesWorkoutTransfer(route)) AiWorkoutTransfer.coach(input.payload.json) else null
+        val transfer = if (usesWorkoutTransfer(route)) AiWorkoutTransfer.coach(input.payload.json, input.customExerciseMetadata) else null
         val instructions = if (transfer == null) prompt else prompt + "\n" + AiWorkoutTransfer.INSTRUCTIONS.trim()
         val (message, model) = completedGeneration(key, route, request(
             route, instructions, transfer?.json ?: input.payload.json, JsonParser.parseString(COACH_SCHEMA).asJsonObject,

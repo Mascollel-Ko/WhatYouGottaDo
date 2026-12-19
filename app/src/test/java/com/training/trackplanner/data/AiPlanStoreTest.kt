@@ -5,6 +5,10 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.training.trackplanner.analysis.coach.AiCoachFailure
 import com.training.trackplanner.analysis.coach.AiPlanWire
+import com.training.trackplanner.analysis.coach.AiCoachScope
+import com.training.trackplanner.analysis.coach.AiWorkoutTransfer
+import com.training.trackplanner.analysis.coach.jsonObject
+import com.training.trackplanner.analysis.coach.toCoachInput
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -396,6 +400,66 @@ class AiPlanStoreTest {
             assertTrue(AiPlanWire.input(twoWeek, "req").contains("ADJUST_EXISTING_PLAN"))
         } finally {
             db.close()
+        }
+    }
+
+    @Test fun customExerciseEditorMetadataReachesPlanProgramAndCoachUnderLocalAliases() = runBlocking {
+        fixture { db, repository, _ ->
+            val draft = repository.exerciseEditorData(null)
+            val privateName = "Private example title"
+            val privateNote = "private free text should stay local"
+            val key = repository.saveExerciseEditor(draft.copy(
+                exercise = draft.exercise.copy(name = privateName, description = privateNote,
+                    movementPattern = MovementPattern.HINGE.name),
+                metadata = draft.metadata.copy(progressMetricType = "LOAD_REPS",
+                    badmintonTransferLevel = "SUPPORTIVE",
+                    badmintonTransferType = MetadataTokenField.parse("DECELERATION|$privateNote"),
+                    badmintonSkillTargets = MetadataTokenField.parse("DECELERATION_CONTROL"),
+                    badmintonPhysicalQualities = MetadataTokenField.parse("LOWER_PULL")),
+                muscleRoles = listOf(UserMuscleRoleCodec.entry("", "HAMSTRINGS", CanonicalMuscleRole.PRIMARY))
+            ))
+            val entry = db.workoutDao().insertEntry(WorkoutEntry(date = today.minusDays(1).toString(),
+                exerciseStableKey = key, exerciseName = privateName, category = draft.exercise.category, completedAt = 1L))
+            db.workoutDao().insertSet(WorkoutSet(entryId = entry, setIndex = 1,
+                reps = 10, weightKg = 20.0, rpe = 7.0, confirmed = true))
+            val now = Instant.parse("2026-12-06T13:00:00Z")
+            val window = AiPlanWindow(today, zone, 4)
+            val capture = repository.aiPlan.capture(window, now)
+            val profile = capture.data.exercises.single { it.key == key }
+            assertTrue(profile.selectable)
+            assertTrue(profile.repetitions)
+            assertEquals("RECORDED_KG_UNSPECIFIED", profile.load)
+            assertEquals(listOf("HAMSTRINGS"), profile.muscle.map { it[0] })
+            assertTrue(profile.badminton.isEmpty())
+            assertEquals(listOf("DECELERATION"), profile.custom?.badmintonTransferRoles)
+
+            val planJson = AiWorkoutTransfer.plan(AiPlanWire.input(capture, "custom-fixture")).json
+            val body = requireNotNull(jsonObject(planJson))
+            val metadata = body.getAsJsonObject("catalog").getAsJsonObject("customMetadata").getAsJsonObject(profile.ref)
+            assertEquals("LOAD_REPS", metadata.get("recordingMetric").asString)
+            val links = body.getAsJsonObject("history").getAsJsonObject("customExerciseCatalogRefs")
+            assertTrue(links.entrySet().any { it.value.asString == profile.ref })
+
+            val commands = listOf(AiPlanCommand("custom", AiPlanType.ADD_EXERCISE, window.start.toString(),
+                null, profile.ref, null, null, null,
+                List(2) { AiPlanSet(10, null, 20.0, null, 60, ProgramLoadState.EXPLICIT_LOAD) }))
+            val preview = preview(capture.data, commands)
+            assertTrue(preview.excluded.toString(), preview.excluded.isEmpty())
+            assertEquals(key, preview.changes.single().after?.entry?.exerciseStableKey)
+
+            val programCapture = repository.aiPlan.captureProgram(window.copy(draftStart = window.start, draftDays = 28),
+                now, emptySet())
+            assertTrue(programCapture.data.rows.isEmpty())
+            assertEquals(profile.custom, programCapture.data.exercises.single { it.key == key }.custom)
+
+            val request = AiCoachScope.OVERALL.request(now, zone)
+            val input = repository.aiInsightSnapshot(request).toCoachInput(request)
+            val coachJson = AiWorkoutTransfer.coach(input.payload.json, input.customExerciseMetadata).json
+            assertTrue(requireNotNull(jsonObject(coachJson)).has("customExerciseMetadata"))
+            for (payload in listOf(planJson, coachJson)) {
+                assertTrue("Saved custom classification missing", "DECELERATION_CONTROL" in payload)
+                assertFalse("Private custom identity was sent", key in payload || privateName in payload || privateNote in payload)
+            }
         }
     }
 
