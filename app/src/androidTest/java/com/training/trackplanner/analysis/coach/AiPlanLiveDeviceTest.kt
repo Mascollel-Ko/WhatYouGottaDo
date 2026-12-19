@@ -157,10 +157,10 @@ class AiPlanLiveDeviceTest {
                 compose.onNodeWithTag("aiCoachConsideration").performScrollTo().performTextInput("평가에서 주간 빈도도 살펴봐 주세요.")
             }
             compose.onNodeWithTag("aiCoachPlan").performScrollTo().performClick()
+            if (!emptyPlan) compose.onNodeWithText("분석 관점 · 근력운동 중심").performScrollTo().assertIsDisplayed()
             if (!live && !emptyPlan) {
                 compose.onNodeWithTag("aiPlanConsideration").performScrollTo().performTextInput("휴식 간격을 넉넉히 잡아 주세요.")
             }
-            if (!emptyPlan) compose.onNodeWithText("분석 관점 · 근력운동 중심").performScrollTo().assertIsDisplayed()
             if (emptyPlan) {
                 compose.onNodeWithText("4주").performClick()
                 compose.waitUntil(10_000) { controller.state.value.recommend == true }
@@ -186,6 +186,8 @@ class AiPlanLiveDeviceTest {
                 compose.onNodeWithTag("aiPlanCalendar-Added").performScrollTo().assertIsDisplayed()
                 compose.onNodeWithTag("aiPlanCalendar-Existing").performScrollTo().assertIsDisplayed()
                 compose.onNodeWithTag("aiPlanCalendar-Removed").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText("사용한 모델 " + fixturePlanModel.model + " · " + fixturePlanModel.providerName)
+                    .performScrollTo().assertIsDisplayed()
                 assertEquals(AiCoachScope.STRENGTH, controller.state.value.focus)
             }
             assertEquals(before, runBlocking { db.workoutDao().allEntriesWithSets() })

@@ -155,7 +155,7 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
                         AiPlanResult(it)
                         val model = state.modelUsed
                         val provider = state.providerUsed
-                        if (model != null && provider != null) {
+                        if (!it.answer.fromRecentHistory && model != null && provider != null) {
                             Text(stringResource(R.string.ai_model_result_route, model, provider),
                                 style = MaterialTheme.typography.bodySmall)
                         }
