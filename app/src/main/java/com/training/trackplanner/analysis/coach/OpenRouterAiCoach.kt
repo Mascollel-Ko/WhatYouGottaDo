@@ -344,7 +344,8 @@ internal class OpenRouterAiCoach(
         val transfer = if (usesWorkoutTransfer(route)) AiWorkoutTransfer.coach(input.payload.json) else null
         val instructions = if (transfer == null) prompt else prompt + "\n" + AiWorkoutTransfer.INSTRUCTIONS.trim()
         val (message, model) = completedGeneration(key, route, request(
-            route, instructions, transfer?.json ?: input.payload.json, JsonParser.parseString(COACH_SCHEMA).asJsonObject
+            route, instructions, transfer?.json ?: input.payload.json, JsonParser.parseString(COACH_SCHEMA).asJsonObject,
+            input.consideration?.message(transfer?.axis)
         ), report, beforePost)
         val content = message.get("content")
         if (content != null && !content.isJsonNull && message.text("content") == null) {
@@ -357,13 +358,14 @@ internal class OpenRouterAiCoach(
 
     internal suspend fun plan(
         key: String, route: AiCoachRoute, user: String, requestId: String, prompt: String, responseFormat: JsonObject,
+        consideration: AiRequestConsideration? = null,
         beforePost: () -> Unit
     ): AiPlanAnswer {
         val transfer = if (usesWorkoutTransfer(route)) AiWorkoutTransfer.plan(user) else null
         val instructions = if (transfer == null) prompt else prompt + "\n" + AiWorkoutTransfer.INSTRUCTIONS.trim()
         val schema = responseFormat.obj("json_schema")?.obj("schema")
             ?: throw AiCoachFailure(AiCoachError.InputRejected)
-        val body = request(route, instructions, transfer?.json ?: user, schema)
+        val body = request(route, instructions, transfer?.json ?: user, schema, consideration?.message(transfer?.axis))
         val (message, _) = completedGeneration(key, route, body, {}, beforePost)
         val content = message.text("content")?.takeIf { it.isNotBlank() } ?: throw AiCoachFailure(AiCoachError.AnswerEmpty)
         val answer = AiPlanWire.answer(content, requestId)
@@ -491,10 +493,17 @@ internal class OpenRouterAiCoach(
         ) throw AiCoachFailure(AiCoachError.BillingUnverified)
     }
 
-    private fun request(route: AiCoachRoute, system: String, user: String, schema: JsonObject) =
-        messageRequest(route, "$system\nReturn one JSON object conforming to this schema: $schema", user, schema)
+    private fun request(
+        route: AiCoachRoute, system: String, user: String, schema: JsonObject, consideration: String? = null
+    ): JsonObject {
+        val instructions = if (consideration == null) system else system + "\n" + AiRequestConsideration.INSTRUCTIONS
+        return messageRequest(route, "$instructions\nReturn one JSON object conforming to this schema: $schema",
+            user, schema, consideration)
+    }
 
-    private fun messageRequest(route: AiCoachRoute, system: String, user: String, schema: JsonObject?) = JsonObject().apply {
+    private fun messageRequest(
+        route: AiCoachRoute, system: String, user: String, schema: JsonObject?, consideration: String? = null
+    ) = JsonObject().apply {
         addProperty("model", route.model)
         addProperty("stream", false)
         if (route.temperature) addProperty("temperature", 0.2)
@@ -523,7 +532,12 @@ internal class OpenRouterAiCoach(
             } else addProperty("type", "json_object")
         })
         add("messages", JsonArray().apply {
-            for ((role, content) in listOf("system" to system, "user" to user)) {
+            val messages = buildList {
+                add("system" to system)
+                add("user" to user)
+                consideration?.let { add("user" to it) }
+            }
+            for ((role, content) in messages) {
                 add(JsonObject().apply {
                     addProperty("role", role)
                     addProperty("content", content)

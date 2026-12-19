@@ -132,7 +132,7 @@ and bodyweight-derived indices. Use observed training load and RPE and leave tho
         private val delta = ChronoUnit.DAYS.between(localCutoff, publicCutoff)
         private val isoDate = Regex("""\b\d{4}-\d{2}-\d{2}\b""")
         private val displayedDate = Regex(
-            """(?<!\d)(\d{4})\s*년\s*(\d{1,2})\s*월(?:\s*(\d{1,2})\s*일)?|\b\d{4}-\d{2}-\d{2}\b"""
+            """(?<!\d)(\d{4})\s*년\s*(\d{1,2})\s*월(?:\s*(\d{1,2})\s*일)?|(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)"""
         )
         private val dateTime = Regex("""^\d{4}-\d{2}-\d{2}T.*""")
 
@@ -157,6 +157,17 @@ and bodyweight-derived indices. Use observed training load and RPE and leave tho
                 }
             }
             else -> node
+        }
+
+        fun shiftConsideration(text: String): String = displayedDate.replace(text) { match ->
+            val year = match.groups[1]?.value?.toInt()
+            val day = match.groups[3]?.value?.toInt()
+            val date = when {
+                year == null -> insightDate(match.value)
+                day == null -> null
+                else -> runCatching { LocalDate.of(year, match.groupValues[2].toInt(), day) }.getOrNull()
+            }
+            date?.plusDays(delta)?.toString() ?: match.value
         }
 
         fun restore(assessment: AiCoachAssessment): AiCoachAssessment = when (assessment) {

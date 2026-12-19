@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -74,6 +75,8 @@ internal fun AiCoachEntry(
 ) {
     var planning by rememberSaveable { mutableStateOf<AiCoachScope?>(null) }
     val state by controller.state.collectAsState()
+    val consideration by controller.consideration.collectAsState()
+    val focusManager = LocalFocusManager.current
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val korean = locale.language != "en"
@@ -83,7 +86,7 @@ internal fun AiCoachEntry(
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    AiCoachCard(state, { controller.request(korean) }, controller::select, controller::disconnect,
+    AiCoachCard(state, { focusManager.clearFocus(); controller.request(korean) }, controller::select, controller::disconnect,
         controller::withdrawConsent, controller::deleteResult, { openWeb(context, "https://openrouter.ai/settings/keys") },
         controller::cancel, controller::resultDisplayed,
         modelPicker = models?.let { picker -> {
@@ -92,6 +95,10 @@ internal fun AiCoachEntry(
                 onDismissRequired = controller::cancel, onSelectRequired = { controller.request(korean) })
         } },
         onReconnect = { controller.connect(korean) { openWeb(context, it) } },
+        considerationField = {
+            AiRequestConsiderationField(consideration, controller::editConsideration, !state.busy,
+                Modifier.testTag("aiCoachConsideration"))
+        },
         onOpenPlan = plan?.let { planner -> { scope ->
             planner.open(scope)
             planning = scope
@@ -101,7 +108,7 @@ internal fun AiCoachEntry(
         LaunchedEffect(plan, focus) {
             if (plan.state.value.focus != focus) plan.open(focus)
         }
-        AiPlanDialog(plan, controller, models) { plan.cancel(); planning = null }
+        AiPlanDialog(plan, controller, models) { plan.close(); planning = null }
     }
 
     when (state.stage) {
@@ -191,6 +198,7 @@ internal fun AiCoachCard(
     onResultDisplayed: (AiCoachResult) -> Unit = {},
     modelPicker: (@Composable () -> Unit)? = null,
     onReconnect: (() -> Unit)? = null,
+    considerationField: (@Composable () -> Unit)? = null,
     onOpenPlan: ((AiCoachScope) -> Unit)? = null
 ) {
     var chooseDomain by rememberSaveable { mutableStateOf(false) }
@@ -260,6 +268,7 @@ internal fun AiCoachCard(
             if (state.evaluationEvents.isNotEmpty() && !state.busy) TextButton(onClick = { evaluationDetails = true }) {
                 Text(stringResource(R.string.ai_coach_evaluation_diagnostics))
             }
+            considerationField?.invoke()
             Button(
                 onClick = onRequest, enabled = state.ready && !state.busy,
                 modifier = Modifier.fillMaxWidth().testTag("aiCoachRequest")
@@ -513,6 +522,7 @@ internal fun errorLabel(error: AiCoachError): Int = when (error) {
     AiCoachError.ProviderPrivacyPending -> R.string.ai_model_privacy_pending
     AiCoachError.NoRecords -> R.string.ai_coach_error_records
     AiCoachError.InputRejected -> R.string.ai_coach_error_input
+    AiCoachError.RequestConsiderationRejected -> R.string.ai_request_consideration_rejected
     AiCoachError.RateLimit -> R.string.ai_coach_error_rate
     AiCoachError.FreeDailyLimit -> R.string.ai_coach_error_rate_daily
     AiCoachError.FreeMinuteLimit -> R.string.ai_coach_error_rate_minute

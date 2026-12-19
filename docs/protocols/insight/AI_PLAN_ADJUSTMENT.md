@@ -3,7 +3,7 @@
 | 항목 | 값 |
 |---|---|
 | Protocol ID | `AI-PLAN-ADJUSTMENT` |
-| Protocol version | `1.5.0` |
+| Protocol version | `1.6.0` |
 | Status | `DRAFT` |
 | Implementation status | `PARTIALLY_IMPLEMENTED` |
 | Implemented from app version | `UNRELEASED_AI_PLAN_ADJUSTMENT` |
@@ -100,3 +100,5 @@ Room에 생성 프로그램을 적용해 연결된 항목에서 실제 반영과
 1.4.0은 선택 기간에 계획이 비어 있을 때 1·2·4주 신규 추천을 요청하고 같은 승인·되돌리기로 반영한다. 조율과 추천에서 가상 날짜가 들어간 한국어 설명도 실제 날짜로 바꾼다.
 
 1.5.0은 분석 탭으로 계획 제안 입구를 통합하고, 선택한 평가 관점과 날짜별 계획 비교를 연결한다.
+
+1.6.0은 계획을 요청할 때 사용자가 직접 입력한 일정 조건과 운동 선호사항을 같은 요청 안의 별도 사용자 메시지로 보낸다. 적용 날짜, 명령 검증과 승인은 기존 앱 규칙을 따른다. 직접 작성한 요청사항이 있는 경우에는 해당 조건을 해석할 수 있는 AI 응답을 사용한다.

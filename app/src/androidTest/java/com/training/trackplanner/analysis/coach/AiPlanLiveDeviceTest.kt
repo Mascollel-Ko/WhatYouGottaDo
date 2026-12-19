@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.room.Room
@@ -148,7 +149,13 @@ class AiPlanLiveDeviceTest {
             }
             compose.waitUntil(10_000) { oauth.state.value.ready }
             if (!emptyPlan) compose.onNodeWithText("최근 스쿼트를 평가했습니다.").performScrollTo().assertIsDisplayed()
+            if (!live && !emptyPlan) {
+                compose.onNodeWithTag("aiCoachConsideration").performScrollTo().performTextInput("평가에서 주간 빈도도 살펴봐 주세요.")
+            }
             compose.onNodeWithTag("aiCoachPlan").performScrollTo().performClick()
+            if (!live && !emptyPlan) {
+                compose.onNodeWithTag("aiPlanConsideration").performScrollTo().performTextInput("휴식 간격을 넉넉히 잡아 주세요.")
+            }
             if (!emptyPlan) compose.onNodeWithText("분석 관점 · 근력운동 중심").performScrollTo().assertIsDisplayed()
             if (emptyPlan) {
                 compose.onNodeWithText("4주").performClick()
@@ -229,7 +236,14 @@ private class AiPlanFixtureTransport(private val exercise: String) : AiCoachTran
                 val input = checkNotNull(jsonObject(checkNotNull(body).getAsJsonArray("messages")[1].asJsonObject.text("content")!!))
                 val id = input.text("requestId")
                 val emptyPlan = input.text("intent") == "RECOMMEND_NEW_PLAN"
-                if (!emptyPlan) assertEquals("STRENGTH", input.text("focus"))
+                val messages = body.getAsJsonArray("messages")
+                if (emptyPlan) assertEquals(2, messages.size()) else {
+                    assertEquals("STRENGTH", input.text("focus"))
+                    assertEquals("user", messages[2].asJsonObject.text("role"))
+                    val context = jsonObject(checkNotNull(messages[2].asJsonObject.text("content")))
+                    assertEquals("휴식 간격을 넉넉히 잡아 주세요.", context?.text("trainingConsideration"))
+                    assertFalse(body.toString().contains("평가에서 주간 빈도"))
+                }
                 val text = if (emptyPlan) {
                     "{"
                 } else {

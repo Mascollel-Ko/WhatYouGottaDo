@@ -23,6 +23,7 @@ internal fun AiWorkoutConsentDetails(selection: AiModelSelection, plan: Boolean,
     Text(stringResource(if (plan) R.string.ai_model_plan_consent else R.string.ai_model_coach_consent, recipient))
     Text(stringResource(R.string.ai_workout_transfer_contents))
     Text(stringResource(R.string.ai_workout_transfer_excludes))
+    Text(stringResource(R.string.ai_workout_transfer_consideration))
     Text(stringResource(R.string.ai_workout_transfer_method))
     ModelPrivacyInfo(selection)
     Text(stringResource(R.string.ai_workout_transfer_router))

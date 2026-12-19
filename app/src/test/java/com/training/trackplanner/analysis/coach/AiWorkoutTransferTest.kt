@@ -78,6 +78,27 @@ class AiWorkoutTransferTest {
         assertFalse(sent.contains("secret"))
     }
 
+    @Test fun addsExplicitWorkoutGuidanceAsItsOwnUserMessageForBothRequests() = runBlocking {
+        val note = checkNotNull(AiRequestConsideration.fromDraft("  2026년 12월 19일과 2026-12-20엔 운동을 쉬고 싶어요.  "))
+        val expected = "2000-01-08과 2000-01-09엔 운동을 쉬고 싶어요."
+        val input = AiCoachVerifiedInput(AiInsightPayload(history, history.length, 1, "fixture"), false, note)
+        val evaluation = Reply("""{"diagnosis":["기록 확인"],"improvement":["휴식일 반영"]}""")
+        OpenRouterAiCoach(evaluation, selected = { selection }).evaluate("fixture", route, input, "system", {}) {}
+        evaluation.assertConsideration(expected)
+
+        val plan = Reply("""{"requestId":"req","status":"NO_CHANGE","assessment":"운동 기록","proposal":"휴식 유지","commands":[]}""")
+        OpenRouterAiCoach(plan, selected = { selection }).plan("fixture", route, """{"asOfLocalDate":"2026-12-16"}""",
+            "req", "system", checkNotNull(jsonObject("""{"json_schema":{"schema":{"type":"object"}}}""")), note) {}
+        plan.assertConsideration(expected)
+
+        assertEquals(null, AiRequestConsideration.fromDraft(" \n "))
+        for (rejected in listOf("coach@example.test", "010-1234-5678", "sk-or-v1-" + "x".repeat(32),
+            "x".repeat(AiRequestConsideration.MAX_LENGTH + 1))) {
+            val error = runCatching { AiRequestConsideration.fromDraft(rejected) }.exceptionOrNull()
+            assertEquals(AiCoachError.RequestConsiderationRejected, (error as AiCoachFailure).error)
+        }
+    }
+
     @Test fun approvalIsSpecificToTheCostFreeModelRevisionAndTermsBinding() {
         val policy = AiCoachPrivacyPolicy.forRoute(selection)
         assertTrue(policy.allows(selection))
@@ -105,6 +126,7 @@ class AiWorkoutTransferTest {
         assertEquals(AiCoachError.InputRejected, blocked.error)
         assertEquals(null, transport.body)
         val result = remote.evaluate("fixture", route, input, "system", {}) {}
+        assertEquals(2, transport.body?.array("messages")?.size())
         assertEquals(listOf("Training on 2026-12-15"), (result.assessment as AiCoachAssessment.Sections).diagnosis)
         assertFalse(transport.sent().contains("2026"))
         assertFalse(transport.sent().contains("tissue"))
@@ -123,6 +145,16 @@ class AiWorkoutTransferTest {
     private inner class Reply(private val content: String) : AiCoachTransport {
         var body: JsonObject? = null
         fun sent() = checkNotNull(body?.array("messages")?.get(1)?.asJsonObject?.text("content"))
+
+        fun assertConsideration(expected: String) {
+            val messages = checkNotNull(body?.array("messages"))
+            assertEquals(listOf("system", "user", "user"), messages.map { it.asJsonObject.text("role") })
+            val typed = checkNotNull(messages[2].asJsonObject.text("content"))
+            assertEquals(expected, jsonObject(typed)?.text("trainingConsideration"))
+            assertFalse(body.toString().contains("2026"))
+            assertFalse(messages[0].toString().contains(expected))
+            assertFalse(sent().contains(expected))
+        }
 
         override suspend fun request(
             path: String, key: String?, body: JsonObject?, onStatus: (Int) -> Unit, beforePost: () -> Unit

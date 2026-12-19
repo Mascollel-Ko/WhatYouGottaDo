@@ -5,6 +5,7 @@ import com.google.gson.JsonParser
 import com.training.trackplanner.data.AiPlanConflict
 import com.training.trackplanner.data.AiPlanPreview
 import com.training.trackplanner.data.AiPlanRecommendation
+import com.training.trackplanner.data.AiPlanSimulation
 import com.training.trackplanner.data.AiPlanStore
 import com.training.trackplanner.data.AiPlanWindow
 import kotlinx.coroutines.CancellationException
@@ -41,6 +42,8 @@ internal class AiPlanController(
 ) {
     private val mutable = MutableStateFlow(AiPlanViewState())
     val state: StateFlow<AiPlanViewState> = mutable.asStateFlow()
+    private val draft = MutableStateFlow("")
+    val consideration = draft.asStateFlow()
     private var action: Job? = null
 
     fun open(focus: AiCoachScope) {
@@ -74,8 +77,13 @@ internal class AiPlanController(
         }
     }
 
+    fun editConsideration(value: String) {
+        if (!mutable.value.busy && value.length <= AiRequestConsideration.MAX_LENGTH) draft.value = value
+    }
+
     fun request(korean: Boolean, consent: Boolean = false) = start(AiPlanStage.Checking) {
         mutable.update { it.copy(preview = null) }
+        val consideration = AiRequestConsideration.fromDraft(draft.value)
         val key = withContext(Dispatchers.IO) { account.key() }
         if (key == null) {
             mutable.update { it.copy(stage = AiPlanStage.Connect) }
@@ -112,11 +120,11 @@ internal class AiPlanController(
         }
         mutable.update { it.copy(stage = AiPlanStage.Requesting) }
         val answer = try {
-            remote.plan(key, route, payload, requestId, prompt, format) {
+            remote.plan(key, route, payload, requestId, prompt, format, consideration) {
                 if (account.key() != key || !account.hasPlanConsent(selection)) throw AiCoachFailure(AiCoachError.InputRejected)
             }
         } catch (failure: AiCoachFailure) {
-            if (!captured.data.needsRecommendation || failure.error !in setOf(
+            if (consideration != null || !captured.data.needsRecommendation || failure.error !in setOf(
                     AiCoachError.AnswerTruncated, AiCoachError.AnswerEmpty, AiCoachError.AnswerInvalid
                 )) throw failure
             mutable.update { it.copy(stage = AiPlanStage.PreparingResult) }
@@ -128,7 +136,9 @@ internal class AiPlanController(
         }
         mutable.update { it.copy(stage = AiPlanStage.PreparingResult) }
         val preview = withContext(Dispatchers.Default) {
-            AiPlanRecommendation.preview(captured.data, answer, korean)
+            // A history-based draft cannot interpret typed constraints.
+            if (consideration == null) AiPlanRecommendation.preview(captured.data, answer, korean)
+            else AiPlanSimulation.build(captured.data, answer)
         }
         mutable.update { it.copy(stage = AiPlanStage.Idle, preview = preview) }
     }
@@ -137,6 +147,7 @@ internal class AiPlanController(
         val preview = mutable.value.preview?.takeIf { it.changes.isNotEmpty() } ?: return
         start(AiPlanStage.Applying) {
             data.apply(preview, LocalDate.now(), ZoneId.systemDefault())
+            draft.value = ""
             mutable.update { it.copy(stage = AiPlanStage.Applied, preview = null, hasUndo = true) }
             refresh()
         }
@@ -158,6 +169,12 @@ internal class AiPlanController(
                 mutable.update { it.copy(stage = AiPlanStage.Error, error = AiCoachError.Storage) }
             }
         }
+    }
+
+    fun close() {
+        if (mutable.value.stage in setOf(AiPlanStage.Applying, AiPlanStage.Restoring)) return
+        cancel()
+        draft.value = ""
     }
 
     fun cancel() {

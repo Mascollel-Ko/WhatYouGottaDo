@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,8 @@ import java.text.NumberFormat
 @Composable
 internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachController, models: AiModelController?, close: () -> Unit) {
     val state by controller.state.collectAsState()
+    val consideration by controller.consideration.collectAsState()
+    val focusManager = LocalFocusManager.current
     val chosen = models?.state?.collectAsState()?.value?.selection
     val auth by account.state.collectAsState()
     val context = LocalContext.current
@@ -97,6 +100,10 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
                     if (state.recommend == true && state.preview == null) {
                         Text(stringResource(R.string.ai_plan_empty_hint))
                     }
+                    if (state.preview?.changes.isNullOrEmpty() && !state.busy) {
+                        AiRequestConsiderationField(consideration, controller::editConsideration, true,
+                            Modifier.testTag("aiPlanConsideration"))
+                    }
                     if (models != null && state.stage == AiPlanStage.Model) {
                         AiModelPicker(models, auth.connected, !auth.busy, selectionRequired = true,
                             onDismissRequired = controller::cancel, onSelectRequired = { controller.request(korean) })
@@ -111,7 +118,7 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
                                 AiWorkoutAdultCheck(adultConfirmed) { adultConfirmed = it }
                             }
                             Button(
-                                onClick = { controller.request(korean, consent = true) },
+                                onClick = { focusManager.clearFocus(); controller.request(korean, consent = true) },
                                 enabled = selection == null || adultConfirmed,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -160,8 +167,8 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
                         Text(stringResource(R.string.ai_plan_apply))
                     }
                 } else if (!state.busy && state.stage !in setOf(AiPlanStage.Model, AiPlanStage.Consent) &&
-                    (state.preview == null || state.recommend == true)) {
-                    Button(onClick = { controller.request(korean) }, enabled = !auth.busy &&
+                    state.preview?.changes.isNullOrEmpty()) {
+                    Button(onClick = { focusManager.clearFocus(); controller.request(korean) }, enabled = !auth.busy &&
                         (state.stage != AiPlanStage.Connect || auth.connected), modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(if (state.recommend == true) R.string.ai_plan_recommend else R.string.ai_plan_evaluate))
                     }

@@ -54,6 +54,10 @@
     <string name="ai_model_terms">Provider terms of use</string>
     <string name="ai_workout_transfer_contents">Shared workout data includes goals, exercise types, sets, reps, recorded loads, duration, RPE, frequency, and performance trends. Shifted dates preserve weekdays and intervals.</string>
     <string name="ai_workout_transfer_excludes">The workout body excludes names, emails, account and device IDs, notes, actual dates, body weight, sleep, symptoms and medical data, and fatigue and tissue scores.</string>
+    <string name="ai_request_consideration_label">What should the AI consider? (optional)</string>
+    <string name="ai_request_consideration_privacy">Your text is sent to OpenRouter and the model provider when you request. Use up to %1$d characters and leave out names, contact details, and health information.</string>
+    <string name="ai_request_consideration_rejected">Remove contact details, identifiers, or unsupported characters from your request, then try again.</string>
+    <string name="ai_workout_transfer_consideration">Training constraints or preferences you type for this request are also sent when provided.</string>
     <string name="ai_workout_transfer_method">After consent, each request sends data over an encrypted connection from your device to the US OpenRouter API. OpenRouter can associate the request with your account.</string>
     <string name="ai_workout_transfer_router">OpenRouter stores request metadata. Content retention follows your account settings and its service policy.</string>
     <string name="ai_workout_transfer_decline">Declining disables AI coaching or plan adjustments on this route. Withdraw consent in AI account options or the plan dialog to stop further transfers.</string>

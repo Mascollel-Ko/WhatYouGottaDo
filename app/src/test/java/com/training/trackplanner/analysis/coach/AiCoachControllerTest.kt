@@ -207,6 +207,8 @@ class AiCoachControllerTest {
                 report: (AiCoachEvaluationEvent) -> Unit, beforePost: () -> Unit
             ): AiCoachReply {
                 beforePost()
+                assertEquals("최근 훈련 빈도를 중심으로 평가해 주세요.",
+                    jsonObject(checkNotNull(input.consideration).message(null))?.text("trainingConsideration"))
                 postStarted.complete(Unit)
                 completePost.await()
                 return AiCoachReply(AiCoachAssessment.Sections(listOf("Synthetic diagnosis"), listOf("Synthetic improvement")), route.model, route.providerName)
@@ -229,6 +231,7 @@ class AiCoachControllerTest {
             withTimeout(10_000) {
                 controller.state.first { it.ready }
                 controller.select(AiCoachScope.STRENGTH)
+                controller.editConsideration("최근 훈련 빈도를 중심으로 평가해 주세요.")
                 assertEquals(0, captures)
                 controller.request(true)
                 controller.state.first { it.stage == AiCoachStage.ConsentRequired }
@@ -248,6 +251,8 @@ class AiCoachControllerTest {
                 val completed = controller.state.first { it.stage == AiCoachStage.Completed }
                 assertEquals(coachInput().payload.payloadFingerprint, completed.result?.fingerprint)
                 assertFalse(completed.stale)
+                assertEquals("", controller.consideration.value)
+                assertFalse(dir.resolve("result").readText().contains("최근 훈련 빈도를"))
                 assertTrue(completed.evaluationEvents.any {
                     it.step == AiCoachEvaluationStep.SummaryReady && it.bytes == coachInput().payload.utf8Bytes
                 })

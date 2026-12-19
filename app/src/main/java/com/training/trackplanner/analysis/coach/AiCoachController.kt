@@ -53,6 +53,8 @@ internal class AiCoachController(
 ) {
     private val mutable = MutableStateFlow(AiCoachState())
     val state = mutable.asStateFlow()
+    private val draft = MutableStateFlow("")
+    val consideration = draft.asStateFlow()
     private var task: Job? = null
     private var session: AiCoachOAuth? = null
     @Volatile private var ticket = 0L
@@ -122,6 +124,10 @@ internal class AiCoachController(
         if (!mutable.value.busy) mutable.update { it.copy(scope = assessment) }
     }
 
+    fun editConsideration(value: String) {
+        if (!mutable.value.busy && value.length <= AiRequestConsideration.MAX_LENGTH) draft.value = value
+    }
+
     fun request(korean: Boolean) {
         if (!mutable.value.ready || mutable.value.busy) return
         evaluate(korean, consent = false)
@@ -134,6 +140,7 @@ internal class AiCoachController(
     private fun evaluate(korean: Boolean, consent: Boolean) {
         val assessment = mutable.value.scope
         start(AiCoachStage.CheckingAvailability) { thisTicket ->
+            val consideration = AiRequestConsideration.fromDraft(draft.value)
             val key = withContext(Dispatchers.IO) { store.key() }
             if (key == null) {
                 mutable.update { it.copy(connected = false, freeUsage = null, stage = AiCoachStage.AccountConnectionRequired) }
@@ -162,7 +169,7 @@ internal class AiCoachController(
             val instructions = withContext(Dispatchers.IO) { prompt(assessment, korean, input.hypertrophyGoal) }
             checkTicket(thisTicket)
             advance(AiCoachStage.RequestingAi)
-            val reply = remote.evaluate(key, route, input, instructions, ::report) {
+            val reply = remote.evaluate(key, route, input.copy(consideration = consideration), instructions, ::report) {
                 checkTicket(thisTicket)
                 if (!store.hasConsent(selection) || store.key() != key) throw AiCoachFailure(AiCoachError.InputRejected)
                 report(AiCoachEvaluationEvent(AiCoachEvaluationStep.RequestStarted))
@@ -186,6 +193,7 @@ internal class AiCoachController(
             }
             checkTicket(thisTicket)
             report(AiCoachEvaluationEvent(AiCoachEvaluationStep.ResultSaved))
+            draft.value = ""
             mutable.update { it.copy(stage = AiCoachStage.Completed, result = result, stale = stale(result)) }
         }
     }

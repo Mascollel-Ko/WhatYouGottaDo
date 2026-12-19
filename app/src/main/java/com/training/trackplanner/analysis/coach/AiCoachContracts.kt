@@ -33,7 +33,7 @@ internal enum class AiCoachStage {
 
 internal enum class AiCoachError {
     Account, FreeUnavailable, ModelRetired, ModelContext, ModelSelectionRequired, ModelJsonUnsupported, FreeAccountRequired, PrivacyUnavailable, ProviderPrivacyPending,
-    NoRecords, InputRejected, RateLimit, FreeDailyLimit, FreeMinuteLimit, ProviderBusy, ProviderSharedLimit, TokenMinuteLimit,
+    NoRecords, InputRejected, RequestConsiderationRejected, RateLimit, FreeDailyLimit, FreeMinuteLimit, ProviderBusy, ProviderSharedLimit, TokenMinuteLimit,
     Network, ServiceHttp, ServiceError, InvalidResponse, RouteMismatch, BillingUnverified,
     AnswerTruncated, AnswerIncomplete, AnswerEmpty, AnswerInvalid, ResultStorage, Storage,
     AuthBrowser, AuthCallback, AuthReturn, AuthNetwork, AuthRequest, AuthExchange, AuthCodeRejected, AuthExpired,
@@ -137,7 +137,9 @@ internal class AiCoachFailure(
     val networkCause: AiCoachNetworkCause? = null,
     val retryAt: Instant? = null
 ) : Exception()
-internal data class AiCoachVerifiedInput(val payload: AiInsightPayload, val hypertrophyGoal: Boolean)
+internal data class AiCoachVerifiedInput(
+    val payload: AiInsightPayload, val hypertrophyGoal: Boolean, val consideration: AiRequestConsideration? = null
+)
 
 internal fun AiInsightSnapshot.toCoachInput(request: AiInsightRequest): AiCoachVerifiedInput {
     val standard = AiInsightLevel.STANDARD
