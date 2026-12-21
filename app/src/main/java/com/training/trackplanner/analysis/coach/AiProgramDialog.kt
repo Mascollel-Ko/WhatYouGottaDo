@@ -13,6 +13,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -40,7 +43,12 @@ internal fun AiProgramDialog(
     val korean = LocalConfiguration.current.locales[0].language != "en"
     val focus = LocalFocusManager.current
     LaunchedEffect(account) { account.refresh() }
-    LaunchedEffect(service.choice.chat, service.choice.current?.slot) { controller.clearServiceFailure() }
+    val route = service.choice.chat to service.choice.current?.slot
+    var previousRoute by remember(controller) { mutableStateOf(route) }
+    LaunchedEffect(route) {
+        if (route != previousRoute) controller.clearServiceFailure()
+        previousRoute = route
+    }
     fun requestEvaluation(consent: Boolean = false) =
         controller.request(original, request, previous, korean, consent)
 
@@ -52,13 +60,20 @@ internal fun AiProgramDialog(
             AiProgramStage.Validating -> R.string.ai_program_validating
             else -> R.string.ai_program_comparing
         })
-        AiCoachLoading(AiCoachStage.RequestingAi, label, close)
+        AiCoachLoading(AiCoachStage.RequestingAi, label, onHide = close, onCancel = {
+            controller.cancel()
+            close()
+        })
         return
     }
     if (state.stage == AiProgramStage.Consent) {
         val selection = checkNotNull(state.consentRoute)
         val checks = rememberWorkoutConsent(selection)
-        AlertDialog(onDismissRequest = close, title = { Text(stringResource(R.string.ai_coach_consent_title)) },
+        fun decline() {
+            controller.cancel()
+            close()
+        }
+        AlertDialog(onDismissRequest = ::decline, title = { Text(stringResource(R.string.ai_coach_consent_title)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AiWorkoutConsentDetails(selection, R.string.ai_program_consent) { openWeb(context, it) }
@@ -68,7 +83,7 @@ internal fun AiProgramDialog(
             confirmButton = {
                 TextButton(enabled = checks.ready, onClick = { requestEvaluation(true) }) { Text(stringResource(R.string.ai_coach_agree)) }
             },
-            dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.ai_coach_cancel)) } })
+            dismissButton = { TextButton(onClick = ::decline) { Text(stringResource(R.string.ai_coach_cancel)) } })
         return
     }
     val review = state.review
@@ -79,7 +94,8 @@ internal fun AiProgramDialog(
             selectedCandidateId = state.selectedId,
             candidateForReview = { id -> review.candidates.firstOrNull { it.id == id }?.skeleton },
             onSelectCandidate = controller::select, onApply = apply, onDismiss = close,
-            aiReview = review
+            aiReview = review, aiCanApply = state.canApply(original),
+            aiWeek = state.week, aiDay = state.day, onAiPosition = controller::position
         )
         return
     }
@@ -88,6 +104,11 @@ internal fun AiProgramDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()).testTag("aiProgramOptions"),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (review != null) {
+                    OutlinedButton(onClick = controller::resume, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.ai_session_review))
+                    }
+                }
                 AiServicePicker(account.services, !auth.busy, state.error)
                 if (!service.choice.chat && !auth.connected) {
                     Text(stringResource(R.string.ai_coach_connect_body))

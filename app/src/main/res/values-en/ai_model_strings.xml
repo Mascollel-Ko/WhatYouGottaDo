@@ -125,4 +125,14 @@
     <string name="ai_gpt_verify_failed">Could not verify the OpenAI sign-in signature. Connection stopped. Try connecting again later.</string>
     <string name="ai_gpt_code_failed">OpenAI did not accept the authorization code. Select Continue with ChatGPT for a new approval.</string>
     <string name="ai_gpt_auth_unavailable">The OpenAI sign-in server could not complete the connection. Try again later.</string>
+    <string name="ai_session_hide">Keep generating in background</string>
+    <string name="ai_session_cancel">Cancel generation</string>
+    <string name="ai_session_review">Reopen AI results</string>
+    <string name="ai_session_progress">Show AI progress</string>
+    <string name="ai_session_continue">Resume AI request</string>
+    <string name="ai_session_new">Prepare a new request</string>
+    <string name="ai_session_keep">Close and keep results</string>
+    <string name="ai_session_stale">The draft changed. You can still compare these results. Start a new request to update this draft.</string>
+    <string name="ai_session_plan">Reopen last AI plan · %1$d weeks</string>
+    <string name="ai_session_note">Reopen from the Plan tab while the app is running.</string>
 </resources>

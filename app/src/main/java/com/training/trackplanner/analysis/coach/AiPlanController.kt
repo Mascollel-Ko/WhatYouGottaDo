@@ -12,6 +12,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,15 +27,46 @@ import java.util.UUID
 
 internal enum class AiPlanStage { Idle, Model, Consent, Connect, Checking, Collecting, Requesting, PreparingResult, Applying, Restoring, Applied, Restored, Conflict, Error }
 
+internal data class AiPlanResultMemory(
+    val preview: AiPlanPreview, val focus: AiCoachScope,
+    val model: String?, val provider: String?
+)
+
 internal data class AiPlanViewState(
-    val window: AiPlanWindow = AiPlanWindow.current(1), val stage: AiPlanStage = AiPlanStage.Idle, val preview: AiPlanPreview? = null,
+    val window: AiPlanWindow = AiPlanWindow.current(1), val stage: AiPlanStage = AiPlanStage.Idle,
     val hasUndo: Boolean = false, val hasConsent: Boolean = false, val error: AiCoachError? = null,
     val retryAt: Instant? = null,
     val consentRoute: AiModelSelection? = null, val recommend: Boolean? = null,
     val focus: AiCoachScope = AiCoachScope.OVERALL,
-    val modelUsed: String? = null,
-    val providerUsed: String? = null
+    val recent: AiPlanResultMemory? = null,
+    val showingResult: Boolean = false
 ) {
+    val preview get() = if (showingResult) recent?.preview else null
+    val modelUsed get() = if (showingResult) recent?.model else null
+    val providerUsed get() = if (showingResult) recent?.provider else null
+
+    fun completed(result: AiPlanPreview, model: String? = null, provider: String? = null) =
+        copy(stage = AiPlanStage.Idle, window = result.data.window, showingResult = true,
+            recent = AiPlanResultMemory(result, focus, model, provider), consentRoute = null)
+
+    fun editing(next: AiPlanWindow, scope: AiCoachScope = focus): AiPlanViewState {
+        if (busy) return this
+        val valid = recent?.takeIf {
+            it.preview.data.window.today == next.today && it.preview.data.window.zone == next.zone
+        }
+        return copy(window = next, focus = scope, recent = valid, showingResult = false,
+            recommend = null, stage = AiPlanStage.Idle, consentRoute = null, error = null, retryAt = null)
+    }
+
+    fun reopen(todayWindow: AiPlanWindow): AiPlanViewState {
+        if (busy) return this
+        val result = recent ?: return this
+        if (result.preview.data.window != todayWindow) return editing(todayWindow)
+        return copy(window = todayWindow, focus = result.focus, showingResult = true,
+            stage = AiPlanStage.Idle, error = null, retryAt = null, consentRoute = null,
+            recommend = result.preview.data.needsRecommendation)
+    }
+
     val busy: Boolean get() = stage in setOf(AiPlanStage.Checking, AiPlanStage.Collecting, AiPlanStage.Requesting,
         AiPlanStage.PreparingResult, AiPlanStage.Applying, AiPlanStage.Restoring)
 }
@@ -51,15 +84,28 @@ internal class AiPlanController(
     fun open(focus: AiCoachScope) {
         mutable.update {
             if (it.busy) it
-            else it.copy(focus = focus, preview = null, stage = AiPlanStage.Idle, error = null, retryAt = null)
+            else if (it.focus == focus && (it.showingResult || it.stage == AiPlanStage.Error)) it
+            else it.editing(AiPlanWindow.current(it.window.weeks), focus)
         }
+        refresh()
+    }
+
+    fun reopen() {
+        val result = mutable.value.recent ?: return
+        val current = AiPlanWindow.current(result.preview.data.window.weeks)
+        mutable.update { it.reopen(current) }
+        refresh()
+    }
+
+    fun editNew() {
+        mutable.update { it.editing(AiPlanWindow.current(it.window.weeks)) }
         refresh()
     }
 
     fun refresh() {
         if (mutable.value.busy) return
         val window = AiPlanWindow.current(mutable.value.window.weeks)
-        mutable.update { if (it.window == window) it else it.copy(window = window, preview = null, recommend = null) }
+        mutable.update { if (it.window == window) it else it.editing(window) }
         scope.launch {
             val consent = withContext(Dispatchers.IO) { runCatching { account.hasStoredPlanConsent() }.getOrDefault(false) }
             val undo = runCatching { data.hasUndo() }.getOrDefault(false)
@@ -73,8 +119,7 @@ internal class AiPlanController(
 
     fun select(weeks: Int) {
         if (!mutable.value.busy && weeks in setOf(1, 2, 4) && weeks != mutable.value.window.weeks) {
-            mutable.update { it.copy(window = AiPlanWindow.current(weeks), preview = null, recommend = null,
-                stage = AiPlanStage.Idle, error = null) }
+            mutable.update { it.editing(AiPlanWindow.current(weeks)) }
             refresh()
         }
     }
@@ -84,7 +129,7 @@ internal class AiPlanController(
     }
 
     fun request(korean: Boolean, consent: Boolean = false) = start(AiPlanStage.Checking) {
-        mutable.update { it.copy(preview = null, modelUsed = null, providerUsed = null) }
+        mutable.update { it.copy(showingResult = false) }
         val consideration = AiRequestConsideration.fromDraft(draft.value)
         val key = withContext(Dispatchers.IO) { account.requestKey() }
         if (key == null) {
@@ -124,6 +169,7 @@ internal class AiPlanController(
                 if (account.activeKey() != key || !account.hasPlanConsent(selection)) throw AiCoachFailure(AiCoachError.InputRejected)
             }
         } catch (failure: AiCoachFailure) {
+            currentCoroutineContext().ensureActive()
             if (consideration != null || !captured.data.needsRecommendation || failure.error !in setOf(
                     AiCoachError.AnswerTruncated, AiCoachError.AnswerEmpty, AiCoachError.AnswerInvalid
                 )) throw failure
@@ -131,7 +177,7 @@ internal class AiPlanController(
             val draft = withContext(Dispatchers.Default) {
                 AiPlanRecommendation.fromHistory(captured.data, requestId, korean)
             } ?: throw failure
-            mutable.update { it.copy(stage = AiPlanStage.Idle, preview = draft) }
+            mutable.update { it.completed(draft) }
             return@start
         }
         mutable.update { it.copy(stage = AiPlanStage.PreparingResult) }
@@ -140,7 +186,7 @@ internal class AiPlanController(
             if (consideration == null) AiPlanRecommendation.preview(captured.data, answer, korean)
             else AiPlanSimulation.build(captured.data, answer)
         }
-        mutable.update { it.copy(stage = AiPlanStage.Idle, preview = preview, modelUsed = modelUsed, providerUsed = route.providerName) }
+        mutable.update { it.completed(preview, modelUsed, route.providerName) }
     }
 
     fun apply() {
@@ -148,14 +194,14 @@ internal class AiPlanController(
         start(AiPlanStage.Applying) {
             data.apply(preview, LocalDate.now(), ZoneId.systemDefault())
             draft.value = ""
-            mutable.update { it.copy(stage = AiPlanStage.Applied, preview = null, hasUndo = true) }
+            mutable.update { it.copy(stage = AiPlanStage.Applied, showingResult = false, recent = null, hasUndo = true) }
             refresh()
         }
     }
 
     fun undo() = start(AiPlanStage.Restoring) {
         data.undo()
-        mutable.update { it.copy(stage = AiPlanStage.Restored, hasUndo = false, preview = null) }
+        mutable.update { it.copy(stage = AiPlanStage.Restored, hasUndo = false, showingResult = false, recent = null) }
         refresh()
     }
 
@@ -172,7 +218,7 @@ internal class AiPlanController(
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { account.setPlanConsent(false) }
-                mutable.update { it.copy(hasConsent = false, preview = null) }
+                mutable.update { it.copy(hasConsent = false, showingResult = false, recent = null) }
             } catch (_: java.io.IOException) {
                 mutable.update { it.copy(stage = AiPlanStage.Error, error = AiCoachError.Storage) }
             }
@@ -180,15 +226,22 @@ internal class AiPlanController(
     }
 
     fun close() {
-        if (mutable.value.stage in setOf(AiPlanStage.Applying, AiPlanStage.Restoring)) return
-        cancel()
+        // The dialog is disposable. The request and its last completed result belong to the ViewModel.
+        mutable.update {
+            if (it.stage == AiPlanStage.Consent) it.copy(stage = AiPlanStage.Idle, consentRoute = null) else it
+        }
+    }
+
+    fun reset() {
+        action?.cancel()
         draft.value = ""
+        mutable.value = AiPlanViewState()
     }
 
     fun cancel() {
         if (mutable.value.stage in setOf(AiPlanStage.Applying, AiPlanStage.Restoring)) return
         action?.cancel()
-        mutable.update { it.copy(stage = AiPlanStage.Idle, error = null) }
+        mutable.update { it.copy(stage = AiPlanStage.Idle, error = null, consentRoute = null) }
     }
 
     private fun start(stage: AiPlanStage, block: suspend () -> Unit) {
@@ -200,13 +253,16 @@ internal class AiPlanController(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: AiPlanConflict) {
-                mutable.update { it.copy(stage = AiPlanStage.Conflict, preview = null) }
+                currentCoroutineContext().ensureActive()
+                mutable.update { it.copy(stage = AiPlanStage.Conflict, showingResult = false, recent = null) }
             } catch (failure: AiCoachFailure) {
+                currentCoroutineContext().ensureActive()
                 mutable.update {
                     if (stage == AiPlanStage.Checking && failure.error.needsWorkoutModel()) it.copy(stage = AiPlanStage.Model)
                     else it.copy(stage = AiPlanStage.Error, error = failure.error, retryAt = failure.retryAt)
                 }
             } catch (_: Exception) {
+                currentCoroutineContext().ensureActive()
                 mutable.update { it.copy(stage = AiPlanStage.Error, error = AiCoachError.Storage) }
             }
         }

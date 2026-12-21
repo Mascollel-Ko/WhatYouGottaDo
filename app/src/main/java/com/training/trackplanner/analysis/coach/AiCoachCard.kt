@@ -404,15 +404,18 @@ private fun AiCoachAssessmentSection(title: Int, items: List<String>, tag: Strin
 }
 
 @Composable
-internal fun AiCoachLoading(stage: AiCoachStage, stageTitle: String? = null, onCancel: () -> Unit) {
+internal fun AiCoachLoading(
+    stage: AiCoachStage, stageTitle: String? = null,
+    onHide: (() -> Unit)? = null, onCancel: () -> Unit
+) {
     val title = stageTitle ?: stringResource(when (stage) {
         AiCoachStage.CheckingAvailability -> R.string.ai_coach_checking
         AiCoachStage.CollectingData -> R.string.ai_coach_collecting
         AiCoachStage.PreparingResult -> R.string.ai_coach_preparing_result
         else -> R.string.ai_coach_requesting
     })
-    val cancel = stringResource(R.string.ai_coach_cancel)
-    Dialog(onDismissRequest = onCancel) {
+    val cancel = stringResource(if (onHide == null) R.string.ai_coach_cancel else R.string.ai_session_cancel)
+    Dialog(onDismissRequest = onHide ?: onCancel) {
         OutlinedCard(Modifier.fillMaxWidth().padding(8.dp).testTag("aiCoachLoading")) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -421,6 +424,11 @@ internal fun AiCoachLoading(stage: AiCoachStage, stageTitle: String? = null, onC
                 Column(horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
                     Text(title, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
+                }
+                if (onHide != null) {
+                    Button(onClick = onHide, modifier = Modifier.fillMaxWidth().testTag("aiSessionHide")) {
+                        Text(stringResource(R.string.ai_session_hide))
+                    }
                 }
                 OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
                     Text(cancel)

@@ -73,7 +73,12 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
     val committing = state.stage in setOf(AiPlanStage.Applying, AiPlanStage.Restoring)
     var confirmUndo by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(account) { account.refresh() }
-    LaunchedEffect(service.choice.chat, service.choice.current?.slot) { controller.clearServiceFailure() }
+    val route = service.choice.chat to service.choice.current?.slot
+    var previousRoute by remember(controller) { mutableStateOf(route) }
+    LaunchedEffect(route) {
+        if (route != previousRoute) controller.clearServiceFailure()
+        previousRoute = route
+    }
     LaunchedEffect(chosen) {
         controller.refresh()
     }
@@ -85,6 +90,20 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.ai_plan_title), style = MaterialTheme.typography.titleLarge)
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!state.busy && state.stage != AiPlanStage.Consent) {
+                        state.recent?.let { recent ->
+                            if (state.showingResult) {
+                                OutlinedButton(onClick = controller::editNew, modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.ai_session_new))
+                                }
+                            } else {
+                                OutlinedButton(onClick = controller::reopen,
+                                    modifier = Modifier.fillMaxWidth().testTag("aiPlanResume")) {
+                                    Text(stringResource(R.string.ai_session_plan, recent.preview.data.window.weeks))
+                                }
+                            }
+                        }
+                    }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (weeks in listOf(1, 2, 4)) {
                             FilterChip(selected = window.weeks == weeks, onClick = { controller.select(weeks) }, enabled = !state.busy,
@@ -101,14 +120,14 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
                     if (state.recommend == true && state.preview == null) {
                         Text(stringResource(R.string.ai_plan_empty_hint))
                     }
-                    if (state.preview?.changes.isNullOrEmpty() && !state.busy) {
+                    if (state.preview == null && !state.busy) {
                         AiRequestConsiderationField(consideration, controller::editConsideration, true,
                             Modifier.testTag("aiPlanConsideration"))
                     }
-                    if (!state.busy && state.stage != AiPlanStage.Consent && state.preview?.changes.isNullOrEmpty()) {
+                    if (!state.busy && state.stage != AiPlanStage.Consent && state.preview == null) {
                         AiServicePicker(account.services, !auth.busy, state.error)
                     }
-                    if (!service.choice.chat && !service.busy && models != null &&
+                    if (state.preview == null && !service.choice.chat && !service.busy && models != null &&
                         state.stage !in setOf(AiPlanStage.Consent, AiPlanStage.Connect) && !state.busy) {
                         AiModelPicker(models, auth.connected, !auth.busy, selectionRequired = state.stage == AiPlanStage.Model,
                             onDismissRequired = controller::cancel, onSelectRequired = { controller.request(korean) })
@@ -182,14 +201,14 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
                     }
                 } else if (!state.busy && state.stage != AiPlanStage.Consent &&
                     (state.stage != AiPlanStage.Model || service.choice.chat) &&
-                    state.preview?.changes.isNullOrEmpty()) {
+                    state.preview == null) {
                     Button(onClick = { focusManager.clearFocus(); controller.request(korean) }, enabled = !auth.busy &&
                         service.ready && (state.stage != AiPlanStage.Connect || auth.connected || service.choice.chat), modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(if (state.recommend == true) R.string.ai_plan_recommend else R.string.ai_plan_evaluate))
                     }
                 }
                 TextButton(onClick = close, enabled = !committing, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(if (state.busy) R.string.ai_coach_cancel else R.string.ai_plan_close))
+                    Text(stringResource(if (state.busy) R.string.ai_session_hide else R.string.ai_plan_close))
                 }
             }
         }
@@ -201,7 +220,7 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
         AiPlanStage.PreparingResult -> AiCoachStage.PreparingResult
         else -> null
     }
-    if (loadingStage != null) AiCoachLoading(loadingStage, onCancel = controller::cancel)
+    if (loadingStage != null) AiCoachLoading(loadingStage, onHide = close, onCancel = controller::cancel)
     if (confirmUndo) AlertDialog(
         onDismissRequest = { confirmUndo = false },
         title = { Text(stringResource(R.string.ai_plan_undo)) },

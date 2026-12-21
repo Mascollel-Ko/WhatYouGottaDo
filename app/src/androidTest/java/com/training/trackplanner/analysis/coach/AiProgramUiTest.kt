@@ -78,6 +78,7 @@ class AiProgramUiTest {
             val accountController = AiCoachController(scope, account, gateway,
                 capture = { error("not used") }, prompt = { _, _, _ -> "" }, revisions = emptyFlow())
             val controller = AiProgramController(scope, context, account, gateway, repository::prepareAiProgram)
+            controller.generated(request)
             val modelController = AiModelController(scope, account, gateway)
             val open = mutableStateOf(false)
             val draft = mutableStateOf(original)
@@ -91,15 +92,14 @@ class AiProgramUiTest {
                     LocalDensity provides Density(LocalDensity.current.density, 1.3f)) {
                     MaterialTheme {
                         Box(Modifier.width(320.dp)) {
-                            Button(onClick = { open.value = true }, modifier = Modifier.testTag("aiProgramImprove")) {
+                            Button(onClick = { controller.resume(); open.value = true }, modifier = Modifier.testTag("aiProgramImprove")) {
                                 Text("AI로 프로그램 개선")
                             }
                             if (open.value) AiProgramDialog(controller, accountController, modelController, original,
                                 request, proposal.decision, apply = {
                                     draft.value = checkNotNull(controller.approve(draft.value))
-                                    controller.cancel()
                                     open.value = false
-                                }, close = { controller.cancel(); open.value = false })
+                                }, close = { open.value = false })
                         }
                     }
                 }
@@ -113,11 +113,24 @@ class AiProgramUiTest {
             compose.onNodeWithText(context.createConfigurationContext(configuration).getString(com.training.trackplanner.R.string.ai_coach_agree)).performClick()
             compose.waitUntil(100_000) { fake.started.isCompleted }
             compose.onNodeWithTag("aiCoachGif").assertIsDisplayed()
-            compose.runOnIdle { assertEquals(original, draft.value) }
+            compose.onNodeWithTag("aiSessionHide").performScrollTo().performClick()
+            compose.runOnIdle {
+                assertFalse(open.value)
+                assertTrue(controller.state.value.busy)
+                assertEquals(original, draft.value)
+            }
             fake.release.complete(Unit)
             compose.waitUntil(100_000) { controller.state.value.stage == AiProgramStage.Ready }
             assertEquals(controller.state.value.review?.excluded.toString(), 3, controller.state.value.review?.candidates?.size)
+            compose.onNodeWithTag("aiProgramImprove").performClick()
             compose.onNodeWithTag("b_coach_candidate_AI_2").performScrollTo().performClick()
+            compose.onNodeWithTag("b_coach_review_keep").performClick()
+            compose.runOnIdle { assertFalse(open.value) }
+            compose.onNodeWithTag("aiProgramImprove").performClick()
+            compose.runOnIdle {
+                assertEquals("AI_2", controller.state.value.selectedId)
+                assertEquals(1, fake.posts.get())
+            }
             compose.onNodeWithText("AI 변경 이유").performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("b_coach_review_apply").performClick()
             compose.runOnIdle { assertFalse(open.value); assertNotEquals(original, draft.value) }
@@ -135,6 +148,7 @@ class AiProgramUiTest {
 
 private class AiProgramFixtureRoute : AiCoachTransport {
     val selection = AiModelSelection("example/program:free", "example/program-20261219", "example/fp4", "Example")
+    val posts = java.util.concurrent.atomic.AtomicInteger()
     val started = CompletableDeferred<Unit>()
     val release = CompletableDeferred<Unit>()
     override suspend fun request(path: String, key: String?, body: JsonObject?, onStatus: (Int) -> Unit,
@@ -152,6 +166,7 @@ private class AiProgramFixtureRoute : AiCoachTransport {
             "models/$model/endpoints" -> checkNotNull(jsonObject("""{"data":{"id":"$model","endpoints":[$endpoint]}}"""))
             "chat/completions" -> {
                 beforePost()
+                posts.incrementAndGet()
                 started.complete(Unit)
                 release.await()
                 val input = checkNotNull(jsonObject(checkNotNull(body!!.array("messages")!![1].asJsonObject.text("content"))))

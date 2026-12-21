@@ -125,4 +125,14 @@
     <string name="ai_gpt_verify_failed">OpenAI의 로그인 서명을 확인할 수 없어 계정 연결을 중단했습니다. 잠시 후 다시 연결해 주세요.</string>
     <string name="ai_gpt_code_failed">OpenAI가 인증 코드를 승인하지 않았습니다. ChatGPT로 계속하기를 다시 눌러 새로 승인해 주세요.</string>
     <string name="ai_gpt_auth_unavailable">OpenAI 인증 서버에서 연결을 완료할 수 없습니다. 잠시 후 다시 시도해 주세요.</string>
+    <string name="ai_session_hide">닫고 계속 만들기</string>
+    <string name="ai_session_cancel">생성 취소</string>
+    <string name="ai_session_review">AI 결과 다시 보기</string>
+    <string name="ai_session_progress">AI 생성 진행 보기</string>
+    <string name="ai_session_continue">AI 요청 이어보기</string>
+    <string name="ai_session_new">새 요청 작성</string>
+    <string name="ai_session_keep">닫기 · 결과 보관</string>
+    <string name="ai_session_stale">초안이 바뀌어 이전 결과는 비교만 할 수 있습니다. 현재 초안에 맞추려면 새로 요청해 주세요.</string>
+    <string name="ai_session_plan">최근 AI 계획 다시 보기 · %1$d주</string>
+    <string name="ai_session_note">이 앱을 닫기 전까지 계획 탭에서 다시 볼 수 있습니다.</string>
 </resources>

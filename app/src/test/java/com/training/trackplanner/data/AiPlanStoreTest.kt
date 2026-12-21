@@ -5,6 +5,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.training.trackplanner.analysis.coach.AiCoachFailure
 import com.training.trackplanner.analysis.coach.AiPlanWire
+import com.training.trackplanner.analysis.coach.AiPlanStage
+import com.training.trackplanner.analysis.coach.AiPlanViewState
 import com.training.trackplanner.analysis.coach.AiCoachScope
 import com.training.trackplanner.analysis.coach.AiWorkoutTransfer
 import com.training.trackplanner.analysis.coach.jsonObject
@@ -63,6 +65,18 @@ class AiPlanStoreTest {
             val beforePrescriptions = db.programProgressionDao().prescriptions().sortedWith(compareBy({ it.entryId }, { it.setIndex }))
             val pending = db.programProgressionDao().suggestions().single { it.targetEntryId == week1Squats[0].entry.id }
             val preview = preview(source, applyCommands)
+            val shown = AiPlanViewState(window = window).completed(preview, "synthetic", "example")
+            val editing = shown.editing(window.copy(weeks = 1))
+            assertNull(editing.preview)
+            val running = editing.copy(stage = AiPlanStage.Requesting)
+            assertSame(running, running.reopen(window))
+            val resumed = editing.copy(stage = AiPlanStage.Error).reopen(window)
+            assertSame(preview, resumed.preview)
+            assertEquals(window, resumed.window)
+            assertEquals("synthetic", resumed.modelUsed)
+            assertEquals("example", resumed.providerUsed)
+            assertNull(editing.reopen(window.copy(today = today.plusDays(1))).recent)
+            assertNull(shown.editing(window.copy(zone = ZoneId.of("UTC"))).recent)
             assertTrue(preview.excluded.toString(), preview.excluded.isEmpty())
             val byDate = preview.calendarComparison()
             val timeline = byDate.values.flatten()

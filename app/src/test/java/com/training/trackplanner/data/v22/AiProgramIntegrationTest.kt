@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.training.trackplanner.analysis.coach.AiPlanWire
+import com.training.trackplanner.analysis.coach.AiProgramStage
+import com.training.trackplanner.analysis.coach.AiProgramState
 import com.training.trackplanner.analysis.coach.AiWorkoutTransfer
 import com.training.trackplanner.analysis.coach.jsonObject
 import com.training.trackplanner.data.*
@@ -78,6 +80,21 @@ class AiProgramIntegrationTest {
             assertTrue(review.excluded.any { "동일" in it })
             val changed = review.candidates[1]
             val other = review.candidates[2]
+            val running = AiProgramState(stage = AiProgramStage.Requesting, generation = request)
+            assertSame(running, running.resume())
+            assertSame(running, running.options())
+            assertTrue(running.canResume)
+            val ready = running.completed(review).copy(selectedId = other.id, week = 3, day = 2)
+            val reopenedReview = ready.options().copy(stage = AiProgramStage.Error).resume()
+            assertEquals(ready, reopenedReview)
+            assertSame(review, reopenedReview.review)
+            assertTrue(reopenedReview.canApply(source))
+            assertFalse(reopenedReview.canApply(changed.skeleton))
+            assertFalse(reopenedReview.canApply(source.copy(suggestedName = "different program")))
+            assertFalse(ready.options().canApply(source))
+            assertFalse(AiProgramState(generation = request).canResume)
+            assertEquals("ORIGINAL", ready.completed(review).selectedId)
+            assertNull(ready.completed(review).week)
             assertNotEquals(changed.skeleton.aiProgramPrescriptionSignature(), other.skeleton.aiProgramPrescriptionSignature())
             assertEquals(source.items.sumOf { it.setCount } + 1, changed.skeleton.items.sumOf { it.setCount })
             assertEquals(source.items.sumOf { it.setCount } + 2, other.skeleton.items.sumOf { it.setCount })
