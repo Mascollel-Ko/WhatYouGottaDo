@@ -27,7 +27,7 @@ internal data class AiModelSelection(
     }
 }
 
-internal fun AiModelSelection.allowsWorkoutData() = this in AiCoachPrivacyPolicy.workoutRoutes
+internal fun AiModelSelection.allowsWorkoutData() = AiCoachPrivacyPolicy.forRoute(this).allows(this)
 
 internal data class AiModelCandidate(
     val selection: AiModelSelection,
@@ -38,7 +38,8 @@ internal data class AiModelCandidate(
     val strictJson: Boolean,
     val issue: AiCoachError?,
     val workoutEligible: Boolean = false,
-    val availabilityUncertain: Boolean = false
+    val availabilityUncertain: Boolean = false,
+    val recentUptime: Double? = null
 )
 
 internal data class AiModelListing(
@@ -50,10 +51,50 @@ internal data class AiModelListing(
 
 internal class AiModelCatalog(
     private val transport: AiCoachTransport,
-    private val approvedWorkoutRoutes: Set<AiModelSelection> = AiCoachPrivacyPolicy.workoutRoutes,
-    private val retentionRoutes: Set<AiModelSelection> = AiCoachPrivacyPolicy.retainedWorkoutRoutes,
+    private val approvedWorkoutRoutes: Set<AiModelSelection>? = null,
+    private val retentionRoutes: Set<AiModelSelection>? = null,
     private val now: () -> Instant
 ) {
+    private fun approved(route: AiModelSelection) = approvedWorkoutRoutes?.contains(route) ?: route.allowsWorkoutData()
+    private fun allowsRetention(route: AiModelSelection) = retentionRoutes?.contains(route)
+        ?: (route.allowsWorkoutData() && !AiCoachPrivacyPolicy.forRoute(route).noRoutineRetention)
+
+    private fun reviewedModel(model: JsonObject): AiModelSelection? {
+        val id = model.text("id") ?: return null
+        if (approvedWorkoutRoutes != null) return approvedWorkoutRoutes.firstOrNull { it.model == id }
+        val family = AiCoachPrivacyPolicy.family(id) ?: return null
+        if (AiCoachPrivacyPolicy.restrictedRelease(model)) return null
+        val revision = model.text("canonical_slug")?.takeIf(AiModelSelection::isDirectModel) ?: return null
+        return family.copy(model = id, revision = revision).takeIf { approved(it) }
+    }
+
+    // Local to this gateway. Demote a busy provider on the next user request.
+    // Never replay an inference request or bypass an account-wide quota.
+    private val busyUntil = java.util.concurrent.ConcurrentHashMap<String, Instant>()
+
+    fun providerFailure(route: AiModelSelection, failure: AiCoachFailure) {
+        if (failure.error in setOf(AiCoachError.ProviderSharedLimit, AiCoachError.ProviderBusy)) {
+            busyUntil[route.providerTag] = maxOf(now().plusSeconds(90), failure.retryAt ?: Instant.EPOCH)
+        }
+    }
+
+    private fun ranking(): Comparator<AiModelCandidate> {
+        val instant = now()
+        val cooling = busyUntil.filterValues { it > instant }.keys
+        return compareBy<AiModelCandidate> { it.issue != null }
+            .thenBy { it.selection.providerTag in cooling }
+            .thenBy { it.recentUptime == 0.0 || (it.availabilityUncertain && it.recentUptime == null) }
+            .thenByDescending { it.strictJson }
+            .thenByDescending { (it.output ?: 0) >= 8192 }
+            .thenByDescending { (it.context ?: 0) >= 65536 }
+            // Prefer the long-form GLM family over compact LFM when both are suitable.
+            .thenBy { AiCoachPrivacyPolicy.requiresTrainingConsent(it.selection) }
+            .thenByDescending { minOf(it.output ?: 0, 32768) }
+            .thenByDescending { it.recentUptime }
+            .thenByDescending { it.selection.revision.takeLast(8) }
+            .thenBy { it.selection.id }
+    }
+
     suspend fun list(key: String?, workoutOnly: Boolean = false): AiModelListing = coroutineScope {
         val account = key?.let { transport.request("key", it).obj("data") ?: fail(AiCoachError.Account) }
         val accountIssue = when {
@@ -61,16 +102,15 @@ internal class AiModelCatalog(
             account?.bool("is_free_tier") != true -> AiCoachError.FreeAccountRequired
             else -> null
         }
-        if (workoutOnly && approvedWorkoutRoutes.isEmpty()) {
+        if (workoutOnly && approvedWorkoutRoutes?.isEmpty() == true) {
             return@coroutineScope AiModelListing(emptyList(), account?.let(::freeModelDailyRequests), accountIssue, 0)
         }
-        val approvedIds = approvedWorkoutRoutes.map { it.model }.toSet()
         val allowed = if (accountIssue == null) models("models/user", key).associateBy { it.text("id") } else emptyMap()
         val public = models("models").filter {
-            directFreeText(it) && (!workoutOnly || it.text("id") in approvedIds)
+            directFreeText(it) && (!workoutOnly || reviewedModel(it) != null)
         }
         val needsZdr = workoutOnly && public.any { model ->
-            approvedWorkoutRoutes.any { it.model == model.text("id") && it !in retentionRoutes }
+            reviewedModel(model)?.let { !allowsRetention(it) } == true
         }
         // A failure fetching ZDR evidence must not suppress independently reviewed routes.
         val strictEndpoints = if (needsZdr) try {
@@ -84,7 +124,10 @@ internal class AiModelCatalog(
                 throttle.withPermit {
                     try {
                         val id = checkNotNull(model.text("id"))
-                        candidates(model, allowed[id], endpointListing(id), accountIssue)
+                        val listing = endpointListing(id)
+                        if (workoutOnly && listOfNotNull(listing, allowed[id]).any(AiCoachPrivacyPolicy::restrictedRelease)) {
+                            emptyList()
+                        } else candidates(model, allowed[id], listing, accountIssue)
                     } catch (_: AiCoachFailure) {
                         null
                     }
@@ -95,8 +138,8 @@ internal class AiModelCatalog(
             val selection = candidate.selection
             when {
                 !workoutOnly -> candidate
-                selection !in approvedWorkoutRoutes -> null
-                selection in retentionRoutes -> candidate.copy(workoutEligible = true)
+                !approved(selection) -> null
+                allowsRetention(selection) -> candidate.copy(workoutEligible = true)
                 else -> {
                     val strict = strictEndpoint(selection, strictEndpoints.orEmpty())
                     candidate.copy(
@@ -106,21 +149,15 @@ internal class AiModelCatalog(
                     )
                 }
             }
-        }.distinctBy { it.selection }.sortedWith(
-            compareBy<AiModelCandidate> { it.issue != null }
-                .thenBy { AiCoachPrivacyPolicy.requiresTrainingConsent(it.selection) }
-                .thenBy { it.availabilityUncertain }
-                .thenBy { it.selection in retentionRoutes }
-                .thenBy { it.title }.thenBy { it.selection.providerTag }
-        )
+        }.distinctBy { it.selection }.sortedWith(ranking())
         AiModelListing(candidates, account?.let(::freeModelDailyRequests), accountIssue,
             listings.count { it == null } + (if (strictEndpoints == null) 1 else 0))
     }
 
     suspend fun workoutRoute(key: String, preference: AiModelSelection?, usage: AiCoachFreeUsage? = null): AiCoachRoute {
-        if (approvedWorkoutRoutes.isEmpty()) fail(AiCoachError.StrictFreeUnavailable)
+        if (approvedWorkoutRoutes?.isEmpty() == true) fail(AiCoachError.StrictFreeUnavailable)
         fun quotaAvailable(route: AiModelSelection) = usage?.remaining != 0 || !route.model.endsWith(":free")
-        if (preference != null && preference in approvedWorkoutRoutes) {
+        if (preference != null && approved(preference)) {
             if (!quotaAvailable(preference)) fail(AiCoachError.FreeDailyLimit)
             return verifyWorkout(key, preference)
         }
@@ -128,23 +165,33 @@ internal class AiModelCatalog(
         listing.accountIssue?.let(::fail)
         val eligible = listing.candidates.filter { it.issue == null }
         val available = eligible.filter { quotaAvailable(it.selection) }
-        val picked = available.firstOrNull { !AiCoachPrivacyPolicy.requiresTrainingConsent(it.selection) }
-            ?: fail(when {
-                available.isNotEmpty() -> AiCoachError.ModelSelectionRequired
-                eligible.isNotEmpty() -> AiCoachError.FreeDailyLimit
-                else -> listing.candidates.firstNotNullOfOrNull { it.issue }
-                    ?: if (listing.unavailableListings > 0) AiCoachError.ProviderBusy else AiCoachError.StrictFreeUnavailable
-            })
-        return verifyWorkout(key, picked.selection)
+        // A disappearing or newly paid candidate may be replaced during metadata
+        // checks only. The chosen identity is pinned throughout consent and POST.
+        var lastFailure: AiCoachFailure? = null
+        for (candidate in available) {
+            try {
+                return verifyWorkout(key, candidate.selection).copy(automatic = true)
+            } catch (failure: AiCoachFailure) {
+                if (failure.error !in setOf(AiCoachError.ModelRetired, AiCoachError.FreeUnavailable,
+                        AiCoachError.StrictFreeUnavailable, AiCoachError.PrivacyUnavailable,
+                        AiCoachError.ProviderBusy, AiCoachError.ModelContext, AiCoachError.ModelJsonUnsupported)) throw failure
+                lastFailure = failure
+            }
+        }
+        lastFailure?.let { throw it }
+        if (eligible.isNotEmpty()) fail(AiCoachError.FreeDailyLimit)
+        fail(listing.candidates.firstNotNullOfOrNull { it.issue }
+            ?: if (listing.unavailableListings > 0) AiCoachError.ProviderBusy else AiCoachError.StrictFreeUnavailable)
     }
 
     suspend fun verifyWorkout(key: String, selection: AiModelSelection): AiCoachRoute {
-        if (selection !in approvedWorkoutRoutes) fail(AiCoachError.StrictFreeUnavailable)
-        if (selection !in retentionRoutes) {
+        if (!approved(selection)) fail(AiCoachError.StrictFreeUnavailable)
+        val requireZdr = !allowsRetention(selection)
+        if (requireZdr) {
             val strict = strictEndpoint(selection, strictEndpoints()) ?: fail(AiCoachError.StrictFreeUnavailable)
             availabilityIssue(strict)?.let(::fail)
         }
-        return verify(key, selection).copy(workoutApproved = true, requireZdr = selection !in retentionRoutes)
+        return verify(key, selection, workout = true).copy(workoutApproved = true, requireZdr = requireZdr)
     }
 
     private suspend fun strictEndpoints(): List<JsonObject> =
@@ -173,13 +220,16 @@ internal class AiModelCatalog(
         if (endpoint.get("status")?.number()?.signum() == 0 || endpoint.uncertain()) null
         else AiCoachError.ProviderBusy
 
-    suspend fun verify(key: String, selection: AiModelSelection): AiCoachRoute {
+    suspend fun verify(key: String, selection: AiModelSelection, workout: Boolean = false): AiCoachRoute {
         val public = models("models").find { it.text("id") == selection.model }
             ?: fail(AiCoachError.ModelRetired)
         if (!directFreeText(public)) fail(AiCoachError.FreeUnavailable)
         val allowed = models("models/user", key).find { it.text("id") == selection.model }
             ?: fail(AiCoachError.PrivacyUnavailable)
         val listing = endpointListing(selection.model)
+        if (workout && listOf(public, allowed, listing).any(AiCoachPrivacyPolicy::restrictedRelease)) {
+            fail(AiCoachError.StrictFreeUnavailable)
+        }
         val candidate = candidates(public, allowed, listing, null).singleOrNull { it.selection == selection }
             ?: fail(AiCoachError.FreeUnavailable)
         candidate.issue?.let(::fail)
@@ -239,8 +289,12 @@ internal class AiModelCatalog(
                 !allowedMatches -> AiCoachError.FreeUnavailable
                 else -> availabilityIssue(endpoint)
             }
+            val uptime = listOf("uptime_last_5m", "uptime_last_30m", "uptime_last_1d").firstNotNullOfOrNull {
+                endpoint.get(it)?.number()?.toDouble()?.takeIf { percent -> percent in 0.0..100.0 }
+            }
             AiModelCandidate(selection, title, context, output,
-                dates.mapNotNull { AiCoachModelPolicy.expiration(it) }.minOrNull(), strict, issue, availabilityUncertain = endpoint.uncertain())
+                dates.mapNotNull { AiCoachModelPolicy.expiration(it) }.minOrNull(), strict, issue,
+                availabilityUncertain = endpoint.uncertain(), recentUptime = uptime)
         }
     }
 

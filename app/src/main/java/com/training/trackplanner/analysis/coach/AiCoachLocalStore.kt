@@ -58,6 +58,8 @@ internal class AiCoachLocalStore(
 
     fun selection(): AiModelSelection? = synchronized(lock) {
         val value = read("model-selection")?.let(::jsonObject) ?: return@synchronized null
+        // Old choices predate automatic routing. A new explicit pin still wins.
+        if (value.text("mode") != "manual-v2") return@synchronized null
         runCatching {
             AiModelSelection(checkNotNull(value.text("model")), checkNotNull(value.text("revision")),
                 checkNotNull(value.text("providerTag")), checkNotNull(value.text("providerName")))
@@ -72,6 +74,7 @@ internal class AiCoachLocalStore(
             return@synchronized
         }
         write("model-selection", JsonObject().apply {
+            addProperty("mode", "manual-v2")
             addProperty("model", selection.model)
             addProperty("revision", selection.revision)
             addProperty("providerTag", selection.providerTag)
@@ -109,20 +112,28 @@ internal class AiCoachLocalStore(
 
     private fun matchesPreference(route: AiModelSelection?): Boolean {
         val manual = selection()?.takeIf { it.allowsWorkoutData() }
-        if (route != null && AiCoachPrivacyPolicy.requiresTrainingConsent(route)) return route == manual
         return route == null || manual == null || route == manual
     }
 
     private fun hasRouteConsent(file: String, route: AiModelSelection?): Boolean = synchronized(lock) {
-        val version = route?.let(AiCoachPrivacyPolicy::consentBinding) ?: AiCoachPrivacyPolicy.CONSENT_VERSION
-        matchesPreference(route) && read(file) == version
+        if (!matchesPreference(route)) return@synchronized false
+        val saved = read(file) ?: return@synchronized false
+        if (route == null) return@synchronized saved == AiCoachPrivacyPolicy.CONSENT_VERSION
+        jsonObject(saved)?.text(route.id) == AiCoachPrivacyPolicy.consentBinding(route)
     }
 
     private fun setRouteConsent(file: String, granted: Boolean, route: AiModelSelection?) = synchronized(lock) {
         if (!granted) remove(file)
         else {
             if (!matchesPreference(route)) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
-            write(file, route?.let(AiCoachPrivacyPolicy::consentBinding) ?: AiCoachPrivacyPolicy.CONSENT_VERSION)
+            if (route == null) write(file, AiCoachPrivacyPolicy.CONSENT_VERSION)
+            else {
+                // Keep separate opt-ins across rotations. Withdrawal clears this entire purpose.
+                val saved = read(file)?.let(::jsonObject) ?: JsonObject()
+                if (saved.size() >= 16 && !saved.has(route.id)) saved.remove(saved.keySet().first())
+                saved.addProperty(route.id, AiCoachPrivacyPolicy.consentBinding(route))
+                write(file, saved.toString())
+            }
         }
     }
 

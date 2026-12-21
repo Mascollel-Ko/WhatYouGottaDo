@@ -119,11 +119,11 @@ class AiModelCatalogTest {
         assertEquals(zeroPrice, zeroCatalog.workoutRoute("fixture-key", null, AiCoachFreeUsage(50, 50, 0)).selection)
     }
 
-    @Test fun trainingRouteIsManualOnlyAndWorksIndependentlyOfTheZdrList() = runBlocking<Unit> {
+    @Test fun automaticCanProposeTrainingRouteWithoutRequiringTheZdrList() = runBlocking<Unit> {
         val liquid = AiCoachPrivacyPolicy.liquidRoute
         val router = Router(liquid)
         val catalog = AiModelCatalog(router) { now }
-        assertEquals(AiCoachError.ModelSelectionRequired, errorFrom { catalog.workoutRoute("fixture-key", null) })
+        assertEquals(liquid, catalog.workoutRoute("fixture-key", null).selection)
         assertFalse(catalog.workoutRoute("fixture-key", liquid).requireZdr)
         assertFalse("endpoints/zdr" in router.calls)
         router.allowed = false
@@ -132,6 +132,57 @@ class AiModelCatalogTest {
         router.price = "0.001"
         assertEquals(AiCoachError.FreeUnavailable, errorFrom { catalog.workoutRoute("fixture-key", liquid) })
         assertFalse("chat/completions" in router.calls)
+    }
+
+    @Test fun automaticFollowsNewDatedReleasesButRejectsDifferentProvidersAndUnreviewedModels() = runBlocking<Unit> {
+        val glm = AiCoachPrivacyPolicy.decartRoute
+        val successor = glm.copy(model = "z-ai/glm-5.4:free", revision = "z-ai/glm-5.4-20261220")
+        val router = Router(successor)
+        val catalog = AiModelCatalog(router) { now }
+        assertEquals(successor, catalog.workoutRoute("fixture-key", null).selection)
+        assertFalse(successor.copy(providerName = "Different").allowsWorkoutData())
+        assertFalse(successor.copy(providerTag = "decart/other").allowsWorkoutData())
+        assertFalse(successor.copy(revision = glm.revision).allowsWorkoutData())
+        assertFalse(successor.copy(model = "z-ai/glm-5.4-preview:free").allowsWorkoutData())
+        assertTrue(AiCoachPrivacyPolicy.restrictedRelease(checkNotNull(jsonObject("""{"name":"GLM (Beta)"}"""))))
+        router.safetyRetention = "true"
+        assertEquals(AiCoachError.StrictFreeUnavailable, errorFrom { catalog.workoutRoute("fixture-key", null) })
+        assertFalse("chat/completions" in router.calls)
+    }
+
+    @Test fun performancePriorityRotatesOnProviderFailureAndNeverFollowsAPaidRoute() = runBlocking<Unit> {
+        val glm = AiCoachPrivacyPolicy.decartRoute
+        val liquid = AiCoachPrivacyPolicy.liquidRoute
+        val first = Router(glm)
+        val second = Router(liquid)
+        var instant = now
+        val transport = object : AiCoachTransport {
+            override suspend fun request(path: String, key: String?, body: JsonObject?, onStatus: (Int) -> Unit,
+                beforePost: () -> Unit): JsonObject {
+                if (path == "models" || path == "models/user") {
+                    val result = second.request(path, key, body, onStatus, beforePost)
+                    val other = first.request(path, key, body, onStatus, beforePost)
+                    result.array("data")!!.addAll(other.array("data")!!)
+                    return result
+                }
+                val source = if (path == "models/" + liquid.model + "/endpoints") second else first
+                return source.request(path, key, body, onStatus, beforePost)
+            }
+        }
+        val catalog = AiModelCatalog(transport) { instant }
+        assertEquals(glm, catalog.workoutRoute("fixture-key", null).selection)
+        catalog.providerFailure(glm, AiCoachFailure(AiCoachError.FreeDailyLimit))
+        assertEquals(glm, catalog.workoutRoute("fixture-key", null).selection)
+        catalog.providerFailure(glm, AiCoachFailure(AiCoachError.ProviderSharedLimit))
+        assertEquals(liquid, catalog.workoutRoute("fixture-key", null).selection)
+        assertEquals(glm, catalog.workoutRoute("fixture-key", glm).selection)
+        instant = now.plusSeconds(91)
+        assertEquals(glm, catalog.workoutRoute("fixture-key", null).selection)
+        first.price = "0.001"
+        assertEquals(liquid, catalog.workoutRoute("fixture-key", null).selection)
+        second.allowed = false
+        assertTrue(runCatching { catalog.workoutRoute("fixture-key", null) }.isFailure)
+        assertFalse("chat/completions" in first.calls || "chat/completions" in second.calls)
     }
 
     @Test fun validatesOtherFeeFieldsAndExcludesAliases() {

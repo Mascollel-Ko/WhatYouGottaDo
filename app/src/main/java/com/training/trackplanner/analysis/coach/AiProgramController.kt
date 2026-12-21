@@ -68,7 +68,7 @@ internal class AiProgramController(
                 val route = remote.preflight(key)
                 val allowed = withContext(Dispatchers.IO) {
                     if (consent && pending.consentRoute == route.selection) account.setProgramConsent(true, route.selection)
-                    account.hasProgramConsent(route.selection)
+                    (!consent || pending.consentRoute == route.selection) && account.hasProgramConsent(route.selection)
                 }
                 if (!allowed) {
                     mutable.update { it.copy(stage = AiProgramStage.Consent, consentRoute = route.selection) }

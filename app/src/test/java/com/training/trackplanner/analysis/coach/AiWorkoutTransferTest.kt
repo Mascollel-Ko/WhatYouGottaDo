@@ -117,14 +117,14 @@ class AiWorkoutTransferTest {
         assertEquals(AiModelPrivacy.Training.MayTrain, policy.training)
         val other = listOf(
             selection.copy(model = "liquid/alternative:free"),
-            selection.copy(revision = "liquid/lfm-3-1.7b-20261201"),
+            selection.copy(revision = "liquid/lfm-3-1.7b-20261301"),
             selection.copy(providerTag = "other"), AiCoachModelPolicy.route.selection
         )
         for (unapproved in other) {
             assertFalse(AiCoachPrivacyPolicy.forRoute(unapproved).allows(unapproved))
             assertTrue(AiCoachPrivacyPolicy.consentBinding(unapproved) != AiCoachPrivacyPolicy.consentBinding(selection))
         }
-        assertTrue(AiCoachPrivacyPolicy.consentBinding(selection).endsWith(AiWorkoutTransfer.VERSION + "|workout-consent-v3"))
+        assertTrue(AiCoachPrivacyPolicy.consentBinding(selection).endsWith(AiWorkoutTransfer.VERSION + "|workout-consent-v4"))
     }
 
     @Test fun providerBoundaryChecksRoutedModelConsentCallbackAndMinimizesCoachBody() = runBlocking {
@@ -177,8 +177,15 @@ class AiWorkoutTransferTest {
         }.exceptionOrNull() as AiCoachFailure
         assertEquals(AiCoachError.ModelSelectionRequired, changed.error)
         assertEquals(null, transport.body)
-        manual = liquid
-        remote.evaluate("fixture", route, input, "system", {}) {}
+        val automatic = remote.preflight("fixture")
+        assertTrue(automatic.automatic)
+        assertEquals(liquid, automatic.selection)
+        val withdrawn = runCatching {
+            remote.evaluate("fixture", automatic, input, "system", {}) { throw AiCoachFailure(AiCoachError.InputRejected) }
+        }.exceptionOrNull() as AiCoachFailure
+        assertEquals(AiCoachError.InputRejected, withdrawn.error)
+        assertEquals(null, transport.body)
+        remote.evaluate("fixture", automatic, input, "system", {}) {}
         val routing = checkNotNull(transport.body?.obj("provider"))
         assertEquals("allow", routing.text("data_collection"))
         assertFalse(routing.has("zdr"))

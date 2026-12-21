@@ -449,12 +449,14 @@ internal class OpenRouterAiCoach(
         val preference = selection()
         if (!fixture && !debugReplay && !route.workoutApproved) throw AiCoachFailure(AiCoachError.StrictFreeUnavailable)
         if (route.workoutApproved) {
-            if (AiCoachPrivacyPolicy.requiresTrainingConsent(route.selection) && route.selection != preference) {
+            val pinned = preference?.takeIf { it.allowsWorkoutData() }
+            if ((route.automatic && pinned != null) ||
+                (!route.automatic && route.selection.allowsWorkoutData() && route.selection != pinned)) {
                 throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
             }
             // Repeat the policy check after local input collection and before any inference POST.
             requireQuota(route, requireFreeAccount(key) {})
-            if (catalog.verifyWorkout(key, route.selection) != route) {
+            if (catalog.verifyWorkout(key, route.selection).copy(automatic = route.automatic) != route) {
                 throw AiCoachFailure(AiCoachError.StrictFreeUnavailable)
             }
         }
@@ -464,14 +466,19 @@ internal class OpenRouterAiCoach(
         if (body.toString().toByteArray(Charsets.UTF_8).size > route.promptLimit) {
             throw AiCoachFailure(AiCoachError.ModelContext)
         }
-        val response = transport.request(
-            "chat/completions", key, body,
-            onStatus = { report(AiCoachEvaluationEvent(AiCoachEvaluationStep.HttpStatus, httpStatus = it)) },
-            beforePost = {
-                if (selection() != preference) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
-                beforePost()
-            }
-        )
+        val response = try {
+            transport.request(
+                "chat/completions", key, body,
+                onStatus = { report(AiCoachEvaluationEvent(AiCoachEvaluationStep.HttpStatus, httpStatus = it)) },
+                beforePost = {
+                    if (selection() != preference) throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
+                    beforePost()
+                }
+            )
+        } catch (failure: AiCoachFailure) {
+            if (route.automatic && route.workoutApproved) catalog.providerFailure(route.selection, failure)
+            throw failure
+        }
         val id = response.text("id")?.takeIf(::isGenerationId)
         report(AiCoachEvaluationEvent(AiCoachEvaluationStep.ResponseReceived, generationId = id))
         if (response.get("error")?.isJsonNull == false) throw AiCoachFailure(AiCoachError.ServiceError)

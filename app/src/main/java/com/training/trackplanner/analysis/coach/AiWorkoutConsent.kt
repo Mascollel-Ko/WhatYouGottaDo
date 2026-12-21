@@ -32,7 +32,7 @@ internal fun AiWorkoutConsentDetails(selection: AiModelSelection, purpose: Int, 
     Text(stringResource(R.string.ai_workout_transfer_method))
     ModelPrivacyInfo(selection)
     Text(stringResource(R.string.ai_workout_transfer_router))
-    if (selection == AiCoachPrivacyPolicy.decartRoute) {
+    if (selection.providerTag == AiCoachPrivacyPolicy.decartRoute.providerTag) {
         Text(stringResource(R.string.ai_workout_transfer_decart_terms))
     }
     Text(stringResource(R.string.ai_workout_transfer_decline))

@@ -18,7 +18,8 @@ internal data class AiCoachRoute(
     val reasoning: Boolean = true,
     val workoutApproved: Boolean = false,
     val requireZdr: Boolean = false,
-    val maximumOutput: Int = completionLimit
+    val maximumOutput: Int = completionLimit,
+    val automatic: Boolean = false
 ) {
     val selection get() = AiModelSelection(model, revision, providerTag, providerName)
 }
@@ -32,7 +33,7 @@ internal object AiCoachModelPolicy {
     val requiredParameters = setOf("temperature", "max_tokens", "response_format", "reasoning")
 
     fun completionBudget(selection: AiModelSelection): Int =
-        if (selection == AiCoachPrivacyPolicy.liquidRoute || selection == AiCoachPrivacyPolicy.decartRoute) 8192 else MAX_COMPLETION_TOKENS
+        if (selection.allowsWorkoutData()) 8192 else MAX_COMPLETION_TOKENS
 
     fun reasoningBudget(selection: AiModelSelection): Int? =
         if (selection.revision == "nvidia/nemotron-3.5-super-vl-20261015" && selection.providerTag == "nvidia") 1024
@@ -116,27 +117,46 @@ internal object AiCoachPrivacyPolicy {
             AiModelPrivacy.Training.No, null)
     )
 
-    // Only explicitly reviewed model, revision and provider combinations qualify.
+    // Reference releases used for the network diagnostics.
     val workoutRoutes: Set<AiModelSelection> = reviewed.values.mapNotNull { policy ->
         policy.workoutRoute?.takeIf(policy::allows)
     }.toSet()
 
-    fun requiresTrainingConsent(selection: AiModelSelection): Boolean =
-        selection in workoutRoutes && forRoute(selection).training == AiModelPrivacy.Training.MayTrain
+    // Follow dated releases only within reviewed provider/family pairs.
+    private val glm = Regex("""z-ai/glm-[0-9]+(?:[.][0-9]+)?(?::free)?""")
+    private val lfm = Regex("""liquid/lfm-[0-9]+(?:[.][0-9]+)?-[0-9]+(?:[.][0-9]+)?[bm](?::free)?""")
+    private val restricted = Regex("""(?i)\b(preview|beta|trial|experimental|early access|research.only|evaluation.only|non.commercial|not for production)\b""")
 
-    val retainedWorkoutRoutes: Set<AiModelSelection> = workoutRoutes.filterTo(linkedSetOf()) {
-        !forRoute(it).noRoutineRetention
+    fun family(model: String): AiModelSelection? = when {
+        glm.matches(model) -> decartRoute
+        lfm.matches(model) -> liquidRoute
+        else -> null
     }
 
-    fun forRoute(selection: AiModelSelection): AiModelPrivacy =
-        reviewed[selection.providerTag] ?: AiModelPrivacy(
+    fun restrictedRelease(model: JsonObject): Boolean =
+        listOf("id", "name", "description").any { restricted.containsMatchIn(model.text(it).orEmpty()) }
+
+    fun requiresTrainingConsent(selection: AiModelSelection): Boolean =
+        selection.allowsWorkoutData() && forRoute(selection).training == AiModelPrivacy.Training.MayTrain
+
+    fun forRoute(selection: AiModelSelection): AiModelPrivacy {
+        val policy = reviewed[selection.providerTag] ?: return AiModelPrivacy(
             "https://openrouter.ai/provider/" + selection.providerTag.substringBefore('/'),
             "unreviewed", AiModelPrivacy.Training.Unknown, null
         )
+        val base = policy.workoutRoute ?: return policy
+        if (selection == base || family(selection.model) != base || selection.providerName != base.providerName) return policy
+        val prefix = selection.model.removeSuffix(":free") + "-"
+        if (!selection.revision.startsWith(prefix)) return policy
+        val date = selection.revision.removePrefix(prefix)
+        if (date.length != 8 || date.any { !it.isDigit() } || date < base.revision.takeLast(8)) return policy
+        if (runCatching { LocalDate.parse(date, java.time.format.DateTimeFormatter.BASIC_ISO_DATE) }.isFailure) return policy
+        return policy.copy(workoutRoute = selection)
+    }
 
     fun consentBinding(selection: AiModelSelection): String = with(forRoute(selection)) {
         listOf(selection.id, version, training.name, retentionDays, retentionAsNeeded, noRoutineRetention,
             legalName, regions, terms, privacyUrl, providerUrl, AiWorkoutTransfer.VERSION,
-            "workout-consent-v3").joinToString("|")
+            "workout-consent-v4").joinToString("|")
     }
 }

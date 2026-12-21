@@ -155,7 +155,8 @@ internal class AiCoachController(
             if (consent && mutable.value.consentRoute == selection) {
                 withContext(Dispatchers.IO) { store.setConsent(true, selection) }
             }
-            if (!withContext(Dispatchers.IO) { store.hasConsent(selection) }) {
+            if ((consent && mutable.value.consentRoute != selection) ||
+                !withContext(Dispatchers.IO) { store.hasConsent(selection) }) {
                 mutable.update { it.copy(consentRoute = selection, stage = AiCoachStage.ConsentRequired) }
                 return@start
             }

@@ -8,7 +8,9 @@
     <string name="ai_model_refresh">Refresh list</string>
     <string name="ai_model_partial">Some provider listings could not be retrieved.</string>
     <string name="ai_model_no_routes">No route with verified free pricing and provider policies is available. No workout data was sent.</string>
-    <string name="ai_model_automatic">Automatic · non-training models only</string>
+    <string name="ai_model_automatic">Automatic · prefer performance</string>
+    <string name="ai_model_auto_explanation">Each request compares reviewed free models by response format, capacity, and recent availability. New routes require consent. Training requires an additional opt-in. Choosing a model pins it.</string>
+    <string name="ai_model_auto_candidate">Current first choice  %1$s · %2$s</string>
     <string name="ai_model_result_route">Used %1$s · %2$s</string>
     <string name="ai_model_checks">Synthetic tests</string>
     <string name="ai_model_fixture_notice">Tests send only synthetic records and may use your OpenRouter free quota.</string>
@@ -22,7 +24,7 @@
     <string name="ai_model_full">Run full synthetic plan test</string>
     <string name="ai_model_selected">Selected</string>
     <string name="ai_model_testable">Verified free route · available for testing</string>
-    <string name="ai_model_select">Select this route</string>
+    <string name="ai_model_select">Pin this model</string>
     <string name="ai_model_hide">Hide details</string>
     <string name="ai_model_context">Context limit %1$s tokens</string>
     <string name="ai_model_output">Output limit %1$s tokens</string>

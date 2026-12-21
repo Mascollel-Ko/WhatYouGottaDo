@@ -95,7 +95,7 @@ internal class AiPlanController(
         val selection = if (route.workoutApproved) route.selection else remote.selection()
         val allowed = withContext(Dispatchers.IO) {
             if (consent && mutable.value.consentRoute == selection) account.setPlanConsent(true, selection)
-            account.hasPlanConsent(selection)
+            (!consent || mutable.value.consentRoute == selection) && account.hasPlanConsent(selection)
         }
         mutable.update { it.copy(hasConsent = allowed) }
         if (!allowed) {

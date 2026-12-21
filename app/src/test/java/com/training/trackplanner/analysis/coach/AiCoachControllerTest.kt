@@ -124,17 +124,24 @@ class AiCoachControllerTest {
         assertNull(store.key())
     }
 
-    @Test fun trainingOptInIsBoundToManualChoicePolicyAccountAndPurpose() {
+    @Test fun trainingOptInIsBoundToRoutePolicyAccountAndPurpose() {
         val dir = temporary.newFolder()
         val store = AiCoachLocalStore(dir, fakeCipher)
         val liquid = AiCoachPrivacyPolicy.liquidRoute
         store.connect(key)
+        val glm = AiCoachPrivacyPolicy.decartRoute
+        store.select(glm)
         assertThrows(AiCoachFailure::class.java) { store.setConsent(true, liquid) }
-        store.select(liquid)
+        store.select(null)
         dir.resolve("consent").writeText(liquid.id + "|previous-policy|no-training-v2")
         assertFalse(store.hasConsent(liquid))
         store.setConsent(true, liquid)
+        assertFalse(store.hasConsent(glm))
+        store.setConsent(true, glm)
         assertTrue(AiCoachLocalStore(dir, fakeCipher).hasConsent(liquid))
+        assertTrue(store.hasConsent(glm))
+        val updated = liquid.copy(revision = "liquid/lfm-3-1.7b-20261202")
+        assertFalse(store.hasConsent(updated))
         assertFalse(store.hasPlanConsent(liquid))
         assertFalse(store.hasProgramConsent(liquid))
         store.setPlanConsent(true, liquid)
@@ -147,7 +154,9 @@ class AiCoachControllerTest {
         assertFalse(store.hasConsent(liquid))
         assertFalse(store.hasProgramConsent(liquid))
         store.setConsent(true, liquid)
-        store.select(null)
+        store.setConsent(true, glm)
+        store.setConsent(false)
+        assertFalse(store.hasConsent(glm))
         assertFalse(store.hasConsent(liquid))
     }
 

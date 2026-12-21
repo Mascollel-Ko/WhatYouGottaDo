@@ -109,6 +109,14 @@ internal fun AiModelPickerDialog(
                             Text(stringResource(R.string.ai_model_automatic))
                         }
                         if (selected == null) Text(stringResource(R.string.ai_model_selected))
+                        Text(stringResource(R.string.ai_model_auto_explanation), style = MaterialTheme.typography.bodySmall)
+                        if (selected == null && !state.busy) {
+                            candidates.firstOrNull {
+                                it.issue == null && (listing?.usage?.remaining != 0 || !it.selection.model.endsWith(":free"))
+                            }?.selection?.let {
+                                Text(stringResource(R.string.ai_model_auto_candidate, it.model, it.providerName))
+                            }
+                        }
                         TextButton(onClick = refresh, enabled = !state.busy) { Text(stringResource(R.string.ai_model_refresh)) }
                         state.error?.let { FailureText(it) }
                         listing?.accountIssue?.takeUnless { it == AiCoachError.Account && !connected }?.let {
