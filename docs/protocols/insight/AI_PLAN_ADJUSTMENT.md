@@ -3,11 +3,11 @@
 | 항목 | 값 |
 |---|---|
 | Protocol ID | `AI-PLAN-ADJUSTMENT` |
-| Protocol version | `1.11.0` |
+| Protocol version | `1.11.1` |
 | Status | `DRAFT` |
 | Implementation status | `PARTIALLY_IMPLEMENTED` |
 | Implemented from app version | `UNRELEASED_AI_PLAN_ADJUSTMENT` |
-| Last audited commit | `d6b0d5b6dd074fd9250cf4c50d69b7433d3fe4cd` |
+| Last audited commit | `9947ca9b33f31cd01545e3117b16900daef4dc71` |
 | Evidence profile | `PRODUCT_POLICY`, `ENGINEERING_HEURISTIC` |
 | Supersedes | 없음 |
 
@@ -15,7 +15,7 @@
 
 분석 탭의 AI 코치에서 평가와 계획 제안을 이용한다. 유지·추가·삭제·변경을 날짜별로 확인하고 사용자가 승인하면 기록 탭에 반영한다. 되돌리기도 승인 화면에서 실행한다. 분석 탭과 같은 서비스 선택을 공유한다. 무료 AI는 아래 OpenRouter 무료 경로 조건을 적용한다.
 
-내 ChatGPT는 AI-COACH-OPENROUTER 1.17.0의 계정 연결과 구독 사용 권한을 적용한다. 달력 조율과 저장 전 프로그램 개선은 각각 계정·모델별 전송 동의를 받는다. 두 기능 모두 가상 날짜와 운동 별칭을 보낸다. 응답 완료 후 앱에서 날짜를 복원하고 기존 운동 식별자 및 변경 명령을 검증한다. 승인 전에는 계획을 바꾸지 않는다. 한도 초과나 오류가 발생해도 다른 서비스로 자동 전송하지 않는다.
+내 ChatGPT는 AI-COACH-OPENROUTER 1.17.1의 계정 연결과 구독 사용 권한을 적용한다. 로그인 진행 중 브라우저에서 돌아오면 조율 화면이나 저장 전 프로그램 초안을 유지한다. 달력 조율과 저장 전 프로그램 개선은 각각 계정·모델별 전송 동의를 받는다. 두 기능 모두 가상 날짜와 운동 별칭을 보낸다. 응답 완료 후 앱에서 날짜를 복원하고 기존 운동 식별자 및 변경 명령을 검증한다. 승인 전에는 계획을 바꾸지 않는다. 한도 초과나 오류가 발생해도 다른 서비스로 자동 전송하지 않는다.
 
 ## 2. 목적
 
@@ -122,3 +122,5 @@ Room에 생성 프로그램을 적용해 연결된 항목에서 실제 반영과
 1.10.0은 무료 경로 자동 선택과 달력·프로그램 조율의 독립된 모델별 동의 확인을 적용한다.
 
 1.11.0은 계획 조율과 프로그램 개선에서 내 ChatGPT를 선택하는 기능을 추가했다.
+
+1.11.1은 ChatGPT 인증 중 브라우저에서 돌아온 뒤에도 현재 조율 화면을 유지한다.

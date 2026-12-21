@@ -3,11 +3,11 @@
 | 항목 | 값 |
 |---|---|
 | Protocol ID | `AI-COACH-OPENROUTER` |
-| Protocol version | `1.17.0` |
+| Protocol version | `1.17.1` |
 | Status | `ACTIVE` |
 | Implementation status | `PARTIALLY_IMPLEMENTED` |
 | Implemented from app version | `v0.5.1.5` |
-| Last audited commit | `d6b0d5b6dd074fd9250cf4c50d69b7433d3fe4cd` |
+| Last audited commit | `9947ca9b33f31cd01545e3117b16900daef4dc71` |
 | Evidence profile | `PRODUCT_POLICY`, `ENGINEERING_HEURISTIC` |
 | Supersedes | 없음 |
 
@@ -16,6 +16,10 @@
 분석 탭에서 저장된 운동 코칭을 확인한다. 무료 AI와 내 ChatGPT 중 하나를 선택하면 세 기능에 공통 적용되며 다음 실행에도 유지된다. 기본값은 무료 AI이며 앱이 요청마다 무료 모델을 비교해 고른다. 사용자가 원하면 무료 AI 모델 화면에서 특정 모델을 고정할 수 있다. 분석, 달력 조율, 프로그램 개선에서 각각 전송 동의를 받는다.
 
 ### 내 ChatGPT
+
+브라우저에서 기기 내부 콜백을 받으면 앱이 화면에 돌아온 뒤 인증 코드를 교환한다. 앱에 복귀하지 않고 2분이 지나거나 화면이 종료되면 승인을 새로 시작한다. 코드는 메모리에만 두고 이미 보낸 코드를 재전송하지 않는다. OpenAI 공개 서명 키 조회가 일시적으로 실패하면 한 번 더 조회한다. 인증 전용 통신에서는 리다이렉트를 따르지 않고 서버 인증서와 ID 토큰을 검증한다.
+
+실패 화면은 브라우저 승인, 앱 복귀, 인증 코드 교환, OpenAI 서명 키 조회, 서명 검증, 기기 저장을 구분하고 가능한 경우 HTTP 상태와 통신 오류 분류를 보여 준다. 인증 코드, 토큰, 서버 응답 원문은 표시하지 않는다.
 
 - 아래 OpenRouter의 모델·가격·계정 검사는 무료 AI에 적용한다. 내 ChatGPT는 [OpenAI의 로컬 클라이언트 지원 방식](https://developers.openai.com/siwc/token-sharing-open-source)을 쓴다. 유료 서비스 또는 원격 호스팅으로 배포할 때는 별도 지원 조건을 확인한다.
 - 기기 브라우저에서 OAuth와 PKCE로 연결한다. 기기별 호스트와 계정별 등록을 구분하고 신원, 구독 사용 권한과 기능별 전송 동의를 확인한다. 세션은 Android Keystore로 암호화하고 백업에서 제외한다. 로그아웃하면 세션을 지우고 갱신 토큰 폐기를 요청한다.
@@ -154,3 +158,5 @@ Free 플랜 또는 검토한 리비전·가격이 확인되지 않으면 전송 
 1.16.0은 무료 모델 자동 탐색, 성능 우선 정렬과 제공자별 일시적 우선순위 조정 및 여러 모델의 동의 구분을 추가한다.
 
 1.17.0은 무료 AI와 개인 ChatGPT 사용을 선택하는 기능을 추가했다.
+
+1.17.1은 앱 복귀 후 인증 코드 교환, 공개 서명 키 조회 재시도와 로그인 단계별 오류 안내를 추가했다.

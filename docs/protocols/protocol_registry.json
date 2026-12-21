@@ -2427,13 +2427,13 @@
       "familyId": "AI_INSIGHT",
       "titleKo": "AI 운동 계획 조율",
       "titleEn": "AI Workout Plan Adjustment",
-      "currentVersion": "1.11.0",
+      "currentVersion": "1.11.1",
       "status": "DRAFT",
       "implementationStatus": "PARTIALLY_IMPLEMENTED",
       "evidenceProfile": ["PRODUCT_POLICY", "ENGINEERING_HEURISTIC"],
       "canonicalDocument": "insight/AI_PLAN_ADJUSTMENT.md",
       "implementedFromAppVersion": "UNRELEASED_AI_PLAN_ADJUSTMENT",
-      "lastAuditedCommit": "d6b0d5b6dd074fd9250cf4c50d69b7433d3fe4cd",
+      "lastAuditedCommit": "9947ca9b33f31cd01545e3117b16900daef4dc71",
       "sourceAnchors": [
         "app/src/main/java/com/training/trackplanner/data/AiPlanStore.kt",
         "app/src/main/java/com/training/trackplanner/data/AiProgramDraft.kt",
@@ -2463,7 +2463,7 @@
       "familyId": "AI_INSIGHT",
       "titleKo": "AI 코치 계정 연결 및 평가 요청",
       "titleEn": "AI Coach Account Connection and Assessment Requests",
-      "currentVersion": "1.17.0",
+      "currentVersion": "1.17.1",
       "status": "ACTIVE",
       "implementationStatus": "PARTIALLY_IMPLEMENTED",
       "evidenceProfile": [
@@ -2472,7 +2472,7 @@
       ],
       "canonicalDocument": "insight/AI_COACH_OPENROUTER.md",
       "implementedFromAppVersion": "v0.5.1.5",
-      "lastAuditedCommit": "d6b0d5b6dd074fd9250cf4c50d69b7433d3fe4cd",
+      "lastAuditedCommit": "9947ca9b33f31cd01545e3117b16900daef4dc71",
       "sourceAnchors": [
         "app/src/main/java/com/training/trackplanner/analysis/coach/AiCoachController.kt",
         "app/src/main/java/com/training/trackplanner/analysis/coach/AiCoachOAuth.kt",
