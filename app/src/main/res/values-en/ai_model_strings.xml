@@ -97,7 +97,7 @@
     <string name="ai_gpt_sign_out">Sign out of this account</string>
     <string name="ai_gpt_welcome">ChatGPT is connected. With My ChatGPT selected, coaching and planning requests count toward your plan. Manage usage and limits in ChatGPT settings.</string>
     <string name="ai_gpt_ok">Got it</string>
-    <string name="ai_gpt_login_error">Could not verify your ChatGPT connection. Reconnect in Manage ChatGPT accounts.</string>
+    <string name="ai_gpt_login_error">Could not finish connecting to ChatGPT. Authorize again in your browser.</string>
     <string name="ai_gpt_permission">ChatGPT plan usage is unavailable. Check eligibility and allow plan usage when connecting.</string>
     <string name="ai_gpt_limit">ChatGPT usage limit reached. Check your limits or try again later.</string>
     <string name="ai_gpt_unavailable">No GPT model or response is currently available for this account. Try again later.</string>
@@ -108,4 +108,21 @@
     <string name="ai_gpt_coach">OpenAI receives your workout summary for coaching.</string>
     <string name="ai_gpt_privacy">Each request is encrypted and sent directly to OpenAI from this device. Requests are linked to your ChatGPT account and may be processed abroad, including in the US. The app requests no response storage. Retention and training follow OpenAI policies and account settings.</string>
     <string name="ai_gpt_consent">I consent to using my ChatGPT plan and sharing the workout data above. I understand it may be used for training depending on policy and account settings.</string>
+    <string name="ai_gpt_finishing">ChatGPT approval received. Verifying your account.</string>
+    <string name="ai_gpt_stage_browser">Browser approval</string>
+    <string name="ai_gpt_stage_return">Waiting for the app to resume</string>
+    <string name="ai_gpt_stage_token">Authorization code exchange</string>
+    <string name="ai_gpt_stage_keys">OpenAI signing key retrieval</string>
+    <string name="ai_gpt_stage_verify">Account signature verification</string>
+    <string name="ai_gpt_stage_save">Saving account on device</string>
+    <string name="ai_gpt_storage">Could not securely save the connection on this device.</string>
+    <string name="ai_gpt_tls">Could not establish a secure connection to OpenAI. Check the device date and time.</string>
+    <string name="ai_gpt_dns">Could not resolve the OpenAI sign-in server address. Try connecting again shortly.</string>
+    <string name="ai_gpt_timeout">The OpenAI sign-in server timed out. Connect again.</string>
+    <string name="ai_gpt_interrupted">The connection to the OpenAI sign-in server was interrupted. Select Continue with ChatGPT again.</string>
+    <string name="ai_gpt_expired">The sign-in window closed. Sign in again and return to the app after approval.</string>
+    <string name="ai_gpt_busy">Too many ChatGPT sign-in requests. Wait a moment and reconnect.</string>
+    <string name="ai_gpt_verify_failed">Could not verify the OpenAI sign-in signature. Connection stopped. Try connecting again later.</string>
+    <string name="ai_gpt_code_failed">OpenAI did not accept the authorization code. Select Continue with ChatGPT for a new approval.</string>
+    <string name="ai_gpt_auth_unavailable">The OpenAI sign-in server could not complete the connection. Try again later.</string>
 </resources>

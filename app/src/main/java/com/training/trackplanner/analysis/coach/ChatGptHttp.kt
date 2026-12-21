@@ -22,14 +22,18 @@ internal object ChatGptHttp : ChatGptTransport {
     const val RESPONSES = CHATGPT_RESOURCE + "/responses"
 
     override suspend fun call(url: String, bearer: String?, form: Map<String, String>?,
-        body: JsonObject?, beforePost: () -> Unit): JsonObject = suspendCancellableCoroutine { continuation ->
-        require(when (url) {
-            MODELS -> bearer != null && body == null && form == null
-            RESPONSES -> bearer != null && body != null && form == null
-            ChatGptAuth.TOKEN, ChatGptAuth.REVOKE -> bearer == null && body == null && form != null
-            ChatGptAuth.JWKS -> bearer == null && body == null && form == null
-            else -> false
-        })
+        body: JsonObject?, beforePost: () -> Unit): JsonObject {
+        if (url == ChatGptAuth.TOKEN || url == ChatGptAuth.JWKS || url == ChatGptAuth.REVOKE) {
+            require(bearer == null && body == null)
+            return ChatGptSessionHttp.call(url, form)
+        }
+        require(form == null && bearer != null)
+        return inference(url, bearer, body, beforePost)
+    }
+
+    private suspend fun inference(url: String, bearer: String, body: JsonObject?,
+        beforePost: () -> Unit): JsonObject = suspendCancellableCoroutine { continuation ->
+        require((url == MODELS && body == null) || (url == RESPONSES && body != null))
         val connection = URL(url).openConnection() as HttpsURLConnection
         continuation.invokeOnCancellation { connection.disconnect() }
         Dispatchers.IO.asExecutor().execute {
@@ -41,14 +45,13 @@ internal object ChatGptHttp : ChatGptTransport {
                 connection.readTimeout = if (body == null) 25_000 else 120_000
                 connection.setRequestProperty("Accept", if (body == null) "application/json" else "text/event-stream")
                 connection.setRequestProperty("Cache-Control", "no-store")
-                if (bearer != null) connection.setRequestProperty("Authorization", "Bearer $bearer")
-                val payload = form?.let(::chatForm) ?: body?.toString()
+                connection.setRequestProperty("Authorization", "Bearer $bearer")
+                val payload = body?.toString()
                 if (payload != null) {
                     val bytes = payload.toByteArray(Charsets.UTF_8)
                     connection.requestMethod = "POST"
                     connection.doOutput = true
-                    connection.setRequestProperty("Content-Type",
-                        if (form == null) "application/json" else "application/x-www-form-urlencoded")
+                    connection.setRequestProperty("Content-Type", "application/json")
                     connection.setFixedLengthStreamingMode(bytes.size)
                     connection.connect()
                     if (!continuation.isActive) return@execute
@@ -58,20 +61,20 @@ internal object ChatGptHttp : ChatGptTransport {
                 }
                 val status = connection.responseCode
                 if (status !in 200..299) {
-                    val error = connection.errorStream?.bufferedReader()?.use { jsonObject(readBounded(it)) }
+                    val error = runCatching {
+                        connection.errorStream?.bufferedReader()?.use { jsonObject(readBounded(it)) }
+                    }.getOrNull()
                     throw failure(status, error?.obj("error")?.text("code") ?: error?.text("error"))
                 }
-                val result = if (url == ChatGptAuth.REVOKE) JsonObject() else {
-                    connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
-                        if (body != null) readStream(reader) else jsonObject(readBounded(reader))
-                            ?: throw AiCoachFailure(AiCoachError.InvalidResponse)
-                    }
+                val result = connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                    if (body != null) readStream(reader) else jsonObject(readBounded(reader))
+                        ?: throw AiCoachFailure(AiCoachError.InvalidResponse)
                 }
                 if (continuation.isActive) continuation.resume(result)
             } catch (e: Exception) {
                 val failure = when (e) {
                     is AiCoachFailure -> e
-                    is IOException -> AiCoachFailure(AiCoachError.Network)
+                    is IOException -> AiCoachFailure(AiCoachError.Network, networkCause = oauthNetworkCause(e))
                     else -> AiCoachFailure(AiCoachError.InvalidResponse)
                 }
                 if (continuation.isActive) continuation.resumeWithException(failure)
@@ -92,7 +95,7 @@ internal object ChatGptHttp : ChatGptTransport {
         else -> AiCoachError.ChatGptUnavailable
     }, httpStatus = status)
 
-    private fun readBounded(input: BufferedReader): String {
+    internal fun readBounded(input: BufferedReader): String {
         val text = StringBuilder()
         val buffer = CharArray(4096)
         while (true) {

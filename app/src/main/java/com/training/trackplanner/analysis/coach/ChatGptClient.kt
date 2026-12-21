@@ -1,13 +1,19 @@
 package com.training.trackplanner.analysis.coach
 
+import androidx.lifecycle.Lifecycle
 import com.google.gson.JsonObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.util.UUID
+
+internal enum class ChatGptLoginStep { Browser, Return, Token, SigningKeys, Verify, Save }
 
 internal data class ChatGptProfile(val slot: String, val label: String, val signedIn: Boolean, val allowed: Boolean)
 internal data class AiServiceChoice(
@@ -69,7 +75,10 @@ internal class ChatGptClient(
         save(root)
     }
 
-    suspend fun login(slot: String?, korean: Boolean, open: (String) -> Unit) {
+    suspend fun login(
+        slot: String?, korean: Boolean, lifecycle: StateFlow<Lifecycle.State>,
+        step: (ChatGptLoginStep) -> Unit, open: (String) -> Unit
+    ) {
         val root = mutation.withLock {
             val existing = load()
             if (!existing.has("host")) {
@@ -85,12 +94,33 @@ internal class ChatGptClient(
                     old != null && !old.permitted(), open)
             }
         }
+        completeLogin(slot, grant, lifecycle, step)
+    }
+
+    internal suspend fun completeLogin(
+        slot: String?, grant: ChatGptGrant, lifecycle: StateFlow<Lifecycle.State>,
+        step: (ChatGptLoginStep) -> Unit
+    ) {
+        // A local callback can arrive while the browser still owns the foreground.
+        // Keep the single-use code in memory until this activity is interactive.
+        step(ChatGptLoginStep.Return)
+        val returned = withTimeoutOrNull(120_000L) {
+            lifecycle.first { it == Lifecycle.State.RESUMED || it == Lifecycle.State.DESTROYED }
+        }
+        if (returned != Lifecycle.State.RESUMED) throw AiCoachFailure(AiCoachError.ChatGptLogin)
+        val old = slot?.let { load().accounts().obj(it) }
+        if (slot != null && (old == null || old.text("client_id") != grant.clientId))
+            throw AiCoachFailure(AiCoachError.ChatGptLogin)
+        step(ChatGptLoginStep.Token)
         val response = http.call(ChatGptAuth.TOKEN, form = mapOf(
             "grant_type" to "authorization_code", "client_id" to grant.clientId, "code" to grant.code,
             "code_verifier" to grant.verifier, "redirect_uri" to grant.redirect, "resource" to CHATGPT_RESOURCE
         ))
         val id = response.text("id_token") ?: throw AiCoachFailure(AiCoachError.ChatGptLogin)
-        val claims = ChatGptAuth.verifiedIdentity(id, http.call(ChatGptAuth.JWKS), grant.clientId,
+        step(ChatGptLoginStep.SigningKeys)
+        val keys = http.call(ChatGptAuth.JWKS)
+        step(ChatGptLoginStep.Verify)
+        val claims = ChatGptAuth.verifiedIdentity(id, keys, grant.clientId,
             grant.nonce, now(), old?.text("sub"))
         val entry = JsonObject().apply {
             addProperty("client_id", grant.clientId)
@@ -98,6 +128,7 @@ internal class ChatGptClient(
             addProperty("email", claims.text("email"))
         }
         updateTokens(entry, response, refreshing = false)
+        step(ChatGptLoginStep.Save)
         mutation.withLock {
             val fresh = load()
             val accounts = fresh.accounts()

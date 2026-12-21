@@ -209,7 +209,7 @@ internal fun freeModelDailyRequests(account: JsonObject): AiCoachFreeUsage? {
     return AiCoachFreeUsage(limit, used, remaining)
 }
 
-private fun oauthNetworkCause(error: IOException): AiCoachNetworkCause = when (error) {
+internal fun oauthNetworkCause(error: IOException): AiCoachNetworkCause = when (error) {
     is UnknownHostException -> AiCoachNetworkCause.Dns
     is SocketTimeoutException -> AiCoachNetworkCause.Timeout
     is SSLException -> AiCoachNetworkCause.Tls
