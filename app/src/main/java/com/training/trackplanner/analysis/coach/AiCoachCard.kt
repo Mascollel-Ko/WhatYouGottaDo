@@ -75,6 +75,7 @@ internal fun AiCoachEntry(
 ) {
     var planning by rememberSaveable { mutableStateOf<AiCoachScope?>(null) }
     val state by controller.state.collectAsState()
+    val service by controller.services.state.collectAsState()
     val consideration by controller.consideration.collectAsState()
     val focusManager = LocalFocusManager.current
     val context = LocalContext.current
@@ -89,8 +90,11 @@ internal fun AiCoachEntry(
     AiCoachCard(state, { focusManager.clearFocus(); controller.request(korean) }, controller::select, controller::disconnect,
         controller::withdrawConsent, controller::deleteResult, { openWeb(context, "https://openrouter.ai/settings/keys") },
         controller::cancel, controller::resultDisplayed,
+        usingChatGpt = service.choice.chat, serviceReady = service.ready,
         modelPicker = models?.let { picker -> {
-            AiModelPicker(picker, state.connected, !state.busy,
+            if (planning == null) AiServicePicker(controller.services, !state.busy &&
+                state.stage != AiCoachStage.ConsentRequired, controller::withdrawConsent)
+            if (!service.choice.chat && !service.busy) AiModelPicker(picker, state.connected, !state.busy,
                 selectionRequired = state.stage == AiCoachStage.ModelSelectionRequired,
                 onDismissRequired = controller::cancel, onSelectRequired = { controller.request(korean) })
         } },
@@ -112,7 +116,7 @@ internal fun AiCoachEntry(
     }
 
     when (state.stage) {
-        AiCoachStage.AccountConnectionRequired -> AlertDialog(
+        AiCoachStage.AccountConnectionRequired -> if (!service.choice.chat) AlertDialog(
             onDismissRequest = controller::cancel,
             title = { Text(stringResource(R.string.ai_coach_connect)) },
             text = { Text(stringResource(R.string.ai_coach_connect_body)) },
@@ -199,7 +203,8 @@ internal fun AiCoachCard(
     modelPicker: (@Composable () -> Unit)? = null,
     onReconnect: (() -> Unit)? = null,
     considerationField: (@Composable () -> Unit)? = null,
-    onOpenPlan: ((AiCoachScope) -> Unit)? = null
+    onOpenPlan: ((AiCoachScope) -> Unit)? = null,
+    usingChatGpt: Boolean = false, serviceReady: Boolean = true
 ) {
     var chooseDomain by rememberSaveable { mutableStateOf(false) }
     var accountOptions by rememberSaveable { mutableStateOf(false) }
@@ -230,9 +235,9 @@ internal fun AiCoachCard(
             }
             Text(stringResource(R.string.ai_coach_disclosure), style = MaterialTheme.typography.bodySmall)
             modelPicker?.invoke()
-            Text(stringResource(if (state.connected) R.string.ai_coach_connected else R.string.ai_coach_disconnected),
+            if (!usingChatGpt) Text(stringResource(if (state.connected) R.string.ai_coach_connected else R.string.ai_coach_disconnected),
                 style = MaterialTheme.typography.bodySmall)
-            if (state.connected) {
+            if (state.connected && !usingChatGpt) {
                 val usage = state.freeUsage
                 Text(
                     if (usage == null) stringResource(R.string.ai_coach_free_model)
@@ -270,7 +275,7 @@ internal fun AiCoachCard(
             }
             considerationField?.invoke()
             Button(
-                onClick = onRequest, enabled = state.ready && !state.busy,
+                onClick = onRequest, enabled = state.ready && !state.busy && serviceReady,
                 modifier = Modifier.fillMaxWidth().testTag("aiCoachRequest")
             ) { Text(stringResource(R.string.ai_coach_request), textAlign = TextAlign.Center) }
             if (state.result == null && onOpenPlan != null) {
@@ -279,7 +284,7 @@ internal fun AiCoachCard(
             TextButton(enabled = !state.busy, onClick = { chooseDomain = true }) {
                 Text(stringResource(R.string.ai_coach_scope, domainLabel(state.scope.savedDomain)))
             }
-            if ((state.connected || BuildConfig.DEBUG) && !state.busy) TextButton(onClick = { accountOptions = true }) {
+            if (!usingChatGpt && (state.connected || BuildConfig.DEBUG) && !state.busy) TextButton(onClick = { accountOptions = true }) {
                 Text(stringResource(R.string.ai_coach_account_options))
             }
         }
@@ -511,6 +516,12 @@ internal fun domainLabel(domain: AiInsightDomain): String = stringResource(when 
 })
 
 internal fun errorLabel(error: AiCoachError): Int = when (error) {
+    AiCoachError.ChatGptLogin -> R.string.ai_gpt_login_error
+    AiCoachError.ChatGptPermission -> R.string.ai_gpt_permission
+    AiCoachError.ChatGptLimit -> R.string.ai_gpt_limit
+    AiCoachError.ChatGptUnavailable -> R.string.ai_gpt_unavailable
+    AiCoachError.ChatGptContext -> R.string.ai_gpt_context
+    AiCoachError.ChatGptRevoke -> R.string.ai_gpt_revoke
     AiCoachError.Account -> R.string.ai_coach_error_account
     AiCoachError.FreeUnavailable -> R.string.ai_coach_error_free
     AiCoachError.StrictFreeUnavailable -> R.string.ai_model_no_routes

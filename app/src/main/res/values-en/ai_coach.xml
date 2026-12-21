@@ -78,7 +78,7 @@
     <string name="ai_coach_error_result_storage">The AI assessment could not be saved to this device.</string>
     <string name="ai_coach_evaluation_diagnostics">Assessment diagnostics</string>
     <string name="ai_coach_free_usage">OpenRouter account free usage (UTC)\nLimit %1$d · Used %2$d · Remaining %3$d</string>
-    <string name="ai_coach_free_model">Gemma 4 31B · Google AI Studio free route</string>
+    <string name="ai_coach_free_model">Free OpenRouter route</string>
     <string name="ai_coach_retry_at">Try again at %1$s</string>
     <string name="ai_coach_error_rate_daily">Your OpenRouter account has used its daily free quota. Try again after the quota resets.</string>
     <string name="ai_coach_error_rate_minute">You reached OpenRouter’s per-minute limit for free models. Try again shortly.</string>

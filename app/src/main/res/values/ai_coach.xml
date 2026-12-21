@@ -78,7 +78,7 @@
     <string name="ai_coach_error_result_storage">받은 AI 평가를 기기에 저장하지 못했습니다.</string>
     <string name="ai_coach_evaluation_diagnostics">평가 진단</string>
     <string name="ai_coach_free_usage">OpenRouter 계정 무료 사용량(UTC 기준)\n한도 %1$d회 · 사용 %2$d회 · 남은 %3$d회</string>
-    <string name="ai_coach_free_model">Gemma 4 31B · Google AI Studio 무료 경로</string>
+    <string name="ai_coach_free_model">OpenRouter 무료 경로</string>
     <string name="ai_coach_retry_at">다시 시도할 수 있는 시각 %1$s</string>
     <string name="ai_coach_error_rate_daily">OpenRouter 계정의 일일 무료 한도를 모두 사용했습니다. 한도가 갱신된 뒤 다시 시도해 주세요.</string>
     <string name="ai_coach_error_rate_minute">OpenRouter 무료 모델의 분당 요청 한도에 도달했습니다. 잠시 후 다시 시도할 수 있습니다.</string>

@@ -154,7 +154,9 @@ internal object AiCoachPrivacyPolicy {
         return policy.copy(workoutRoute = selection)
     }
 
-    fun consentBinding(selection: AiModelSelection): String = with(forRoute(selection)) {
+    fun consentBinding(selection: AiModelSelection): String = if (selection.isChatGpt) {
+        selection.id + "|" + AiWorkoutTransfer.VERSION + "|chatgpt-plan-consent-v1"
+    } else with(forRoute(selection)) {
         listOf(selection.id, version, training.name, retentionDays, retentionAsNeeded, noRoutineRetention,
             legalName, regions, terms, privacyUrl, providerUrl, AiWorkoutTransfer.VERSION,
             "workout-consent-v4").joinToString("|")

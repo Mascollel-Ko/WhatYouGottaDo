@@ -22,6 +22,9 @@ internal fun AiRequestFailureText(error: AiCoachError) {
 internal fun AiRequestFailureAction(error: AiCoachError, reconnect: (() -> Unit)? = null) {
     val context = LocalContext.current
     when (error) {
+        AiCoachError.ChatGptLimit -> TextButton(onClick = { openWeb(context, CHATGPT_USAGE) }) {
+            Text(stringResource(R.string.ai_gpt_usage))
+        }
         AiCoachError.Account -> if (reconnect != null) TextButton(onClick = reconnect) {
             Text(stringResource(R.string.ai_coach_connect))
         }

@@ -22,6 +22,25 @@ import com.training.trackplanner.R
 
 @Composable
 internal fun AiWorkoutConsentDetails(selection: AiModelSelection, purpose: Int, open: (String) -> Unit) {
+    if (selection.isChatGpt) {
+        Text(stringResource(R.string.ai_model_current, selection.model.removePrefix("openai/"), "ChatGPT"))
+        Text(stringResource(when (purpose) {
+            R.string.ai_program_consent -> R.string.ai_gpt_program
+            R.string.ai_model_plan_consent -> R.string.ai_gpt_plan
+            else -> R.string.ai_gpt_coach
+        }))
+        Text(stringResource(R.string.ai_workout_transfer_contents))
+        Text(stringResource(R.string.ai_workout_transfer_excludes))
+        Text(stringResource(R.string.ai_workout_transfer_consideration))
+        Text(stringResource(R.string.ai_gpt_privacy))
+        Text(stringResource(R.string.ai_gpt_cost))
+        Text(stringResource(R.string.ai_workout_transfer_decline))
+        TextButton(onClick = { open("https://openai.com/policies/privacy-policy/") }) {
+            Text(stringResource(R.string.ai_coach_provider_policy))
+        }
+        TextButton(onClick = { open(CHATGPT_USAGE) }) { Text(stringResource(R.string.ai_gpt_usage)) }
+        return
+    }
     val policy = AiCoachPrivacyPolicy.forRoute(selection)
     val recipient = policy.legalName ?: selection.providerName
     Text(stringResource(R.string.ai_model_current, selection.model, selection.providerName))
@@ -54,7 +73,8 @@ internal fun AiWorkoutConsentDetails(selection: AiModelSelection, purpose: Int, 
 }
 
 internal class WorkoutConsentChecks(selection: AiModelSelection?) {
-    val requiresTraining = selection != null && AiCoachPrivacyPolicy.requiresTrainingConsent(selection)
+    val chat = selection?.isChatGpt == true
+    val requiresTraining = chat || (selection != null && AiCoachPrivacyPolicy.requiresTrainingConsent(selection))
     var adult by mutableStateOf(false)
     var training by mutableStateOf(false)
     val ready get() = adult && (!requiresTraining || training)
@@ -68,7 +88,7 @@ internal fun rememberWorkoutConsent(selection: AiModelSelection?) =
 internal fun AiWorkoutConsentChecks(checks: WorkoutConsentChecks) {
     ConsentCheck("aiWorkoutAdultCheck", R.string.ai_workout_transfer_adult, checks.adult) { checks.adult = it }
     if (checks.requiresTraining) {
-        ConsentCheck("aiWorkoutTrainingCheck", R.string.ai_workout_training_opt_in, checks.training) { checks.training = it }
+        ConsentCheck("aiWorkoutTrainingCheck", if (checks.chat) R.string.ai_gpt_consent else R.string.ai_workout_training_opt_in, checks.training) { checks.training = it }
     }
 }
 

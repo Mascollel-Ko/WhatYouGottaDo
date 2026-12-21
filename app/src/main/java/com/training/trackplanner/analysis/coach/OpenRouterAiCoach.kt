@@ -247,7 +247,8 @@ internal class OpenRouterAiCoach(
     private val syntheticValidation: Boolean = false,
     private val now: () -> Instant = Instant::now,
     private val selected: () -> AiModelSelection? = { null },
-    private val catalog: AiModelCatalog = AiModelCatalog(transport, now = now)
+    private val catalog: AiModelCatalog = AiModelCatalog(transport, now = now),
+    private val chatGpt: ChatGptClient? = null
 ) : AiCoachRemote {
     private val route = AiCoachModelPolicy.route
 
@@ -285,9 +286,14 @@ internal class OpenRouterAiCoach(
     private suspend fun account(key: String): JsonObject =
         transport.request("key", key).obj("data") ?: throw AiCoachFailure(AiCoachError.Account)
 
-    override suspend fun freeUsage(key: String): AiCoachFreeUsage? = freeModelDailyRequests(account(key))
+    override suspend fun freeUsage(key: String): AiCoachFreeUsage? =
+        if (key.startsWith(CHATGPT_HANDLE)) null else freeModelDailyRequests(account(key))
 
     override suspend fun preflight(key: String, onUsage: (AiCoachFreeUsage?) -> Unit): AiCoachRoute {
+        if (key.startsWith(CHATGPT_HANDLE)) {
+            onUsage(null)
+            return chatGpt?.preflight(key) ?: throw AiCoachFailure(AiCoachError.ChatGptLogin)
+        }
         val usage = requireFreeAccount(key, onUsage)
         if (!debugReplay) return catalog.workoutRoute(key, selection(), usage).also { requireQuota(it, usage) }
         val selection = selection()
@@ -446,6 +452,14 @@ internal class OpenRouterAiCoach(
         report: (AiCoachEvaluationEvent) -> Unit, beforePost: () -> Unit,
         fixture: Boolean = false, usage: (JsonObject?) -> Unit = {}
     ): Pair<JsonObject, String> {
+        // Direct ChatGPT plan requests have no OpenRouter key or routing fallback.
+        if (key.startsWith(CHATGPT_HANDLE) || route.selection.isChatGpt) {
+            if (!key.startsWith(CHATGPT_HANDLE) || !route.selection.isChatGpt || fixture || debugReplay)
+                throw AiCoachFailure(AiCoachError.ChatGptPermission)
+            val result = chatGpt?.generate(key, route, body, beforePost) ?: throw AiCoachFailure(AiCoachError.ChatGptLogin)
+            report(AiCoachEvaluationEvent(AiCoachEvaluationStep.ResponseReceived))
+            return result
+        }
         val preference = selection()
         if (!fixture && !debugReplay && !route.workoutApproved) throw AiCoachFailure(AiCoachError.StrictFreeUnavailable)
         if (route.workoutApproved) {

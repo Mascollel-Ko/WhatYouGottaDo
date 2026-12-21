@@ -13,16 +13,40 @@ import java.io.FileNotFoundException
 
 internal class AiCoachLocalStore(
     private val dir: File,
-    private val cipher: CloudSessionCipher
+    private val cipher: CloudSessionCipher,
+    private val chatCipher: CloudSessionCipher = cipher
 ) {
     constructor(context: Context) : this(
         File(context.noBackupFilesDir, "ai-coach-v1"),
-        AndroidKeystoreSessionCipher("whatyougottado.ai-coach.aesgcm.v1", "whatyougottado/ai-coach/v1")
+        AndroidKeystoreSessionCipher("whatyougottado.ai-coach.aesgcm.v1", "whatyougottado/ai-coach/v1"),
+        AndroidKeystoreSessionCipher("whatyougottado.chatgpt.aesgcm.v1", "whatyougottado/chatgpt/v1")
     )
 
     private companion object {
         val lock = Any()
     }
+
+    val chatGpt = ChatGptClient(
+        load = {
+            synchronized(lock) {
+                val saved = read("chatgpt-v1")
+                if (saved == null) JsonObject()
+                else try {
+                    checkNotNull(jsonObject(chatCipher.decrypt(saved)))
+                } catch (_: Exception) {
+                    // An unreadable selection must never switch a request to another service.
+                    throw AiCoachFailure(AiCoachError.Storage)
+                }
+            }
+        },
+        save = { session ->
+            synchronized(lock) {
+                write("chatgpt-v1", chatCipher.encrypt(session.toString()))
+            }
+        }
+    )
+
+    fun activeKey(): String? = chatGpt.activeKey(::key)
 
     fun key(): String? = synchronized(lock) {
         val encrypted = read("key") ?: return@synchronized null
@@ -111,6 +135,10 @@ internal class AiCoachLocalStore(
     }
 
     private fun matchesPreference(route: AiModelSelection?): Boolean {
+        if (route?.isChatGpt == true) {
+            return activeKey() == CHATGPT_HANDLE + route.providerTag.substringAfter('/')
+        }
+        if (chatGpt.status().chat) return false
         val manual = selection()?.takeIf { it.allowsWorkoutData() }
         return route == null || manual == null || route == manual
     }

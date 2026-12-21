@@ -65,6 +65,7 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
     val focusManager = LocalFocusManager.current
     val chosen = models?.state?.collectAsState()?.value?.selection
     val auth by account.state.collectAsState()
+    val service by account.services.state.collectAsState()
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val korean = locale.language != "en"
@@ -103,7 +104,11 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
                         AiRequestConsiderationField(consideration, controller::editConsideration, true,
                             Modifier.testTag("aiPlanConsideration"))
                     }
-                    if (models != null && state.stage !in setOf(AiPlanStage.Consent, AiPlanStage.Connect) && !state.busy) {
+                    if (!state.busy && state.stage != AiPlanStage.Consent && state.preview == null) {
+                        AiServicePicker(account.services, !auth.busy)
+                    }
+                    if (!service.choice.chat && !service.busy && models != null &&
+                        state.stage !in setOf(AiPlanStage.Consent, AiPlanStage.Connect) && !state.busy) {
                         AiModelPicker(models, auth.connected, !auth.busy, selectionRequired = state.stage == AiPlanStage.Model,
                             onDismissRequired = controller::cancel, onSelectRequired = { controller.request(korean) })
                     }
@@ -124,7 +129,7 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
                                 Text(stringResource(R.string.ai_plan_allow))
                             }
                         }
-                        AiPlanStage.Connect -> {
+                        AiPlanStage.Connect -> if (!service.choice.chat) {
                             Text(stringResource(R.string.ai_coach_connect_body))
                             val authError = auth.error
                             if (authError != null) Text(stringResource(errorLabel(authError)))
@@ -176,7 +181,7 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
                 } else if (!state.busy && state.stage !in setOf(AiPlanStage.Model, AiPlanStage.Consent) &&
                     state.preview?.changes.isNullOrEmpty()) {
                     Button(onClick = { focusManager.clearFocus(); controller.request(korean) }, enabled = !auth.busy &&
-                        (state.stage != AiPlanStage.Connect || auth.connected), modifier = Modifier.fillMaxWidth()) {
+                        service.ready && (state.stage != AiPlanStage.Connect || auth.connected || service.choice.chat), modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(if (state.recommend == true) R.string.ai_plan_recommend else R.string.ai_plan_evaluate))
                     }
                 }

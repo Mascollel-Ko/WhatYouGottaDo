@@ -35,6 +35,7 @@ internal fun AiProgramDialog(
 ) {
     val state by controller.state.collectAsState()
     val auth by account.state.collectAsState()
+    val service by account.services.state.collectAsState()
     val context = LocalContext.current
     val korean = LocalConfiguration.current.locales[0].language != "en"
     val focus = LocalFocusManager.current
@@ -86,7 +87,8 @@ internal fun AiProgramDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()).testTag("aiProgramOptions"),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!auth.connected) {
+                AiServicePicker(account.services, !auth.busy)
+                if (!service.choice.chat && !auth.connected) {
                     Text(stringResource(R.string.ai_coach_connect_body))
                     OutlinedButton(onClick = { account.connect(korean) { openWeb(context, it) } },
                         enabled = auth.ready && !auth.busy, modifier = Modifier.fillMaxWidth()) {
@@ -94,7 +96,7 @@ internal fun AiProgramDialog(
                     }
                     auth.error?.let { AiRequestFailureText(it) }
                 }
-                AiModelPicker(models, auth.connected, !auth.busy)
+                if (!service.choice.chat && !service.busy) AiModelPicker(models, auth.connected, !auth.busy)
                 for (mode in AiProgramMode.entries) {
                     val label = stringResource(when (mode) {
                         AiProgramMode.IMPROVE -> R.string.ai_program_improve
@@ -114,7 +116,7 @@ internal fun AiProgramDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = auth.connected && !auth.busy, onClick = { focus.clearFocus(); requestEvaluation() },
+            TextButton(enabled = service.ready && (auth.connected || service.choice.chat) && !auth.busy, onClick = { focus.clearFocus(); requestEvaluation() },
                 modifier = Modifier.testTag("aiProgramRequest")) {
                 Text(stringResource(R.string.ai_program_start))
             }

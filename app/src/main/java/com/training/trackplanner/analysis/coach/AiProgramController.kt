@@ -64,7 +64,7 @@ internal class AiProgramController(
         task = scope.launch {
             try {
                 val consideration = AiRequestConsideration.fromDraft(pending.consideration)
-                val key = withContext(Dispatchers.IO) { account.key() } ?: throw AiCoachFailure(AiCoachError.Account)
+                val key = withContext(Dispatchers.IO) { account.activeKey() } ?: throw AiCoachFailure(AiCoachError.Account)
                 val route = remote.preflight(key)
                 val allowed = withContext(Dispatchers.IO) {
                     if (consent && pending.consentRoute == route.selection) account.setProgramConsent(true, route.selection)
@@ -90,7 +90,7 @@ internal class AiProgramController(
                 var model = route.model
                 val answers = remote.program(key, route, input, id, prompt, schema, pending.mode, session.draft.commandLimit,
                     consideration, onModel = { model = it }, beforePost = {
-                        if (account.key() != key || !account.hasProgramConsent(route.selection))
+                        if (account.activeKey() != key || !account.hasProgramConsent(route.selection))
                             throw AiCoachFailure(AiCoachError.InputRejected)
                     }, onValidating = { mutable.update { it.copy(stage = AiProgramStage.Validating) } })
                 mutable.update { it.copy(stage = AiProgramStage.Comparing) }

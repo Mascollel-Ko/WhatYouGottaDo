@@ -33,6 +33,7 @@ internal enum class AiCoachStage {
 }
 
 internal enum class AiCoachError {
+    ChatGptLogin, ChatGptPermission, ChatGptLimit, ChatGptUnavailable, ChatGptContext, ChatGptRevoke,
     Account, FreeUnavailable, StrictFreeUnavailable, ModelRetired, ModelContext, ModelSelectionRequired, ModelJsonUnsupported, FreeAccountRequired, PrivacyUnavailable, ProviderPrivacyPending,
     NoRecords, InputRejected, RequestConsiderationRejected, RateLimit, FreeDailyLimit, FreeMinuteLimit, ProviderBusy, ProviderSharedLimit, TokenMinuteLimit,
     Network, ServiceHttp, ServiceError, InvalidResponse, RouteMismatch, BillingUnverified,

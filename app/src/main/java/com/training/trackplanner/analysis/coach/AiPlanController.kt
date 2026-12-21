@@ -86,7 +86,7 @@ internal class AiPlanController(
     fun request(korean: Boolean, consent: Boolean = false) = start(AiPlanStage.Checking) {
         mutable.update { it.copy(preview = null, modelUsed = null, providerUsed = null) }
         val consideration = AiRequestConsideration.fromDraft(draft.value)
-        val key = withContext(Dispatchers.IO) { account.key() }
+        val key = withContext(Dispatchers.IO) { account.activeKey() }
         if (key == null) {
             mutable.update { it.copy(stage = AiPlanStage.Connect) }
             return@start
@@ -121,7 +121,7 @@ internal class AiPlanController(
         var modelUsed: String? = null
         val answer = try {
             remote.plan(key, route, payload, requestId, prompt, format, consideration, onModel = { modelUsed = it }) {
-                if (account.key() != key || !account.hasPlanConsent(selection)) throw AiCoachFailure(AiCoachError.InputRejected)
+                if (account.activeKey() != key || !account.hasPlanConsent(selection)) throw AiCoachFailure(AiCoachError.InputRejected)
             }
         } catch (failure: AiCoachFailure) {
             if (consideration != null || !captured.data.needsRecommendation || failure.error !in setOf(

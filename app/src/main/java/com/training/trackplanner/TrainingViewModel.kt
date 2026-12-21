@@ -121,7 +121,7 @@ class TrainingViewModel(application: Application) : AndroidViewModel(application
     }
     private val repository = TrainingRepository(TrainingDatabase.get(application), application)
     private val aiAccount by lazy { AiCoachLocalStore(application) }
-    private val aiRemote by lazy { OpenRouterAiCoach(selected = aiAccount::selection) }
+    private val aiRemote by lazy { OpenRouterAiCoach(selected = aiAccount::selection, chatGpt = aiAccount.chatGpt) }
     internal val aiModels by lazy { AiModelController(viewModelScope, aiAccount, aiRemote) }
     internal val aiCoach by lazy {
         AiCoachController(

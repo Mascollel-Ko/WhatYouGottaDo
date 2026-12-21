@@ -40,7 +40,21 @@ internal class AiCoachOAuth private constructor(
         return remote.exchange(code, verifier)
     }
 
-    private suspend fun awaitCode(): String = withContext(Dispatchers.IO) {
+    suspend fun chatGpt(hostId: String, clientId: String?, reconsent: Boolean, open: (String) -> Unit): ChatGptGrant {
+        val nonce = randomToken()
+        val redirect = "http://" + host + ChatGptAuth.CALLBACK
+        open(ChatGptAuth.authorize(redirect, hostId, state, nonce, verifier, clientId, reconsent))
+        var grant: ChatGptGrant? = null
+        awaitCode { request ->
+            grant = ChatGptAuth.callback(request, state, clientId, verifier, redirect, nonce)
+            grant?.code
+        }
+        return checkNotNull(grant)
+    }
+
+    private suspend fun awaitCode(
+        parse: (String) -> String? = { request -> acceptedCode(request, state, onStep) }
+    ): String = withContext(Dispatchers.IO) {
         while (System.nanoTime() < deadline) {
             currentCoroutineContext().ensureActive()
             val socket = try {
@@ -50,6 +64,7 @@ internal class AiCoachOAuth private constructor(
             }
             val accepted = socket.use {
                 it.soTimeout = 1800
+                var failure: AiCoachFailure? = null
                 val code = try {
                     val input = it.getInputStream().buffered()
                     val request = line(input)
@@ -70,11 +85,14 @@ internal class AiCoachOAuth private constructor(
                         }
                     }
                     if (hostValue == host) {
-                        acceptedCode(request, state) { step -> onStep(step) }
+                        parse(request)
                     } else {
                         onStep(AiCoachAuthStep.CallbackHostRejected)
                         null
                     }
+                } catch (e: AiCoachFailure) {
+                    failure = e
+                    null
                 } catch (_: IOException) {
                     null
                 }
@@ -83,6 +101,7 @@ internal class AiCoachOAuth private constructor(
                 } catch (_: IOException) {
                     if (code != null) onStep(AiCoachAuthStep.CallbackPageFailed)
                 }
+                failure?.let { throw it }
                 // A validated callback belongs to this session even if the browser drops the response.
                 code
             }
@@ -160,7 +179,7 @@ internal class AiCoachOAuth private constructor(
 
         private fun line(input: InputStream): String {
             val line = StringBuilder()
-            repeat(4096) {
+            repeat(8192) {
                 val next = input.read()
                 if (next == 10) return line.toString().removeSuffix("\r")
                 if (next !in 32..126 && next != 13) throw java.io.IOException()
