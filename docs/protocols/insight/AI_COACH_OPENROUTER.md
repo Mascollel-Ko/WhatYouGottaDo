@@ -3,17 +3,25 @@
 | 항목 | 값 |
 |---|---|
 | Protocol ID | `AI-COACH-OPENROUTER` |
-| Protocol version | `1.16.0` |
+| Protocol version | `1.17.0` |
 | Status | `ACTIVE` |
 | Implementation status | `PARTIALLY_IMPLEMENTED` |
 | Implemented from app version | `v0.5.1.5` |
-| Last audited commit | `8917cfae1e70e58ec60cc82c6f72ae2cf664f414` |
+| Last audited commit | `b06ba38c80ee1c703b87910e6c64ffea798df683` |
 | Evidence profile | `PRODUCT_POLICY`, `ENGINEERING_HEURISTIC` |
 | Supersedes | 없음 |
 
 ## 1. 일반 사용자용 요약
 
-분석 탭에서 저장된 운동 코칭을 확인한다. 기본값으로 앱이 요청마다 무료 모델을 비교해 고른다. 사용자가 원하면 무료 AI 모델 화면에서 특정 모델을 고정할 수 있다. 분석, 달력 조율, 프로그램 개선에서 각각 전송 동의를 받는다.
+분석 탭에서 저장된 운동 코칭을 확인한다. 무료 AI와 내 ChatGPT 중 하나를 선택하면 세 기능에 공통 적용되며 다음 실행에도 유지된다. 기본값은 무료 AI이며 앱이 요청마다 무료 모델을 비교해 고른다. 사용자가 원하면 무료 AI 모델 화면에서 특정 모델을 고정할 수 있다. 분석, 달력 조율, 프로그램 개선에서 각각 전송 동의를 받는다.
+
+### 내 ChatGPT
+
+- 아래 OpenRouter의 모델·가격·계정 검사는 무료 AI에 적용한다. 내 ChatGPT는 [OpenAI의 로컬 클라이언트 지원 방식](https://developers.openai.com/siwc/token-sharing-open-source)을 쓴다. 유료 서비스 또는 원격 호스팅으로 배포할 때는 별도 지원 조건을 확인한다.
+- 기기 브라우저에서 OAuth와 PKCE로 연결한다. 기기별 호스트와 계정별 등록을 구분하고 신원, 구독 사용 권한과 기능별 전송 동의를 확인한다. 세션은 Android Keystore로 암호화하고 백업에서 제외한다. 로그아웃하면 세션을 지우고 갱신 토큰 폐기를 요청한다.
+- 요청마다 현재 계정의 모델 목록에서 표시 가능한 첫 GPT를 선택한다. 목록 순서는 성능 순위를 보장하지 않는다. 계정 또는 모델이 달라지면 그 조합에 대한 동의를 확인한다. 전송 직전 계정과 동의를 다시 검사한다.
+- 운동 본문에 동일한 축소·가상 날짜 처리를 거쳐 기기에서 OpenAI Responses API로 직접 보낸다. store=false 및 stream=true로 요청하고 완료 이벤트까지 받은 응답만 기존 검증기에 넘긴다. OpenAI의 개인정보 정책과 계정 설정이 적용된다.
+- ChatGPT 사용량이 차감되고 사용자가 외부 앱의 크레딧 사용을 허용한 경우 크레딧이 쓰일 수 있다. 사용량 관리 링크를 제공한다. 실패 시 다른 서비스나 계정으로 자동 재전송하지 않는다.
 
 ## 2. 목적
 
@@ -144,3 +152,5 @@ Free 플랜 또는 검토한 리비전·가격이 확인되지 않으면 전송 
 1.15.0은 학습 가능 모델의 수동 선택과 기능별 추가 동의, 보존 조건별 검증 및 제공자 가용성 안내를 적용한다.
 
 1.16.0은 무료 모델 자동 탐색, 성능 우선 정렬과 제공자별 일시적 우선순위 조정 및 여러 모델의 동의 구분을 추가한다.
+
+1.17.0은 무료 AI와 개인 ChatGPT 사용을 선택하는 기능을 추가했다.
