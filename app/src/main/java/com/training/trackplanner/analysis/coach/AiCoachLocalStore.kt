@@ -48,6 +48,9 @@ internal class AiCoachLocalStore(
 
     fun activeKey(): String? = chatGpt.activeKey(::key)
 
+    fun requestKey(): String? = activeKey() ?: if (chatGpt.status().chat)
+        throw AiCoachFailure(AiCoachError.ChatGptLogin) else null
+
     fun key(): String? = synchronized(lock) {
         val encrypted = read("key") ?: return@synchronized null
         // Invalidated Keystore entries must reconnect. Neither ciphertext nor cleartext is logged.

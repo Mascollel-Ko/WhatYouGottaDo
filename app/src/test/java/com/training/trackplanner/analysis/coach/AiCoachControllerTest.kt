@@ -33,6 +33,24 @@ class AiCoachControllerTest {
         override fun decrypt(ciphertext: String): String = ciphertext.reversed()
     }
 
+    @Test fun selectingChatGptIsPersistentAndDoesNotUseAnExistingFreeKey() = runBlocking<Unit> {
+        val dir = temporary.newFolder()
+        val store = AiCoachLocalStore(dir, fakeCipher)
+        store.connect(key)
+        val route = AiCoachPrivacyPolicy.liquidRoute
+        store.setConsent(true, route)
+        store.chatGpt.select(true)
+        val restored = AiCoachLocalStore(dir, fakeCipher)
+        assertTrue(restored.chatGpt.status().chat)
+        assertNull(restored.activeKey())
+        assertFalse(restored.hasConsent(route))
+        assertEquals(AiCoachError.ChatGptLogin,
+            (runCatching { restored.requestKey() }.exceptionOrNull() as AiCoachFailure).error)
+        restored.chatGpt.select(false)
+        assertEquals(key, restored.requestKey())
+        assertTrue(restored.hasConsent(route))
+    }
+
     @Test fun modelChoiceSurvivesRestartAndDoesNotReplaceTheOAuthKeyOrReuseConsent() {
         val dir = temporary.newFolder()
         val initial = AiCoachLocalStore(dir, fakeCipher)

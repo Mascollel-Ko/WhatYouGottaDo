@@ -91,13 +91,13 @@ internal fun AiCoachEntry(
         controller::withdrawConsent, controller::deleteResult, { openWeb(context, "https://openrouter.ai/settings/keys") },
         controller::cancel, controller::resultDisplayed,
         usingChatGpt = service.choice.chat, serviceReady = service.ready,
-        modelPicker = models?.let { picker -> {
+        modelPicker = {
             if (planning == null) AiServicePicker(controller.services, !state.busy &&
                 state.stage != AiCoachStage.ConsentRequired, controller::withdrawConsent)
-            if (!service.choice.chat && !service.busy) AiModelPicker(picker, state.connected, !state.busy,
+            if (!service.choice.chat && !service.busy && models != null) AiModelPicker(models, state.connected, !state.busy,
                 selectionRequired = state.stage == AiCoachStage.ModelSelectionRequired,
                 onDismissRequired = controller::cancel, onSelectRequired = { controller.request(korean) })
-        } },
+        },
         onReconnect = { controller.connect(korean) { openWeb(context, it) } },
         considerationField = {
             AiRequestConsiderationField(consideration, controller::editConsideration, !state.busy,
@@ -256,7 +256,7 @@ internal fun AiCoachCard(
             status?.let { Text(stringResource(it), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
             if (state.stage == AiCoachStage.Error) state.error?.let { error ->
                 AiRequestFailureText(error)
-                AiRequestFailureAction(error, onReconnect)
+                AiRequestFailureAction(error, onReconnect.takeUnless { usingChatGpt })
             }
             state.retryAt?.let { retryAt ->
                 val localTime = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)

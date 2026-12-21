@@ -64,7 +64,7 @@ internal class AiProgramController(
         task = scope.launch {
             try {
                 val consideration = AiRequestConsideration.fromDraft(pending.consideration)
-                val key = withContext(Dispatchers.IO) { account.activeKey() } ?: throw AiCoachFailure(AiCoachError.Account)
+                val key = withContext(Dispatchers.IO) { account.requestKey() } ?: throw AiCoachFailure(AiCoachError.Account)
                 val route = remote.preflight(key)
                 val allowed = withContext(Dispatchers.IO) {
                     if (consent && pending.consentRoute == route.selection) account.setProgramConsent(true, route.selection)

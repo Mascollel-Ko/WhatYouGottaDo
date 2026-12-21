@@ -151,7 +151,7 @@ internal class AiCoachController(
         val assessment = mutable.value.scope
         start(AiCoachStage.CheckingAvailability) { thisTicket ->
             val consideration = AiRequestConsideration.fromDraft(draft.value)
-            val key = withContext(Dispatchers.IO) { store.activeKey() }
+            val key = withContext(Dispatchers.IO) { store.requestKey() }
             if (key == null) {
                 mutable.update { it.copy(connected = false, freeUsage = null, stage = AiCoachStage.AccountConnectionRequired) }
                 return@start

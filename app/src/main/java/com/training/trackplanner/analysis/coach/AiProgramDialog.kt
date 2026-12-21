@@ -110,7 +110,7 @@ internal fun AiProgramDialog(
                 AiRequestConsiderationField(state.consideration, controller::consideration, true,
                     Modifier.testTag("aiProgramConsideration"))
                 state.error?.let { AiRequestFailureText(it); AiRequestFailureAction(it) }
-                if (auth.connected) TextButton(onClick = controller::withdraw) {
+                if (auth.connected || service.choice.current?.allowed == true) TextButton(onClick = controller::withdraw) {
                     Text(stringResource(R.string.ai_plan_withdraw))
                 }
             }

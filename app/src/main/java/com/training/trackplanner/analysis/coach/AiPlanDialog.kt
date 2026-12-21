@@ -104,7 +104,7 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
                         AiRequestConsiderationField(consideration, controller::editConsideration, true,
                             Modifier.testTag("aiPlanConsideration"))
                     }
-                    if (!state.busy && state.stage != AiPlanStage.Consent && state.preview == null) {
+                    if (!state.busy && state.stage != AiPlanStage.Consent && state.preview?.changes.isNullOrEmpty()) {
                         AiServicePicker(account.services, !auth.busy)
                     }
                     if (!service.choice.chat && !service.busy && models != null &&
@@ -149,7 +149,8 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
                         AiPlanStage.Error -> {
                             val error = state.error ?: AiCoachError.Storage
                             AiRequestFailureText(error)
-                            AiRequestFailureAction(error) { account.connect(korean) { openWeb(context, it) } }
+                            if (service.choice.chat) AiRequestFailureAction(error)
+                            else AiRequestFailureAction(error) { account.connect(korean) { openWeb(context, it) } }
                             state.retryAt?.let { Text(stringResource(R.string.ai_model_retry,
                                 java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT)
                                     .withZone(ZoneId.systemDefault()).format(it))) }
@@ -178,7 +179,8 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
                     Button(onClick = controller::apply, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.ai_plan_apply))
                     }
-                } else if (!state.busy && state.stage !in setOf(AiPlanStage.Model, AiPlanStage.Consent) &&
+                } else if (!state.busy && state.stage != AiPlanStage.Consent &&
+                    (state.stage != AiPlanStage.Model || service.choice.chat) &&
                     state.preview?.changes.isNullOrEmpty()) {
                     Button(onClick = { focusManager.clearFocus(); controller.request(korean) }, enabled = !auth.busy &&
                         service.ready && (state.stage != AiPlanStage.Connect || auth.connected || service.choice.chat), modifier = Modifier.fillMaxWidth()) {

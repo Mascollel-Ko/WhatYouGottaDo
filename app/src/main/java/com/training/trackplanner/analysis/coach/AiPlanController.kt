@@ -86,7 +86,7 @@ internal class AiPlanController(
     fun request(korean: Boolean, consent: Boolean = false) = start(AiPlanStage.Checking) {
         mutable.update { it.copy(preview = null, modelUsed = null, providerUsed = null) }
         val consideration = AiRequestConsideration.fromDraft(draft.value)
-        val key = withContext(Dispatchers.IO) { account.activeKey() }
+        val key = withContext(Dispatchers.IO) { account.requestKey() }
         if (key == null) {
             mutable.update { it.copy(stage = AiPlanStage.Connect) }
             return@start
