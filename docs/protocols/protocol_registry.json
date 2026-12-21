@@ -2433,7 +2433,7 @@
       "evidenceProfile": ["PRODUCT_POLICY", "ENGINEERING_HEURISTIC"],
       "canonicalDocument": "insight/AI_PLAN_ADJUSTMENT.md",
       "implementedFromAppVersion": "UNRELEASED_AI_PLAN_ADJUSTMENT",
-      "lastAuditedCommit": "759829d5d4d2d7007b7f414fbc8040ae7ce9b9fd",
+      "lastAuditedCommit": "8af1813fbb5b8f5fba9333c24e15433de9b7b428",
       "sourceAnchors": [
         "app/src/main/java/com/training/trackplanner/data/AiPlanStore.kt",
         "app/src/main/java/com/training/trackplanner/data/AiProgramDraft.kt",
