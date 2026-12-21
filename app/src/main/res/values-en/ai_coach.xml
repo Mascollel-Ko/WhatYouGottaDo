@@ -28,7 +28,7 @@
     <string name="ai_coach_connecting">Complete the connection in your browser.</string>
     <string name="ai_coach_completing_account">Finishing the connection with your personal OpenRouter key.</string>
     <string name="ai_coach_auth_diagnostics">Account connection diagnostics</string>
-    <string name="ai_coach_checking">Checking the free AI model.</string>
+    <string name="ai_coach_checking">Checking available models for the selected AI service.</string>
     <string name="ai_coach_cancelled">AI coaching was canceled.</string>
     <string name="ai_coach_disconnect_body">Disconnecting removes the key from this device. To revoke the issued key, use your OpenRouter key settings.</string>
     <string name="ai_coach_manage_keys">OpenRouter key settings</string>

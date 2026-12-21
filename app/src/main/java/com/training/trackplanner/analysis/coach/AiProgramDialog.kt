@@ -40,6 +40,7 @@ internal fun AiProgramDialog(
     val korean = LocalConfiguration.current.locales[0].language != "en"
     val focus = LocalFocusManager.current
     LaunchedEffect(account) { account.refresh() }
+    LaunchedEffect(service.choice.chat, service.choice.current?.slot) { controller.clearServiceFailure() }
     fun requestEvaluation(consent: Boolean = false) =
         controller.request(original, request, previous, korean, consent)
 
@@ -87,7 +88,7 @@ internal fun AiProgramDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()).testTag("aiProgramOptions"),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                AiServicePicker(account.services, !auth.busy)
+                AiServicePicker(account.services, !auth.busy, state.error)
                 if (!service.choice.chat && !auth.connected) {
                     Text(stringResource(R.string.ai_coach_connect_body))
                     OutlinedButton(onClick = { account.connect(korean) { openWeb(context, it) } },

@@ -399,7 +399,7 @@ internal class OpenRouterAiCoach(
         // The transport verifies the original route again. The larger output budget is
         // bounded by the same endpoint's published context and completion capacity.
         if (body.toString().toByteArray(Charsets.UTF_8).size > programRoute.promptLimit)
-            throw AiCoachFailure(AiCoachError.ModelContext)
+            throw AiCoachFailure(if (route.selection.isChatGpt) AiCoachError.ChatGptContext else AiCoachError.ModelContext)
         val (message, model) = completedGeneration(key, route, body, {}, beforePost)
         onValidating()
         val content = message.text("content")?.takeIf { it.isNotBlank() }

@@ -73,6 +73,7 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
     val committing = state.stage in setOf(AiPlanStage.Applying, AiPlanStage.Restoring)
     var confirmUndo by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(account) { account.refresh() }
+    LaunchedEffect(service.choice.chat, service.choice.current?.slot) { controller.clearServiceFailure() }
     LaunchedEffect(chosen) {
         controller.refresh()
     }
@@ -105,7 +106,7 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
                             Modifier.testTag("aiPlanConsideration"))
                     }
                     if (!state.busy && state.stage != AiPlanStage.Consent && state.preview?.changes.isNullOrEmpty()) {
-                        AiServicePicker(account.services, !auth.busy)
+                        AiServicePicker(account.services, !auth.busy, state.error)
                     }
                     if (!service.choice.chat && !service.busy && models != null &&
                         state.stage !in setOf(AiPlanStage.Consent, AiPlanStage.Connect) && !state.busy) {

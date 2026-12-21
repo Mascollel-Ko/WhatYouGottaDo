@@ -95,6 +95,26 @@ class AiCoachUiTest {
         compose.runOnIdle { assertEquals(1, agreed) }
     }
 
+    @Test fun chatGptConsentShowsPlanUsageAndRequiresBothChoices() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val route = AiModelSelection("openai/gpt-test", "openai/gpt-test", "chatgpt/account", "ChatGPT")
+        var agreed = 0
+        compose.setContent {
+            MaterialTheme {
+                AiCoachConsentDialog({ agreed++ }, {}, {}, route)
+            }
+        }
+        val agree = compose.onNodeWithText(context.getString(R.string.ai_coach_agree))
+        agree.assertIsNotEnabled()
+        compose.onNodeWithText(context.getString(R.string.ai_gpt_cost)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.ai_gpt_privacy)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("aiWorkoutAdultCheck").performScrollTo().performClick()
+        agree.assertIsNotEnabled()
+        compose.onNodeWithTag("aiWorkoutTrainingCheck").performScrollTo().performClick()
+        agree.assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1, agreed) }
+    }
+
     @Test fun narrowLayoutAnimationStagesAndResult() {
         val state = mutableStateOf(AiCoachState(ready = true, connected = true))
         val english = mutableStateOf(false)

@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -50,7 +53,8 @@ internal class AiServiceController(
     private val mutable = MutableStateFlow(AiServiceState())
     val state = mutable.asStateFlow()
     private var job: Job? = null
-    init { run(notify = false) {} }
+    init { refresh() }
+    fun refresh() = run(notify = false) {}
 
     fun select(chat: Boolean, slot: String? = null) = run { client.select(chat, slot) }
     fun login(korean: Boolean, slot: String?, open: (String) -> Unit) =
@@ -63,36 +67,44 @@ internal class AiServiceController(
         if (mutable.value.signingIn) job?.cancel()
     }
     private fun run(signingIn: Boolean = false, notify: Boolean = true, work: suspend () -> Unit) {
-        if (job?.isActive == true) return
+        if (mutable.value.busy) return
         mutable.value = mutable.value.copy(busy = true, signingIn = signingIn, error = null)
         job = scope.launch {
             var error: AiCoachError? = null
             try {
                 withContext(Dispatchers.IO) { work() }
             } catch (e: CancellationException) {
-                mutable.value = mutable.value.copy(busy = false, signingIn = false)
                 throw e
             } catch (e: AiCoachFailure) {
                 error = if (signingIn && e.error == AiCoachError.AuthCallback) AiCoachError.ChatGptLogin else e.error
             } catch (_: Exception) {
                 error = if (signingIn) AiCoachError.ChatGptLogin else AiCoachError.Storage
+            } finally {
+                // Cancellation can race the final atomic session write. Always show what was saved.
+                withContext(NonCancellable) {
+                    val choice = try {
+                        withContext(Dispatchers.IO) { client.status() }
+                    } catch (_: Exception) {
+                        error = AiCoachError.Storage
+                        mutable.value.choice
+                    }
+                    mutable.value = AiServiceState(choice, error = error)
+                    if (notify && scope.isActive) changed()
+                }
             }
-            val choice = try {
-                withContext(Dispatchers.IO) { client.status() }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                error = AiCoachError.Storage
-                mutable.value.choice
-            }
-            mutable.value = AiServiceState(choice, error = error)
-            if (notify) changed()
         }
     }
 }
 
 @Composable
-internal fun AiServicePicker(services: AiServiceController, enabled: Boolean, withdraw: (() -> Unit)? = null) {
+internal fun AiServicePicker(
+    services: AiServiceController, enabled: Boolean, requestError: AiCoachError?, withdraw: (() -> Unit)? = null
+) {
+    LaunchedEffect(services, requestError) {
+        if (requestError == AiCoachError.ChatGptLogin || requestError == AiCoachError.ChatGptPermission) {
+            services.refresh()
+        }
+    }
     val state by services.state.collectAsState()
     val choice = state.choice
     val account = choice.current

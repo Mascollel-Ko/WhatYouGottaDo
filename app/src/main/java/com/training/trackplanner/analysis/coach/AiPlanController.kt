@@ -159,6 +159,14 @@ internal class AiPlanController(
         refresh()
     }
 
+    fun clearServiceFailure() {
+        mutable.update {
+            if (it.stage == AiPlanStage.Error || it.stage == AiPlanStage.Connect || it.stage == AiPlanStage.Model)
+                it.copy(stage = AiPlanStage.Idle, error = null, consentRoute = null, retryAt = null)
+            else it
+        }
+    }
+
     fun withdraw() {
         if (mutable.value.busy) return
         scope.launch {

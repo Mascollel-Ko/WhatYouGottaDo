@@ -119,6 +119,14 @@ internal class AiProgramController(
         return plan.copy(planningMetadataJson = metadata.toString())
     }
 
+    fun clearServiceFailure() {
+        mutable.update {
+            if (it.stage == AiProgramStage.Error)
+                it.copy(stage = AiProgramStage.Idle, error = null, consentRoute = null)
+            else it
+        }
+    }
+
     fun withdraw() {
         if (mutable.value.busy) return
         scope.launch { withContext(Dispatchers.IO) { account.setProgramConsent(false) } }

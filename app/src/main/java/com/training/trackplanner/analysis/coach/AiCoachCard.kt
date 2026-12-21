@@ -93,7 +93,7 @@ internal fun AiCoachEntry(
         usingChatGpt = service.choice.chat, serviceReady = service.ready,
         modelPicker = {
             if (planning == null) AiServicePicker(controller.services, !state.busy &&
-                state.stage != AiCoachStage.ConsentRequired, controller::withdrawConsent)
+                state.stage != AiCoachStage.ConsentRequired, state.error, controller::withdrawConsent)
             if (!service.choice.chat && !service.busy && models != null) AiModelPicker(models, state.connected, !state.busy,
                 selectionRequired = state.stage == AiCoachStage.ModelSelectionRequired,
                 onDismissRequired = controller::cancel, onSelectRequired = { controller.request(korean) })
