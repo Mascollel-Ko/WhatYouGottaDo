@@ -8,6 +8,10 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -17,10 +21,11 @@ import androidx.compose.ui.unit.dp
 import com.training.trackplanner.R
 
 @Composable
-internal fun AiWorkoutConsentDetails(selection: AiModelSelection, plan: Boolean, open: (String) -> Unit) {
+internal fun AiWorkoutConsentDetails(selection: AiModelSelection, purpose: Int, open: (String) -> Unit) {
     val policy = AiCoachPrivacyPolicy.forRoute(selection)
     val recipient = policy.legalName ?: selection.providerName
-    Text(stringResource(if (plan) R.string.ai_model_plan_consent else R.string.ai_model_coach_consent, recipient))
+    Text(stringResource(R.string.ai_model_current, selection.model, selection.providerName))
+    Text(stringResource(purpose, recipient))
     Text(stringResource(R.string.ai_workout_transfer_contents))
     Text(stringResource(R.string.ai_workout_transfer_excludes))
     Text(stringResource(R.string.ai_workout_transfer_consideration))
@@ -48,15 +53,34 @@ internal fun AiWorkoutConsentDetails(selection: AiModelSelection, plan: Boolean,
     }
 }
 
+internal class WorkoutConsentChecks(selection: AiModelSelection?) {
+    val requiresTraining = selection != null && AiCoachPrivacyPolicy.requiresTrainingConsent(selection)
+    var adult by mutableStateOf(false)
+    var training by mutableStateOf(false)
+    val ready get() = adult && (!requiresTraining || training)
+}
+
 @Composable
-internal fun AiWorkoutAdultCheck(confirmed: Boolean, onChange: (Boolean) -> Unit) {
+internal fun rememberWorkoutConsent(selection: AiModelSelection?) =
+    remember(selection) { WorkoutConsentChecks(selection) }
+
+@Composable
+internal fun AiWorkoutConsentChecks(checks: WorkoutConsentChecks) {
+    ConsentCheck("aiWorkoutAdultCheck", R.string.ai_workout_transfer_adult, checks.adult) { checks.adult = it }
+    if (checks.requiresTraining) {
+        ConsentCheck("aiWorkoutTrainingCheck", R.string.ai_workout_training_opt_in, checks.training) { checks.training = it }
+    }
+}
+
+@Composable
+private fun ConsentCheck(tag: String, label: Int, confirmed: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().testTag("aiWorkoutAdultCheck").toggleable(
+        Modifier.fillMaxWidth().testTag(tag).toggleable(
             value = confirmed, role = Role.Checkbox, onValueChange = onChange
         ),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Checkbox(checked = confirmed, onCheckedChange = null, modifier = Modifier.padding(end = 10.dp))
-        Text(stringResource(R.string.ai_workout_transfer_adult))
+        Text(stringResource(label))
     }
 }

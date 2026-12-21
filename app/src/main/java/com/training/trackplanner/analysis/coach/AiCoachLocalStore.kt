@@ -32,6 +32,7 @@ internal class AiCoachLocalStore(
 
     fun connect(key: String) = synchronized(lock) {
         if (!isOpenRouterKey(key)) throw AiCoachFailure(AiCoachError.AuthKeyResponse)
+        if (this.key() != key) clearWorkoutConsents()
         try {
             write("key", cipher.encrypt(key))
         } catch (_: Exception) {
@@ -45,10 +46,14 @@ internal class AiCoachLocalStore(
 
     fun disconnect() = synchronized(lock) {
         remove("key")
+        clearWorkoutConsents()
+        remove("model-tests")
+    }
+
+    private fun clearWorkoutConsents() {
         remove("consent")
         remove("plan-consent")
         remove("program-consent")
-        remove("model-tests")
     }
 
     fun selection(): AiModelSelection? = synchronized(lock) {
@@ -61,9 +66,7 @@ internal class AiCoachLocalStore(
 
     fun select(selection: AiModelSelection?) = synchronized(lock) {
         if (selection() == selection) return@synchronized
-        remove("consent")
-        remove("plan-consent")
-        remove("program-consent")
+        clearWorkoutConsents()
         if (selection == null) {
             remove("model-selection")
             return@synchronized
@@ -106,6 +109,7 @@ internal class AiCoachLocalStore(
 
     private fun matchesPreference(route: AiModelSelection?): Boolean {
         val manual = selection()?.takeIf { it.allowsWorkoutData() }
+        if (route != null && AiCoachPrivacyPolicy.requiresTrainingConsent(route)) return route == manual
         return route == null || manual == null || route == manual
     }
 

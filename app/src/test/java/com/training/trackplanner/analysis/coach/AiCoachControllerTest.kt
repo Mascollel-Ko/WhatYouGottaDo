@@ -124,6 +124,33 @@ class AiCoachControllerTest {
         assertNull(store.key())
     }
 
+    @Test fun trainingOptInIsBoundToManualChoicePolicyAccountAndPurpose() {
+        val dir = temporary.newFolder()
+        val store = AiCoachLocalStore(dir, fakeCipher)
+        val liquid = AiCoachPrivacyPolicy.liquidRoute
+        store.connect(key)
+        assertThrows(AiCoachFailure::class.java) { store.setConsent(true, liquid) }
+        store.select(liquid)
+        dir.resolve("consent").writeText(liquid.id + "|previous-policy|no-training-v2")
+        assertFalse(store.hasConsent(liquid))
+        store.setConsent(true, liquid)
+        assertTrue(AiCoachLocalStore(dir, fakeCipher).hasConsent(liquid))
+        assertFalse(store.hasPlanConsent(liquid))
+        assertFalse(store.hasProgramConsent(liquid))
+        store.setPlanConsent(true, liquid)
+        store.setProgramConsent(true, liquid)
+        store.setPlanConsent(false)
+        assertTrue(store.hasConsent(liquid))
+        assertTrue(store.hasProgramConsent(liquid))
+        assertFalse(store.hasPlanConsent(liquid))
+        store.connect(key + "-other")
+        assertFalse(store.hasConsent(liquid))
+        assertFalse(store.hasProgramConsent(liquid))
+        store.setConsent(true, liquid)
+        store.select(null)
+        assertFalse(store.hasConsent(liquid))
+    }
+
     @Test fun localKeyAndConsentSurviveRestartAndClearOnDisconnect() {
         val dir = temporary.newFolder()
         val first = AiCoachLocalStore(dir, fakeCipher)

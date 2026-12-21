@@ -43,7 +43,7 @@ class AiModelCatalogTest {
         assertEquals(48, listing.usage?.remaining)
     }
 
-    @Test fun automaticAndManualRequireAnExplicitStrictEndpointAndNeverUseLiquidOrTheAlias() = runBlocking {
+    @Test fun automaticAndManualHonorTheRegisteredZdrPolicyEvenWhenOtherModelsAllowRetention() = runBlocking {
         val remote = Router()
         val catalog = AiModelCatalog(remote, setOf(selected)) { now }
         for (preference in listOf(null, selected, AiCoachPrivacyPolicy.liquidRoute)) {
@@ -53,7 +53,8 @@ class AiModelCatalogTest {
         }
         for (unverified in listOf(null, "true", "null", "\"false\"")) {
             remote.safetyRetention = unverified
-            assertTrue(catalog.list("fixture-key", workoutOnly = true).candidates.isEmpty())
+            assertEquals(AiCoachError.StrictFreeUnavailable,
+                catalog.list("fixture-key", workoutOnly = true).candidates.single().issue)
             assertEquals(AiCoachError.StrictFreeUnavailable, errorFrom { catalog.workoutRoute("fixture-key", null) })
             assertEquals(AiCoachError.StrictFreeUnavailable, errorFrom { catalog.verifyWorkout("fixture-key", selected) })
         }
@@ -75,7 +76,17 @@ class AiModelCatalogTest {
         assertEquals(AiCoachError.FreeUnavailable, errorFrom { catalog.verify("fixture-key", selected) })
         remote.price = "0"
         remote.status = -2
+        val workout = AiModelCatalog(remote, setOf(selected)) { now }
+        assertTrue(workout.list("fixture-key", workoutOnly = true).candidates.single().availabilityUncertain)
+        assertTrue(workout.workoutRoute("fixture-key", null).requireZdr)
+        remote.price = "0.01"
         assertEquals(AiCoachError.FreeUnavailable, errorFrom { catalog.verify("fixture-key", selected) })
+        remote.price = "0"
+        remote.allowed = false
+        assertEquals(AiCoachError.PrivacyUnavailable, errorFrom { workout.workoutRoute("fixture-key", null) })
+        remote.allowed = true
+        remote.status = -99
+        assertEquals(AiCoachError.ProviderBusy, errorFrom { workout.workoutRoute("fixture-key", null) })
         remote.status = 0
         remote.tag = "other/v2"
         assertEquals(AiCoachError.FreeUnavailable, errorFrom { catalog.verify("fixture-key", selected) })
@@ -97,7 +108,7 @@ class AiModelCatalogTest {
         assertTrue(route.workoutApproved)
         assertFalse(route.requireZdr)
         assertEquals(selected, catalog.list("fixture-key", workoutOnly = true).candidates.single().selection)
-        assertTrue(!AiCoachPrivacyPolicy.liquidRoute.allowsWorkoutData())
+        assertTrue(AiCoachPrivacyPolicy.liquidRoute.allowsWorkoutData())
         assertTrue(AiCoachPrivacyPolicy.decartRoute.allowsWorkoutData())
         assertEquals(AiCoachError.FreeDailyLimit, errorFrom {
             catalog.workoutRoute("fixture-key", null, AiCoachFreeUsage(50, 50, 0))
@@ -106,6 +117,21 @@ class AiModelCatalogTest {
         val zeroRouter = Router(zeroPrice)
         val zeroCatalog = AiModelCatalog(zeroRouter, setOf(zeroPrice), setOf(zeroPrice)) { now }
         assertEquals(zeroPrice, zeroCatalog.workoutRoute("fixture-key", null, AiCoachFreeUsage(50, 50, 0)).selection)
+    }
+
+    @Test fun trainingRouteIsManualOnlyAndWorksIndependentlyOfTheZdrList() = runBlocking<Unit> {
+        val liquid = AiCoachPrivacyPolicy.liquidRoute
+        val router = Router(liquid)
+        val catalog = AiModelCatalog(router) { now }
+        assertEquals(AiCoachError.ModelSelectionRequired, errorFrom { catalog.workoutRoute("fixture-key", null) })
+        assertFalse(catalog.workoutRoute("fixture-key", liquid).requireZdr)
+        assertFalse("endpoints/zdr" in router.calls)
+        router.allowed = false
+        assertEquals(AiCoachError.PrivacyUnavailable, errorFrom { catalog.workoutRoute("fixture-key", liquid) })
+        router.allowed = true
+        router.price = "0.001"
+        assertEquals(AiCoachError.FreeUnavailable, errorFrom { catalog.workoutRoute("fixture-key", liquid) })
+        assertFalse("chat/completions" in router.calls)
     }
 
     @Test fun validatesOtherFeeFieldsAndExcludesAliases() {
@@ -138,8 +164,8 @@ class AiModelCatalogTest {
             val model = """{"id":"${selected.model}","name":"Example workout model","canonical_slug":"${selected.revision}",
                 "context_length":262144,"expiration_date":$expiry,"pricing":{"prompt":0,"completion":0},
                 "architecture":{"input_modalities":["text"],"output_modalities":["text"]}}"""
-            fun endpoint(tag: String) = """{"name":"Example | ${selected.revision}${if (selected.model.endsWith(":free")) ":free" else ""}","model_id":"${selected.model}",
-                "tag":"$tag","provider_name":"Example","pricing":{"prompt":0,"completion":0,"request":$price},
+            fun endpoint(tag: String) = """{"name":"${selected.providerName} | ${selected.revision}${if (selected.model.endsWith(":free")) ":free" else ""}","model_id":"${selected.model}",
+                "tag":"$tag","provider_name":"${selected.providerName}","pricing":{"prompt":0,"completion":0,"request":$price},
                 "context_length":200096,"max_completion_tokens":8192,"status":$status,"supported_parameters":$params}"""
             return checkNotNull(jsonObject(when (path) {
                 "key" -> """{"data":{"is_free_tier":true,"free_model_daily_requests":{"limit":50,"used":2,"remaining":48}}}"""

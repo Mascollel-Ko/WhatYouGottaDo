@@ -7,8 +7,8 @@
     <string name="ai_model_missing">The selected route is no longer listed. Refresh or choose another model.</string>
     <string name="ai_model_refresh">Refresh list</string>
     <string name="ai_model_partial">Some provider listings could not be retrieved.</string>
-    <string name="ai_model_no_routes">No free model currently satisfies the no-training policy and verified routing requirements. Your workout data has not been sent.</string>
-    <string name="ai_model_automatic">Automatic (OpenRouter Free)</string>
+    <string name="ai_model_no_routes">No route with verified free pricing and provider policies is available. No workout data was sent.</string>
+    <string name="ai_model_automatic">Automatic · non-training models only</string>
     <string name="ai_model_result_route">Used %1$s · %2$s</string>
     <string name="ai_model_checks">Synthetic tests</string>
     <string name="ai_model_fixture_notice">Tests send only synthetic records and may use your OpenRouter free quota.</string>
@@ -29,7 +29,7 @@
     <string name="ai_model_expires">Scheduled retirement %1$s</string>
     <string name="ai_model_strict">Supports JSON Schema</string>
     <string name="ai_model_json">See the route status for JSON object availability.</string>
-    <string name="ai_model_personal_ready">Available for coaching and plan adjustments after consent.</string>
+    <string name="ai_model_personal_ready">Available after separate consent for each feature.</string>
     <string name="ai_model_synthetic_only">Personal workout data terms unconfirmed · synthetic tests only</string>
     <string name="ai_model_no_training">The provider’s public route policy excludes training on inputs and outputs.</string>
     <string name="ai_model_training">The provider may train on inputs and outputs.</string>
@@ -62,7 +62,7 @@
     <string name="ai_workout_transfer_consideration">Training constraints or preferences you type for this request are also sent when provided.</string>
     <string name="ai_workout_transfer_method">After consent, each request sends data over an encrypted connection from your device to the US OpenRouter API. OpenRouter can associate the request with your account.</string>
     <string name="ai_workout_transfer_router">OpenRouter stores request metadata. Its optional input/output logging and forwarding follow your account and workspace settings. The provider’s policy is separate.</string>
-    <string name="ai_workout_transfer_decline">Declining disables AI coaching or plan adjustments on this route. Withdraw consent in AI account options or the plan dialog to stop further transfers.</string>
+    <string name="ai_workout_transfer_decline">Declining prevents transfers on this route. Withdraw consent separately in AI connection settings, plan adjustments, or program improvement to stop future transfers.</string>
     <string name="ai_workout_transfer_adult">I am at least 18 and can legally consent to use this service where I live.</string>
     <string name="ai_workout_transfer_router_settings">OpenRouter privacy settings</string>
     <string name="ai_workout_transfer_contact">Provider privacy contact %1$s</string>
@@ -78,5 +78,7 @@
     <string name="ai_program_requesting">AI is reviewing the program</string>
     <string name="ai_program_validating">Validating AI adjustments</string>
     <string name="ai_program_comparing">Comparing and reevaluating programs</string>
-    <string name="ai_program_consent">This request sends the unsaved program, generation settings, exercise catalog, and permitted workout data to the selected provider. Applying program changes requires separate approval.</string>
+    <string name="ai_program_consent">For program improvement, OpenRouter, Inc. and %1$s receive the unsaved draft, generation settings, exercise catalog, and permitted workout records. Applying changes requires separate approval.</string>
+    <string name="ai_workout_training_opt_in">I agree that this provider may retain my inputs and responses and use them for model training. This applies to future requests for this feature on the same route.</string>
+    <string name="ai_model_uncertain">Provider availability is uncertain. If the request fails, try again later.</string>
 </resources>

@@ -86,7 +86,7 @@ internal class AiCoachHttpsTransport(
                 }
                 if (status !in 200..299) {
                     val observer = observeError.takeIf { generating && syntheticFixtures || BuildConfig.DEBUG && !exchangingKey }
-                    val bodyText = if (status in setOf(400, 413, 422, 429) || observer != null) runCatching {
+                    val bodyText = if (status in setOf(400, 404, 413, 422, 429) || observer != null) runCatching {
                         connection.errorStream?.use { it.readLimitedText(8192) }
                     }.getOrNull() else null
                     if (observer != null) {
@@ -106,6 +106,9 @@ internal class AiCoachHttpsTransport(
                         status == 401 -> AiCoachError.Account
                         status == 403 && generating -> AiCoachError.PrivacyUnavailable
                         status == 403 -> AiCoachError.Account
+                        status == 404 && generating && ("data policy" in incompatibility ||
+                            "privacy" in incompatibility || "zero data retention" in incompatibility) -> AiCoachError.PrivacyUnavailable
+                        status == 404 && generating && "no endpoints" in incompatibility -> AiCoachError.ProviderBusy
                         status in setOf(402, 404) -> AiCoachError.FreeUnavailable
                         status == 503 -> AiCoachError.ProviderBusy
                         else -> AiCoachError.ServiceHttp
@@ -446,6 +449,9 @@ internal class OpenRouterAiCoach(
         val preference = selection()
         if (!fixture && !debugReplay && !route.workoutApproved) throw AiCoachFailure(AiCoachError.StrictFreeUnavailable)
         if (route.workoutApproved) {
+            if (AiCoachPrivacyPolicy.requiresTrainingConsent(route.selection) && route.selection != preference) {
+                throw AiCoachFailure(AiCoachError.ModelSelectionRequired)
+            }
             // Repeat the policy check after local input collection and before any inference POST.
             requireQuota(route, requireFreeAccount(key) {})
             if (catalog.verifyWorkout(key, route.selection) != route) {
@@ -546,7 +552,8 @@ internal class OpenRouterAiCoach(
             addProperty("allow_fallbacks", false)
             addProperty("require_parameters", true)
             if (route.workoutApproved) {
-                addProperty("data_collection", "deny")
+                val optedInRoute = AiCoachPrivacyPolicy.requiresTrainingConsent(route.selection)
+                addProperty("data_collection", if (optedInRoute) "allow" else "deny")
                 if (route.requireZdr) addProperty("zdr", true)
             }
             add("max_price", JsonObject().apply {

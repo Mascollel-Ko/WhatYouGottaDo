@@ -107,7 +107,13 @@ class AiWorkoutTransferTest {
     @Test fun approvalIsSpecificToTheCostFreeModelRevisionAndTermsBinding() {
         val selection = AiCoachPrivacyPolicy.liquidRoute
         val policy = AiCoachPrivacyPolicy.forRoute(selection)
-        assertFalse(selection.allowsWorkoutData())
+        assertTrue(selection.allowsWorkoutData())
+        assertTrue(AiCoachPrivacyPolicy.requiresTrainingConsent(selection))
+        assertFalse(AiCoachPrivacyPolicy.requiresTrainingConsent(AiCoachPrivacyPolicy.decartRoute))
+        assertFalse(policy.copy(trialOnly = true).allows(selection))
+        assertFalse(policy.copy(training = AiModelPrivacy.Training.Unknown).allows(selection))
+        assertFalse(policy.copy(retentionAsNeeded = false).allows(selection))
+        assertFalse(policy.copy(terms = null).allows(selection))
         assertEquals(AiModelPrivacy.Training.MayTrain, policy.training)
         val other = listOf(
             selection.copy(model = "liquid/alternative:free"),
@@ -118,7 +124,7 @@ class AiWorkoutTransferTest {
             assertFalse(AiCoachPrivacyPolicy.forRoute(unapproved).allows(unapproved))
             assertTrue(AiCoachPrivacyPolicy.consentBinding(unapproved) != AiCoachPrivacyPolicy.consentBinding(selection))
         }
-        assertTrue(AiCoachPrivacyPolicy.consentBinding(selection).endsWith(AiWorkoutTransfer.VERSION + "|no-training-v2"))
+        assertTrue(AiCoachPrivacyPolicy.consentBinding(selection).endsWith(AiWorkoutTransfer.VERSION + "|workout-consent-v3"))
     }
 
     @Test fun providerBoundaryChecksRoutedModelConsentCallbackAndMinimizesCoachBody() = runBlocking {
@@ -153,7 +159,39 @@ class AiWorkoutTransferTest {
         assertEquals(null, transport.body)
     }
 
-    private inner class Reply(private val content: String) : AiCoachTransport {
+    @Test fun liquidTransferRequiresMatchingChoiceAndFinalConsentAndStaysPinnedAtZeroPrice() = runBlocking<Unit> {
+        val liquid = AiCoachPrivacyPolicy.liquidRoute
+        var manual: AiModelSelection? = liquid
+        val transport = Reply("""{"diagnosis":["Consistent workload"],"improvement":["Keep workload steady"]}""", liquid)
+        val remote = OpenRouterAiCoach(transport, selected = { manual })
+        val route = remote.preflight("fixture")
+        val input = AiCoachVerifiedInput(AiInsightPayload(history, history.length, 1, "fixture"), false)
+        val blocked = runCatching {
+            remote.evaluate("fixture", route, input, "system", {}) { throw AiCoachFailure(AiCoachError.InputRejected) }
+        }.exceptionOrNull() as AiCoachFailure
+        assertEquals(AiCoachError.InputRejected, blocked.error)
+        assertEquals(null, transport.body)
+        manual = null
+        val changed = runCatching {
+            remote.evaluate("fixture", route, input, "system", {}) {}
+        }.exceptionOrNull() as AiCoachFailure
+        assertEquals(AiCoachError.ModelSelectionRequired, changed.error)
+        assertEquals(null, transport.body)
+        manual = liquid
+        remote.evaluate("fixture", route, input, "system", {}) {}
+        val routing = checkNotNull(transport.body?.obj("provider"))
+        assertEquals("allow", routing.text("data_collection"))
+        assertFalse(routing.has("zdr"))
+        assertEquals(false, routing.bool("allow_fallbacks"))
+        assertEquals(liquid.providerTag, routing.array("only")?.single()?.asString)
+        assertTrue(routing.obj("max_price")!!.entrySet().all { it.value.asInt == 0 })
+        assertFalse(transport.sent().contains("2026"))
+        assertFalse(transport.sent().contains("secret contact"))
+    }
+
+    private inner class Reply(
+        private val content: String, private val selection: AiModelSelection = this@AiWorkoutTransferTest.selection
+    ) : AiCoachTransport {
         var body: JsonObject? = null
         var safetyRetention = false
         fun sent() = checkNotNull(body?.array("messages")?.get(1)?.asJsonObject?.text("content"))

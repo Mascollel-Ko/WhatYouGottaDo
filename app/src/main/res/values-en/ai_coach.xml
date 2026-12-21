@@ -22,7 +22,7 @@
     <string name="ai_coach_consent_openrouter">OpenRouter keeps request statistics. It does not store request and response content by default. If you opt in to content logging or product improvement on your account, OpenRouter’s policy applies.</string>
     <string name="ai_coach_consent_choice">Consent is optional. Withdraw it in the AI coach’s OpenRouter connection settings to stop future sharing of workout summaries.</string>
     <string name="ai_coach_privacy">OpenRouter privacy policy</string>
-    <string name="ai_coach_provider_policy">Google AI Studio retention and training policy</string>
+    <string name="ai_coach_provider_policy">Provider privacy policy</string>
     <string name="ai_coach_privacy_settings">OpenRouter privacy settings</string>
     <string name="ai_coach_agree">Agree and continue</string>
     <string name="ai_coach_connecting">Complete the connection in your browser.</string>
@@ -60,7 +60,7 @@
     <string name="ai_coach_error_auth_key_readback">The app could not read back the saved key. Reconnect your account.</string>
     <string name="ai_coach_error_free">The selected free model is unavailable. Refresh the free model list and try again.</string>
     <string name="ai_coach_error_free_account">To prevent unexpected provider charges, AI coaching only uses the free route with an account on OpenRouter’s Free plan.</string>
-    <string name="ai_coach_error_privacy">Your OpenRouter settings prevent this request. To use Liquid, review the free-model training, retention, and allowed provider settings.</string>
+    <string name="ai_coach_error_privacy">This route is unavailable for your OpenRouter account. Check free model training, retention, and allowed provider settings.</string>
     <string name="ai_coach_error_records">There are no completed workouts to assess. Record and complete a set, then try again.</string>
     <string name="ai_coach_error_input">The selected summary could not be verified for external sharing.</string>
     <string name="ai_coach_error_rate">You reached the OpenRouter free usage or request limit.</string>
@@ -82,12 +82,12 @@
     <string name="ai_coach_retry_at">Try again at %1$s</string>
     <string name="ai_coach_error_rate_daily">Your OpenRouter account has used its daily free quota. Try again after the quota resets.</string>
     <string name="ai_coach_error_rate_minute">You reached OpenRouter’s per-minute limit for free models. Try again shortly.</string>
-    <string name="ai_coach_error_rate_provider">The model provider is busy. Try again shortly.</string>
+    <string name="ai_coach_error_rate_provider">The provider is currently unavailable. Try later or choose another free model.</string>
     <string name="ai_coach_diagnosis">Diagnosis</string>
     <string name="ai_coach_improvement">Improvement</string>
     <string name="ai_coach_google_terms">Direct Google AI Studio terms</string>
     <string name="ai_coach_model_context">The full workout data exceeds the input limit of the available free route.</string>
-    <string name="ai_coach_model_retired">This free Gemma route has ended.</string>
+    <string name="ai_coach_model_retired">This free model is no longer offered.</string>
     <string name="ai_coach_privacy_pending">Sharing personal workout records is paused while we verify the Gemma 4 31B data terms.</string>
     <string name="ai_coach_preparing_result">Preparing the assessment.</string>
     <string name="ai_coach_developer_menu">Developer menu · OpenRouter diagnostics</string>

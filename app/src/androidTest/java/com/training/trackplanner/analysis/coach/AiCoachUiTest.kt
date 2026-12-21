@@ -89,6 +89,8 @@ class AiCoachUiTest {
         compose.onNodeWithText(context.getString(R.string.ai_model_training)).performScrollTo().assertIsDisplayed()
         val checkbox = compose.onNodeWithTag("aiWorkoutAdultCheck")
         checkbox.performScrollTo().performClick()
+        agree.assertIsNotEnabled()
+        compose.onNodeWithTag("aiWorkoutTrainingCheck").performScrollTo().performClick()
         agree.assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(1, agreed) }
     }

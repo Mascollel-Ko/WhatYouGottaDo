@@ -80,7 +80,9 @@ internal data class AiModelPrivacy(
     val retentionAsNeeded: Boolean = false
 ) {
     enum class Training { No, MayTrain, Unknown }
-    fun allows(selection: AiModelSelection): Boolean = !trialOnly && selection == workoutRoute
+    fun allows(selection: AiModelSelection): Boolean =
+        !trialOnly && selection == workoutRoute && terms != null && training != Training.Unknown &&
+            (noRoutineRetention || retentionAsNeeded || retentionDays != null && retentionDays >= 0)
 }
 
 internal object AiCoachPrivacyPolicy {
@@ -106,19 +108,21 @@ internal object AiCoachPrivacyPolicy {
             AiModelPrivacy.Training.MayTrain, null,
             terms = "https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf",
             trialOnly = true),
-        "liquid" to AiModelPrivacy("https://openrouter.ai/provider/liquid", "liquid-2026-12-16-workout-relative-v1",
+        "liquid" to AiModelPrivacy("https://openrouter.ai/provider/liquid", "liquid-2026-12-21-explicit-training-v2",
             AiModelPrivacy.Training.MayTrain, null, terms = "https://www.liquid.ai/terms-conditions",
-            regions = "US", privacyContact = "legal@liquid.ai",
+            workoutRoute = liquidRoute, regions = "US", privacyContact = "legal@liquid.ai",
             privacyUrl = "https://www.liquid.ai/privacy-policy", legalName = "Liquid AI, Inc.", retentionAsNeeded = true),
         "recursive/bf16" to AiModelPrivacy("https://openrouter.ai/provider/recursive", "recursive-2026-12-16",
             AiModelPrivacy.Training.No, null)
     )
 
-    // Enrollment requires an exact reviewed no-training route with documented retention.
+    // Only explicitly reviewed model, revision and provider combinations qualify.
     val workoutRoutes: Set<AiModelSelection> = reviewed.values.mapNotNull { policy ->
-        policy.workoutRoute?.takeIf { policy.allows(it) && policy.training == AiModelPrivacy.Training.No &&
-            (policy.noRoutineRetention || policy.retentionDays != null) }
+        policy.workoutRoute?.takeIf(policy::allows)
     }.toSet()
+
+    fun requiresTrainingConsent(selection: AiModelSelection): Boolean =
+        selection in workoutRoutes && forRoute(selection).training == AiModelPrivacy.Training.MayTrain
 
     val retainedWorkoutRoutes: Set<AiModelSelection> = workoutRoutes.filterTo(linkedSetOf()) {
         !forRoute(it).noRoutineRetention
@@ -130,6 +134,9 @@ internal object AiCoachPrivacyPolicy {
             "unreviewed", AiModelPrivacy.Training.Unknown, null
         )
 
-    fun consentBinding(selection: AiModelSelection): String =
-        selection.id + "|" + forRoute(selection).version + "|" + AiWorkoutTransfer.VERSION + "|no-training-v2"
+    fun consentBinding(selection: AiModelSelection): String = with(forRoute(selection)) {
+        listOf(selection.id, version, training.name, retentionDays, retentionAsNeeded, noRoutineRetention,
+            legalName, regions, terms, privacyUrl, providerUrl, AiWorkoutTransfer.VERSION,
+            "workout-consent-v3").joinToString("|")
+    }
 }

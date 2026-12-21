@@ -110,15 +110,15 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
                     when (state.stage) {
                         AiPlanStage.Consent -> {
                             val selection = state.consentRoute
-                            var adultConfirmed by rememberSaveable(selection?.id) { mutableStateOf(false) }
+                            val checks = rememberWorkoutConsent(selection)
                             if (selection == null) Text(stringResource(R.string.ai_plan_consent))
                             else {
-                                AiWorkoutConsentDetails(selection, plan = true) { openWeb(context, it) }
-                                AiWorkoutAdultCheck(adultConfirmed) { adultConfirmed = it }
+                                AiWorkoutConsentDetails(selection, R.string.ai_model_plan_consent) { openWeb(context, it) }
+                                AiWorkoutConsentChecks(checks)
                             }
                             Button(
                                 onClick = { focusManager.clearFocus(); controller.request(korean, consent = true) },
-                                enabled = selection == null || adultConfirmed,
+                                enabled = selection == null || checks.ready,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(stringResource(R.string.ai_plan_allow))

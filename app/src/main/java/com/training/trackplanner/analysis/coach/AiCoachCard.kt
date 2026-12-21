@@ -152,7 +152,7 @@ internal fun AiCoachConsentDialog(
     onOpenPolicy: (String) -> Unit,
     selection: AiModelSelection? = null
 ) {
-    var adultConfirmed by rememberSaveable(selection?.id) { mutableStateOf(false) }
+    val checks = rememberWorkoutConsent(selection)
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.ai_coach_consent_title)) },
@@ -167,13 +167,13 @@ internal fun AiCoachConsentDialog(
                         Text(stringResource(R.string.ai_coach_provider_policy))
                     }
                 } else {
-                    AiWorkoutConsentDetails(selection, plan = false, open = onOpenPolicy)
-                    AiWorkoutAdultCheck(adultConfirmed) { adultConfirmed = it }
+                    AiWorkoutConsentDetails(selection, R.string.ai_model_coach_consent, open = onOpenPolicy)
+                    AiWorkoutConsentChecks(checks)
                 }
             }
         },
         confirmButton = {
-            TextButton(enabled = selection == null || adultConfirmed, onClick = onAgree) {
+            TextButton(enabled = selection == null || checks.ready, onClick = onAgree) {
                 Text(stringResource(R.string.ai_coach_agree))
             }
         },

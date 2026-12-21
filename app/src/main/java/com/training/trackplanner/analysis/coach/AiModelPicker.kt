@@ -90,8 +90,6 @@ internal fun AiModelPickerDialog(
     val selected = state.selection?.takeIf { manual ->
         candidates.any { it.selection == manual } || manual.allowsWorkoutData()
     }
-    val sortedCandidates = candidates
-        .sortedWith(compareBy<AiModelCandidate> { it.issue != null }.thenBy { it.title })
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Card(Modifier.fillMaxWidth(.94f).fillMaxHeight(.92f).testTag("aiModelPicker")) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -121,7 +119,7 @@ internal fun AiModelPickerDialog(
                         }
                         if (listing != null && candidates.isEmpty()) Text(stringResource(R.string.ai_model_no_routes))
                     }
-                    items(sortedCandidates, key = { it.selection.id }) { candidate ->
+                    items(candidates, key = { it.selection.id }) { candidate ->
                         ModelCandidate(candidate, selected, connected && !state.busy, select)
                     }
                 }
@@ -146,12 +144,17 @@ private fun ModelCandidate(
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(candidate.title, style = MaterialTheme.typography.titleSmall)
             Text(selection.providerName)
+            ModelPrivacyInfo(selection)
             val issue = candidate.issue
+            if (candidate.availabilityUncertain && issue == null) {
+                Text(stringResource(R.string.ai_model_uncertain))
+            }
             Text(stringResource(when {
                 issue != null -> errorLabel(issue)
                 selected == selection -> R.string.ai_model_selected
                 else -> R.string.ai_model_personal_ready
             }))
+            if (issue == AiCoachError.PrivacyUnavailable) AiRequestFailureAction(issue)
             if (issue == null && selected != selection) {
                 OutlinedButton(onClick = { select(candidate) }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.ai_model_select))
@@ -161,7 +164,6 @@ private fun ModelCandidate(
                 Text(stringResource(if (details) R.string.ai_model_hide else R.string.ai_coach_details))
             }
             if (details) {
-                ModelPrivacyInfo(selection)
                 TextButton(onClick = { openWeb(context, policy.providerUrl) }) {
                     Text(stringResource(R.string.ai_coach_provider_policy))
                 }

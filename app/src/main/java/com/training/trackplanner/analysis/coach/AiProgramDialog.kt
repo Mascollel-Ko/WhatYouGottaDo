@@ -13,9 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -58,17 +55,16 @@ internal fun AiProgramDialog(
     }
     if (state.stage == AiProgramStage.Consent) {
         val selection = checkNotNull(state.consentRoute)
-        var adult by rememberSaveable(selection.id) { mutableStateOf(false) }
+        val checks = rememberWorkoutConsent(selection)
         AlertDialog(onDismissRequest = close, title = { Text(stringResource(R.string.ai_coach_consent_title)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AiWorkoutConsentDetails(selection, plan = true) { openWeb(context, it) }
-                    Text(stringResource(R.string.ai_program_consent))
-                    AiWorkoutAdultCheck(adult) { adult = it }
+                    AiWorkoutConsentDetails(selection, R.string.ai_program_consent) { openWeb(context, it) }
+                    AiWorkoutConsentChecks(checks)
                 }
             },
             confirmButton = {
-                TextButton(enabled = adult, onClick = { requestEvaluation(true) }) { Text(stringResource(R.string.ai_coach_agree)) }
+                TextButton(enabled = checks.ready, onClick = { requestEvaluation(true) }) { Text(stringResource(R.string.ai_coach_agree)) }
             },
             dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.ai_coach_cancel)) } })
         return
