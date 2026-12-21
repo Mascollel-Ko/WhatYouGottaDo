@@ -3,11 +3,11 @@
 | 항목 | 값 |
 |---|---|
 | Protocol ID | `AI-PLAN-ADJUSTMENT` |
-| Protocol version | `1.9.0` |
+| Protocol version | `1.10.0` |
 | Status | `DRAFT` |
 | Implementation status | `PARTIALLY_IMPLEMENTED` |
 | Implemented from app version | `UNRELEASED_AI_PLAN_ADJUSTMENT` |
-| Last audited commit | `2ccaab128f8c33eaacce7f55106f4bf56d0d3518` |
+| Last audited commit | `8917cfae1e70e58ec60cc82c6f72ae2cf664f414` |
 | Evidence profile | `PRODUCT_POLICY`, `ENGINEERING_HEURISTIC` |
 | Supersedes | 없음 |
 
@@ -61,7 +61,7 @@
 
 ## 13. 제품 정책 및 휴리스틱
 
-AI 코치와 동일한 비학습 우선 개인정보 보호 정책, 검증된 무료 가격과 BYOK 미사용 정책을 이용한다. 자동 선택은 학습에 사용하지 않는 모델로 제한한다. 보존과 학습이 가능한 모델은 사용자가 직접 선택하고 달력 조율과 프로그램 개선에서 각각 별도 항목에 동의해야 한다. 각각 전송 동의를 받고 계획 반영 전 별도 승인한다. 가상 달력으로 날짜를 변경하고 해석 전 복원한다. 제안 화면에 실제 모델 및 제공자를 표시한다.
+AI 코치와 동일한 비학습 우선 개인정보 보호 정책, 검증된 무료 가격과 BYOK 미사용 정책을 이용한다. 무료 모델은 AI 코치와 같은 기준으로 매번 자동 선택한다. 달력과 프로그램에서 각각 모델별 전송 동의를 확인한다. 학습 가능 모델은 별도 보존·학습 동의가 추가로 필요하다. 계획 반영 전 별도 승인한다. 가상 달력으로 날짜를 변경하고 해석 전 복원한다. 제안 화면에 실제 모델 및 제공자를 표시한다.
 
 ## 14. 알려진 한계
 
@@ -116,3 +116,5 @@ Room에 생성 프로그램을 적용해 연결된 항목에서 실제 반영과
 1.8.0은 프로그램 초안 전용 AI 변경 명령, 기존 B-Coach 재평가 및 원본과 다중 후보 비교를 추가한다.
 
 1.9.0은 달력과 프로그램에서 각각 동의를 확인하고 전송 직전에 계정, 동의, 무료 가격과 제공자를 다시 검증한다.
+
+1.10.0은 무료 경로 자동 선택과 달력·프로그램 조율의 독립된 모델별 동의 확인을 적용한다.
