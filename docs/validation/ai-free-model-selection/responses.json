@@ -1,0 +1,2719 @@
+{
+  "short-results": [
+    {
+      "model": "google/gemma-4-31b-it:free",
+      "tag": "google-ai-studio",
+      "case": "short",
+      "quota": {
+        "limit": 50,
+        "used": 1,
+        "remaining": 49
+      },
+      "provider": "Google AI Studio",
+      "bytes": 597,
+      "posted": true,
+      "http": 429,
+      "timeMs": 188,
+      "headers": {
+        "X-OpenRouter-Error-Origin": "provider"
+      },
+      "error": {
+        "message": "Provider returned error",
+        "code": 429,
+        "metadata": {
+          "raw": "google/gemma-4-31b-it:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: [redacted]",
+          "provider_name": "Google AI Studio",
+          "is_byok": false,
+          "provider_error_code": "429",
+          "limit_source": "upstream_provider_shared_pool",
+          "remedy_hint": "Retry shortly, add your own provider key to use your own limits (https://openrouter.ai/workspaces/default/byok), or route to another provider with provider routing: https://openrouter.ai/docs/features/provider-routing."
+        }
+      }
+    },
+    {
+      "model": "google/gemma-4-26b-a4b-it:free",
+      "tag": "google-ai-studio",
+      "case": "short",
+      "quota": {
+        "limit": 50,
+        "used": 1,
+        "remaining": 49
+      },
+      "provider": "Google AI Studio",
+      "bytes": 601,
+      "posted": true,
+      "http": 429,
+      "timeMs": 188,
+      "headers": {
+        "X-OpenRouter-Error-Origin": "provider"
+      },
+      "error": {
+        "message": "Provider returned error",
+        "code": 429,
+        "metadata": {
+          "raw": "google/gemma-4-26b-a4b-it:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: [redacted]",
+          "provider_name": "Google AI Studio",
+          "is_byok": false,
+          "provider_error_code": "429",
+          "limit_source": "upstream_provider_shared_pool",
+          "remedy_hint": "Retry shortly, add your own provider key to use your own limits (https://openrouter.ai/workspaces/default/byok), or route to another provider with provider routing: https://openrouter.ai/docs/features/provider-routing."
+        }
+      }
+    },
+    {
+      "model": "z-ai/glm-5.3:free",
+      "tag": "decart/fp4",
+      "case": "short",
+      "quota": {
+        "limit": 50,
+        "used": 1,
+        "remaining": 49
+      },
+      "failure": "IndexError"
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "short",
+      "quota": {
+        "limit": 50,
+        "used": 1,
+        "remaining": 49
+      },
+      "failure": "IndexError"
+    },
+    {
+      "model": "liquid/lfm-3-1.7b:free",
+      "tag": "liquid",
+      "case": "short",
+      "quota": {
+        "limit": 50,
+        "used": 1,
+        "remaining": 49
+      },
+      "failure": "IndexError"
+    }
+  ],
+  "short-remaining": [
+    {
+      "model": "z-ai/glm-5.3:free",
+      "tag": "decart/fp4",
+      "case": "short",
+      "quota": {
+        "limit": 50,
+        "used": 1,
+        "remaining": 49
+      },
+      "provider": "Decart",
+      "bytes": 751,
+      "posted": true,
+      "http": 429,
+      "timeMs": 453,
+      "headers": {
+        "Retry-After": "5",
+        "X-OpenRouter-Error-Origin": "provider"
+      },
+      "error": {
+        "message": "Provider returned error",
+        "code": 429,
+        "metadata": {
+          "raw": "z-ai/glm-5.3:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: [redacted]",
+          "provider_name": "Decart",
+          "is_byok": false,
+          "provider_error_code": "overloaded",
+          "limit_source": "upstream_provider_shared_pool",
+          "remedy_hint": "Retry shortly, add your own provider key to use your own limits (https://openrouter.ai/workspaces/default/byok), or route to another provider with provider routing: https://openrouter.ai/docs/features/provider-routing.",
+          "retry_after_seconds": 5,
+          "retry_after_seconds_raw": 5,
+          "headers": {
+            "Retry-After": "5"
+          }
+        }
+      }
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "short",
+      "quota": {
+        "limit": 50,
+        "used": 1,
+        "remaining": 49
+      },
+      "provider": "Nvidia",
+      "bytes": 763,
+      "posted": true,
+      "http": 200,
+      "timeMs": 6937,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 73,
+        "completion_tokens": 659,
+        "total_tokens": 732,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 652,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "stop",
+      "content": "{\"ok\": true}",
+      "cost": 0,
+      "byok": false,
+      "answer": {
+        "ok": true
+      }
+    },
+    {
+      "model": "liquid/lfm-3-1.7b:free",
+      "tag": "liquid",
+      "case": "short",
+      "quota": {
+        "limit": 50,
+        "used": 1,
+        "remaining": 49
+      },
+      "provider": "Liquid",
+      "bytes": 752,
+      "posted": true,
+      "http": 200,
+      "timeMs": 4406,
+      "headers": {},
+      "actualModel": "liquid/lfm-3-1.7b:free",
+      "actualProvider": "Liquid",
+      "usage": {
+        "prompt_tokens": 70,
+        "completion_tokens": 850,
+        "total_tokens": 920,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 840,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "stop",
+      "content": "{\n  \"ok\": true\n  }",
+      "cost": 0,
+      "byok": false,
+      "answer": {
+        "ok": true
+      }
+    }
+  ],
+  "nvidia-plan": [
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "experiment-v4",
+      "quota": {
+        "limit": 50,
+        "used": 1,
+        "remaining": 49
+      },
+      "provider": "Nvidia",
+      "bytes": 40024,
+      "posted": true,
+      "http": 200,
+      "timeMs": 49281,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 14181,
+        "completion_tokens": 4096,
+        "total_tokens": 18277,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 4096,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "length",
+      "content": null,
+      "cost": 0,
+      "byok": false,
+      "failure": "generation incomplete"
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "experiment-raw",
+      "quota": {
+        "limit": 50,
+        "used": 2,
+        "remaining": 48
+      },
+      "provider": "Nvidia",
+      "bytes": 131192,
+      "posted": true,
+      "http": 200,
+      "timeMs": 52343,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 48632,
+        "completion_tokens": 4096,
+        "total_tokens": 52728,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 4096,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "length",
+      "content": null,
+      "cost": 0,
+      "byok": false,
+      "failure": "generation incomplete"
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "experiment-v1",
+      "quota": {
+        "limit": 50,
+        "used": 3,
+        "remaining": 47
+      },
+      "provider": "Nvidia",
+      "bytes": 47237,
+      "posted": true,
+      "http": 200,
+      "timeMs": 45797,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 20787,
+        "completion_tokens": 4096,
+        "total_tokens": 24883,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 4096,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "length",
+      "content": null,
+      "cost": 0,
+      "byok": false,
+      "failure": "generation incomplete"
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "experiment-v2",
+      "quota": {
+        "limit": 50,
+        "used": 6,
+        "remaining": 44
+      },
+      "provider": "Nvidia",
+      "bytes": 42422,
+      "posted": true,
+      "http": 200,
+      "timeMs": 57282,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 15354,
+        "completion_tokens": 4096,
+        "total_tokens": 19450,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 4096,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "length",
+      "content": null,
+      "cost": 0,
+      "byok": false,
+      "failure": "generation incomplete"
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "strength_overlap_1w:packed",
+      "quota": {
+        "limit": 50,
+        "used": 9,
+        "remaining": 41
+      },
+      "provider": "Nvidia",
+      "bytes": 44016,
+      "posted": true,
+      "http": 200,
+      "timeMs": 41657,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 15662,
+        "completion_tokens": 4096,
+        "total_tokens": 19758,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 4096,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "length",
+      "content": null,
+      "cost": 0,
+      "byok": false,
+      "failure": "generation incomplete"
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "hypertrophy_gap_2w:packed",
+      "quota": {
+        "limit": 50,
+        "used": 9,
+        "remaining": 41
+      },
+      "provider": "Nvidia",
+      "bytes": 43701,
+      "posted": true,
+      "http": 200,
+      "timeMs": 40140,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 15646,
+        "completion_tokens": 4096,
+        "total_tokens": 19742,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 4096,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "length",
+      "content": null,
+      "cost": 0,
+      "byok": false,
+      "failure": "generation incomplete"
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "badminton_overload_4w:packed",
+      "quota": {
+        "limit": 50,
+        "used": 13,
+        "remaining": 37
+      },
+      "provider": "Nvidia",
+      "bytes": 40301,
+      "posted": true,
+      "http": 200,
+      "timeMs": 41421,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 14415,
+        "completion_tokens": 4096,
+        "total_tokens": 18511,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 4096,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "length",
+      "content": null,
+      "cost": 0,
+      "byok": false,
+      "failure": "generation incomplete"
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "balanced_keep_2w:packed",
+      "quota": {
+        "limit": 50,
+        "used": 15,
+        "remaining": 35
+      },
+      "provider": "Nvidia",
+      "bytes": 46817,
+      "posted": true,
+      "http": 200,
+      "timeMs": 43063,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 17072,
+        "completion_tokens": 4096,
+        "total_tokens": 21168,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 4096,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "length",
+      "content": null,
+      "cost": 0,
+      "byok": false,
+      "failure": "generation incomplete"
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "mixed_later_1w:packed",
+      "quota": {
+        "limit": 50,
+        "used": 16,
+        "remaining": 34
+      },
+      "provider": "Nvidia",
+      "bytes": 47047,
+      "posted": true,
+      "http": 200,
+      "timeMs": 55422,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 17158,
+        "completion_tokens": 4096,
+        "total_tokens": 21254,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 13008,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 4096,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "length",
+      "content": null,
+      "cost": 0,
+      "byok": false,
+      "failure": "generation incomplete"
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "mixed_uncovered_1w:packed",
+      "quota": {
+        "limit": 50,
+        "used": 16,
+        "remaining": 34
+      },
+      "provider": "Nvidia",
+      "bytes": 46885,
+      "posted": true,
+      "http": 200,
+      "timeMs": 39859,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 17089,
+        "completion_tokens": 4096,
+        "total_tokens": 21185,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 4096,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "length",
+      "content": null,
+      "cost": 0,
+      "byok": false,
+      "failure": "generation incomplete"
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "compound:packed",
+      "quota": {
+        "limit": 50,
+        "used": 19,
+        "remaining": 31
+      },
+      "provider": "Nvidia",
+      "bytes": 40268,
+      "posted": true,
+      "http": 200,
+      "timeMs": 37375,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 14212,
+        "completion_tokens": 4096,
+        "total_tokens": 18308,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 13008,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 4096,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "length",
+      "content": null,
+      "cost": 0,
+      "byok": false,
+      "failure": "generation incomplete"
+    }
+  ],
+  "liquid-plan": [
+    {
+      "model": "liquid/lfm-3-1.7b:free",
+      "tag": "liquid",
+      "case": "short",
+      "quota": {
+        "limit": 50,
+        "used": 4,
+        "remaining": 46
+      },
+      "provider": "Liquid",
+      "bytes": 861,
+      "posted": true,
+      "http": 200,
+      "timeMs": 5625,
+      "headers": {},
+      "actualModel": "liquid/lfm-3-1.7b:free",
+      "actualProvider": "Liquid",
+      "usage": {
+        "prompt_tokens": 70,
+        "completion_tokens": 1016,
+        "total_tokens": 1086,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 938,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "stop",
+      "content": "{\n  \"diagnosis\": [\n    \"Synthetic data shows a slight increase in squat reps from 5 to 6 at 30 kg, indicating basic skill acquisition but limited training volume.\"\n  ],\n  \"improvement\": [\n    \"Progressively raise the load or add extra sets/reps to build greater strength and endurance while preserving proper technique.\"\n  ]\n}",
+      "cost": 0,
+      "byok": false,
+      "answer": {
+        "diagnosis": [
+          "Synthetic data shows a slight increase in squat reps from 5 to 6 at 30 kg, indicating basic skill acquisition but limited training volume."
+        ],
+        "improvement": [
+          "Progressively raise the load or add extra sets/reps to build greater strength and endurance while preserving proper technique."
+        ]
+      }
+    },
+    {
+      "model": "liquid/lfm-3-1.7b:free",
+      "tag": "liquid",
+      "case": "experiment-v4",
+      "quota": {
+        "limit": 50,
+        "used": 4,
+        "remaining": 46
+      },
+      "provider": "Liquid",
+      "bytes": 40013,
+      "posted": true,
+      "http": 429,
+      "timeMs": 360,
+      "headers": {
+        "Retry-After": "1",
+        "X-OpenRouter-Error-Origin": "provider"
+      },
+      "error": {
+        "message": "Provider returned error",
+        "code": 429,
+        "metadata": {
+          "raw": "liquid/lfm-3-1.7b:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: [redacted]",
+          "provider_name": "Liquid",
+          "is_byok": false,
+          "provider_error_code": "model_rate_limit_exceeded",
+          "limit_source": "upstream_provider_shared_pool",
+          "remedy_hint": "Retry shortly, add your own provider key to use your own limits (https://openrouter.ai/workspaces/default/byok), or route to another provider with provider routing: https://openrouter.ai/docs/features/provider-routing.",
+          "retry_after_seconds": 1,
+          "retry_after_seconds_raw": 1,
+          "headers": {
+            "Retry-After": "1"
+          }
+        }
+      }
+    },
+    {
+      "model": "liquid/lfm-3-1.7b:free",
+      "tag": "liquid",
+      "case": "experiment-raw",
+      "quota": {
+        "limit": 50,
+        "used": 5,
+        "remaining": 45
+      },
+      "provider": "Liquid",
+      "bytes": 131181,
+      "posted": true,
+      "http": 200,
+      "timeMs": 16718,
+      "headers": {},
+      "actualModel": "liquid/lfm-3-1.7b:free",
+      "actualProvider": "Liquid",
+      "usage": {
+        "prompt_tokens": 45738,
+        "completion_tokens": 3965,
+        "total_tokens": 49703,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 3796,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "stop",
+      "content": "{\n  \"requestId\": \"a0045f75-f39b-45d9-bb56-9f2d22b1c756\",\n  \"status\": \"INSUFFICIENT_DATA\",\n  \"assessment\": \"과거 실제 기록(2026-12-14)까지와 미래 28일 계획(2026-12-16 ~ 2026-12-22)의 일치가 확인되지 않았으며, itemRef, stableKey 등 세부 운동 정보가 제공되지 않아 정확한 조정 시도가 불가능함.\",\n  \"proposal\": \"현재 적용되는 운동과 미래 계획 간의 충돌이나 빈 공간이 존재하지만, 구체적인 변환 방향을 설정하기 위해 itemRef·stableKey 및 중량 정보가 필요함.\",\n  \"commands\": []\n}",
+      "cost": 0,
+      "byok": false,
+      "answer": {
+        "requestId": "a0045f75-f39b-45d9-bb56-9f2d22b1c756",
+        "status": "INSUFFICIENT_DATA",
+        "assessment": "과거 실제 기록(2026-12-14)까지와 미래 28일 계획(2026-12-16 ~ 2026-12-22)의 일치가 확인되지 않았으며, itemRef, stableKey 등 세부 운동 정보가 제공되지 않아 정확한 조정 시도가 불가능함.",
+        "proposal": "현재 적용되는 운동과 미래 계획 간의 충돌이나 빈 공간이 존재하지만, 구체적인 변환 방향을 설정하기 위해 itemRef·stableKey 및 중량 정보가 필요함.",
+        "commands": []
+      },
+      "identifierMatches": true
+    },
+    {
+      "model": "liquid/lfm-3-1.7b:free",
+      "tag": "liquid",
+      "case": "experiment-v1",
+      "quota": {
+        "limit": 50,
+        "used": 5,
+        "remaining": 45
+      },
+      "provider": "Liquid",
+      "bytes": 47226,
+      "posted": true,
+      "http": 429,
+      "timeMs": 312,
+      "headers": {
+        "Retry-After": "1",
+        "X-OpenRouter-Error-Origin": "provider"
+      },
+      "error": {
+        "message": "Provider returned error",
+        "code": 429,
+        "metadata": {
+          "raw": "liquid/lfm-3-1.7b:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: [redacted]",
+          "provider_name": "Liquid",
+          "is_byok": false,
+          "provider_error_code": "model_rate_limit_exceeded",
+          "limit_source": "upstream_provider_shared_pool",
+          "remedy_hint": "Retry shortly, add your own provider key to use your own limits (https://openrouter.ai/workspaces/default/byok), or route to another provider with provider routing: https://openrouter.ai/docs/features/provider-routing.",
+          "retry_after_seconds": 1,
+          "retry_after_seconds_raw": 1,
+          "headers": {
+            "Retry-After": "1"
+          }
+        }
+      }
+    },
+    {
+      "model": "liquid/lfm-3-1.7b:free",
+      "tag": "liquid",
+      "case": "experiment-v2",
+      "quota": {
+        "limit": 50,
+        "used": 6,
+        "remaining": 44
+      },
+      "provider": "Liquid",
+      "bytes": 42411,
+      "posted": true,
+      "http": 200,
+      "timeMs": 26922,
+      "headers": {},
+      "actualModel": "liquid/lfm-3-1.7b:free",
+      "actualProvider": "Liquid",
+      "usage": {
+        "prompt_tokens": 13577,
+        "completion_tokens": 4096,
+        "total_tokens": 17673,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 4096,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "length",
+      "content": null,
+      "cost": 0,
+      "byok": false,
+      "failure": "generation incomplete"
+    },
+    {
+      "model": "liquid/lfm-3-1.7b:free",
+      "tag": "liquid",
+      "case": "mixed_later_1w:packed",
+      "quota": {
+        "limit": 50,
+        "used": 6,
+        "remaining": 44
+      },
+      "provider": "Liquid",
+      "bytes": 47036,
+      "posted": true,
+      "http": 200,
+      "timeMs": 17875,
+      "headers": {},
+      "actualModel": "liquid/lfm-3-1.7b:free",
+      "actualProvider": "Liquid",
+      "usage": {
+        "prompt_tokens": 15442,
+        "completion_tokens": 4096,
+        "total_tokens": 19538,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 3857,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "length",
+      "content": "{\n  \"requestId\": \"mixed_later_1w\",\n  \"status\": \"NO_CHANGE\",\n  \"assessment\": \"현재 프로그램은 근력 증가와 배드민턴 병행 목표를 달성하며, 적응 부담 시험 일정(4주 내 햄스트링 주동근 보조훈련)과 기존 코트 시간/스쿼트 처방을 유지하여 변동 필요 없음.\",\n  \"findings\": [\n    {\n      \"source\": \"HISTORY\",\n      \"reference\": \"2026-11-09 to 2026-11-30\",\n      \"observation\": \"지난 16일 스쿼트 및 인클라인 덤벨 프레스 세트 완료, OFI 평균 48.22, 진행 중인 기간으로 체력 지수가 개선됨\"\n    },\n    {\n      \"source\": \"FUTURE\",\n      \"reference\": \"2026-12-07 to 2026-12-13\",\n      \"observation\": \"applyWindow 동안 스쿼트, 벤치프레스 등 PLANNED 세트가 포함되어 있어 일",
+      "cost": 0,
+      "byok": false,
+      "failure": "generation incomplete"
+    },
+    {
+      "model": "liquid/lfm-3-1.7b:free",
+      "tag": "liquid",
+      "case": "balanced_keep_2w:packed",
+      "quota": {
+        "limit": 50,
+        "used": 7,
+        "remaining": 43
+      },
+      "provider": "Liquid",
+      "bytes": 46806,
+      "posted": true,
+      "http": 200,
+      "timeMs": 21719,
+      "headers": {},
+      "actualModel": "liquid/lfm-3-1.7b:free",
+      "actualProvider": "Liquid",
+      "usage": {
+        "prompt_tokens": 15366,
+        "completion_tokens": 3685,
+        "total_tokens": 19051,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 3426,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "stop",
+      "content": "{\n  \"requestId\": \"balanced_keep_2w\",\n  \"status\": \"NO_CHANGE\",\n  \"assessment\": \"Current routine aligns with goal of maintaining strength and badminton skills. Recent data indicates steady progress and no overtraining concerns.\",\n  \"findings\": [\n    {\n      \"source\": \"HISTORY\",\n      \"reference\": \"periods.days28.current.completedSets\",\n      \"observation\": \"Completed sets increased from 4 to 16 over the past 28 days, suggesting improvement.\"\n    },\n    {\n      \"source\": \"FUTURE\",\n      \"reference\": \"future.dayColumns[0][0]\",\n      \"observation\": \"On 2026-12-07, barbell back squat is scheduled once with no load specified.\"\n    },\n    {\n      \"source\": \"CATALOG\",\n      \"reference\": \"muscle.profiles.aaabacadae\",\n      \"observation\": \"Chest muscle primary profile with coefficient 1.0.\"\n    }\n  ],\n  \"proposal\": \"Continue existing workouts for back squat, bench press, and badminton lessons through 2026-12-20. No changes required.\",\n  \"commands\": []\n}",
+      "cost": 0,
+      "byok": false,
+      "answer": {
+        "requestId": "balanced_keep_2w",
+        "status": "NO_CHANGE",
+        "assessment": "Current routine aligns with goal of maintaining strength and badminton skills. Recent data indicates steady progress and no overtraining concerns.",
+        "findings": [
+          {
+            "source": "HISTORY",
+            "reference": "periods.days28.current.completedSets",
+            "observation": "Completed sets increased from 4 to 16 over the past 28 days, suggesting improvement."
+          },
+          {
+            "source": "FUTURE",
+            "reference": "future.dayColumns[0][0]",
+            "observation": "On 2026-12-07, barbell back squat is scheduled once with no load specified."
+          },
+          {
+            "source": "CATALOG",
+            "reference": "muscle.profiles.aaabacadae",
+            "observation": "Chest muscle primary profile with coefficient 1.0."
+          }
+        ],
+        "proposal": "Continue existing workouts for back squat, bench press, and badminton lessons through 2026-12-20. No changes required.",
+        "commands": []
+      },
+      "identifierMatches": true
+    },
+    {
+      "model": "liquid/lfm-3-1.7b:free",
+      "tag": "liquid",
+      "case": "compound:packed",
+      "quota": {
+        "limit": 50,
+        "used": 9,
+        "remaining": 41
+      },
+      "provider": "Liquid",
+      "bytes": 40257,
+      "posted": true,
+      "http": 200,
+      "timeMs": 25485,
+      "headers": {},
+      "actualModel": "liquid/lfm-3-1.7b:free",
+      "actualProvider": "Liquid",
+      "usage": {
+        "prompt_tokens": 13050,
+        "completion_tokens": 4096,
+        "total_tokens": 17146,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 4096,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "length",
+      "content": null,
+      "cost": 0,
+      "byok": false,
+      "failure": "generation incomplete"
+    }
+  ],
+  "nvidia-budget": [
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "experiment-v4",
+      "quota": {
+        "limit": 50,
+        "used": 14,
+        "remaining": 36
+      },
+      "provider": "Nvidia",
+      "bytes": 40027,
+      "posted": true,
+      "http": 200,
+      "timeMs": 21328,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 14181,
+        "completion_tokens": 2089,
+        "total_tokens": 16270,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 13008,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1023,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "stop",
+      "content": "{\"requestId\": \"a0045f75-f39b-45d9-bb56-9f2d22b1c756\", \"status\": \"CHANGE\", \"assessment\": \"실제 기록은 스쿼트 5×110 kg을 2026-11-23, 2026-12-07, 2026-12-14에 각 1세트씩 주 1회 수준으로 수행했으며, 적용 기간 첫날인 2026-12-16에만 스쿼트가 2회(주문 1, 2) 계획되어 있고 이후 2026-12-17~2026-12-22에는 계획된 운동이 전혀 없습니다. 목표는 근력 증강(STRENGTH_GAIN)이므로 주간 빈도와 분배를 확보해야 하며, 이미 수행된 중량 110 kg을 보존해 동일한 세트 처방으로 적용 기간 내에 분산 배치하는 것이 적절합니다.\", \"proposal\": \"적용 기간(2026-12-16~2026-12-22) 내에 스쿼트 세트를 분산 배치하여 주간 운동 빈도를 확보하고, 기존 확인된 5×110 kg 처방을 유지합니다. 2026-12-16의 두 계획 항목은 각각 1세트와 3세트로 재처방하고, 2026-12-19에 4세트를 추가해 주간 총 8세트, 3회 운동일로 구성합니다. 이는 실제 수행 패턴(주 1회)을 기반으로 적용 기간 내 빈도를 높인 조율입니다.\", \"commands\": [{\"batch\": \"squat-redistribution-week1\", \"type\": \"UPDATE_PRESCRIPTION\", \"date\": \"2026-12-16\", \"itemRef\": \"p1\", \"stableKey\": \"barbell_back_squat\", \"newStableKey\": null, \"toDate\": null, \"newOrder\": 1, \"sets\": [{\"reps\": 5, \"seconds\": null, \"loadKg\": 110.0, \"secondaryKg\": null, \"restSeconds\": 150, \"loadState\": \"EXPLICIT_LOAD\"}]}, {\"batch\": \"squat-redistribution-week1\", \"type\": \"UPDATE_PRESCRIPTION\", \"date\": \"2026-12-16\", \"itemRef\": \"p2\", \"stableKey\": \"barbell_back_squat\", \"newStableKey\": null, \"toDate\": null, \"newOrder\": 2, \"sets\": [{\"reps\": 5, \"seconds\": null, \"loadKg\": 110.0, \"secondaryKg\": null, \"restSeconds\": 150, \"loadState\": \"EXPLICIT_LOAD\"}, {\"reps\": 5, \"seconds\": null, \"loadKg\": 110.0, \"secondaryKg\": null, \"restSeconds\": 150, \"loadState\": \"EXPLICIT_LOAD\"}, {\"reps\": 5, \"seconds\": null, \"loadKg\": 110.0, \"secondaryKg\": null, \"restSeconds\": 150, \"loadState\": \"EXPLICIT_LOAD\"}]}, {\"batch\": \"squat-add-second-session\", \"type\": \"ADD_EXERCISE\", \"date\": \"2026-12-19\", \"itemRef\": null, \"stableKey\": \"barbell_back_squat\", \"newStableKey\": null, \"toDate\": null, \"newOrder\": 1, \"sets\": [{\"reps\": 5, \"seconds\": null, \"loadKg\": 110.0, \"secondaryKg\": null, \"restSeconds\": 150, \"loadState\": \"EXPLICIT_LOAD\"}, {\"reps\": 5, \"seconds\": null, \"loadKg\": 110.0, \"secondaryKg\": null, \"restSeconds\": 150, \"loadState\": \"EXPLICIT_LOAD\"}, {\"reps\": 5, \"seconds\": null, \"loadKg\": 110.0, \"secondaryKg\": null, \"restSeconds\": 150, \"loadState\": \"EXPLICIT_LOAD\"}, {\"reps\": 5, \"seconds\": null, \"loadKg\": 110.0, \"secondaryKg\": null, \"restSeconds\": 150, \"loadState\": \"EXPLICIT_LOAD\"}]}]}",
+      "cost": 0,
+      "byok": false,
+      "answer": {
+        "requestId": "a0045f75-f39b-45d9-bb56-9f2d22b1c756",
+        "status": "CHANGE",
+        "assessment": "실제 기록은 스쿼트 5×110 kg을 2026-11-23, 2026-12-07, 2026-12-14에 각 1세트씩 주 1회 수준으로 수행했으며, 적용 기간 첫날인 2026-12-16에만 스쿼트가 2회(주문 1, 2) 계획되어 있고 이후 2026-12-17~2026-12-22에는 계획된 운동이 전혀 없습니다. 목표는 근력 증강(STRENGTH_GAIN)이므로 주간 빈도와 분배를 확보해야 하며, 이미 수행된 중량 110 kg을 보존해 동일한 세트 처방으로 적용 기간 내에 분산 배치하는 것이 적절합니다.",
+        "proposal": "적용 기간(2026-12-16~2026-12-22) 내에 스쿼트 세트를 분산 배치하여 주간 운동 빈도를 확보하고, 기존 확인된 5×110 kg 처방을 유지합니다. 2026-12-16의 두 계획 항목은 각각 1세트와 3세트로 재처방하고, 2026-12-19에 4세트를 추가해 주간 총 8세트, 3회 운동일로 구성합니다. 이는 실제 수행 패턴(주 1회)을 기반으로 적용 기간 내 빈도를 높인 조율입니다.",
+        "commands": [
+          {
+            "batch": "squat-redistribution-week1",
+            "type": "UPDATE_PRESCRIPTION",
+            "date": "2026-12-16",
+            "itemRef": "p1",
+            "stableKey": "barbell_back_squat",
+            "newStableKey": null,
+            "toDate": null,
+            "newOrder": 1,
+            "sets": [
+              {
+                "reps": 5,
+                "seconds": null,
+                "loadKg": 110.0,
+                "secondaryKg": null,
+                "restSeconds": 150,
+                "loadState": "EXPLICIT_LOAD"
+              }
+            ]
+          },
+          {
+            "batch": "squat-redistribution-week1",
+            "type": "UPDATE_PRESCRIPTION",
+            "date": "2026-12-16",
+            "itemRef": "p2",
+            "stableKey": "barbell_back_squat",
+            "newStableKey": null,
+            "toDate": null,
+            "newOrder": 2,
+            "sets": [
+              {
+                "reps": 5,
+                "seconds": null,
+                "loadKg": 110.0,
+                "secondaryKg": null,
+                "restSeconds": 150,
+                "loadState": "EXPLICIT_LOAD"
+              },
+              {
+                "reps": 5,
+                "seconds": null,
+                "loadKg": 110.0,
+                "secondaryKg": null,
+                "restSeconds": 150,
+                "loadState": "EXPLICIT_LOAD"
+              },
+              {
+                "reps": 5,
+                "seconds": null,
+                "loadKg": 110.0,
+                "secondaryKg": null,
+                "restSeconds": 150,
+                "loadState": "EXPLICIT_LOAD"
+              }
+            ]
+          },
+          {
+            "batch": "squat-add-second-session",
+            "type": "ADD_EXERCISE",
+            "date": "2026-12-19",
+            "itemRef": null,
+            "stableKey": "barbell_back_squat",
+            "newStableKey": null,
+            "toDate": null,
+            "newOrder": 1,
+            "sets": [
+              {
+                "reps": 5,
+                "seconds": null,
+                "loadKg": 110.0,
+                "secondaryKg": null,
+                "restSeconds": 150,
+                "loadState": "EXPLICIT_LOAD"
+              },
+              {
+                "reps": 5,
+                "seconds": null,
+                "loadKg": 110.0,
+                "secondaryKg": null,
+                "restSeconds": 150,
+                "loadState": "EXPLICIT_LOAD"
+              },
+              {
+                "reps": 5,
+                "seconds": null,
+                "loadKg": 110.0,
+                "secondaryKg": null,
+                "restSeconds": 150,
+                "loadState": "EXPLICIT_LOAD"
+              },
+              {
+                "reps": 5,
+                "seconds": null,
+                "loadKg": 110.0,
+                "secondaryKg": null,
+                "restSeconds": 150,
+                "loadState": "EXPLICIT_LOAD"
+              }
+            ]
+          }
+        ]
+      },
+      "identifierMatches": true
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "compound:packed",
+      "quota": {
+        "limit": 50,
+        "used": 14,
+        "remaining": 36
+      },
+      "provider": "Nvidia",
+      "bytes": 40271,
+      "posted": true,
+      "http": 200,
+      "timeMs": 18141,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 14212,
+        "completion_tokens": 1633,
+        "total_tokens": 15845,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1023,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "stop",
+      "content": "{\"requestId\": \"synthetic-compound-01\", \"status\": \"CHANGE\", \"assessment\": \"적용 기간 2026-12-16~2026-12-22 내 12월 16일에 바벨 백 스쿼트 항목 p1과 p2가 연속으로 중복 배치되어 있습니다. 주간 집계는 해당 운동 2회, 8세트로 둔근과 대퇴사두 각각 8세트, 비대능력과 근력 각 8세트를 보여 목표인 근력 증가를 위한 자극은 존재하나, 동일한 날짜에 동일한 운동이 두 번 겹쳐 배분된 것은 의도된 분산 배치가 아닙니다. 이후 28일 계획에는 스쿼트 항목이 더 이상 예정되어 있지 않아, 적용 기간 내 두 번째 항목을 다른 날짜로 이동하고 처방을 하향 조정하는 것이 적절합니다. 기록은 12월 14일과 12월 8일에 110kg 5회 수행 이력이 있어 중량 값은 관측된 실제 값으로 보존합니다.\", \"proposal\": \"p2 바벨 백 스쿼트를 12월 16일에서 12월 18일로 이동하고, 해당 항목의 세트 처방을 5회 110kg에서 5회 90kg로 낮춰 동일한 날짜의 중복 부하를 분산합니다. 이동과 처방 변경은 같은 항목에 대한 연결된 변경이므로 하나의 배치로 처리합니다. p1은 12월 16일 5회 110kg 처방을 유지합니다.\", \"commands\": [{\"batch\": \"squat-spread-20261216\", \"type\": \"MOVE_ITEM\", \"date\": \"2026-12-16\", \"itemRef\": \"p2\", \"stableKey\": \"barbell_back_squat\", \"newStableKey\": null, \"toDate\": \"2026-12-18\", \"newOrder\": null, \"sets\": []}, {\"batch\": \"squat-spread-20261216\", \"type\": \"UPDATE_PRESCRIPTION\", \"date\": \"2026-12-16\", \"itemRef\": \"p2\", \"stableKey\": \"barbell_back_squat\", \"newStableKey\": null, \"toDate\": null, \"newOrder\": null, \"sets\": [{\"reps\": 5, \"seconds\": null, \"loadKg\": 90.0, \"secondaryKg\": null, \"restSeconds\": 150, \"loadState\": \"EXPLICIT_LOAD\"}]}]}",
+      "cost": 0,
+      "byok": false,
+      "answer": {
+        "requestId": "synthetic-compound-01",
+        "status": "CHANGE",
+        "assessment": "적용 기간 2026-12-16~2026-12-22 내 12월 16일에 바벨 백 스쿼트 항목 p1과 p2가 연속으로 중복 배치되어 있습니다. 주간 집계는 해당 운동 2회, 8세트로 둔근과 대퇴사두 각각 8세트, 비대능력과 근력 각 8세트를 보여 목표인 근력 증가를 위한 자극은 존재하나, 동일한 날짜에 동일한 운동이 두 번 겹쳐 배분된 것은 의도된 분산 배치가 아닙니다. 이후 28일 계획에는 스쿼트 항목이 더 이상 예정되어 있지 않아, 적용 기간 내 두 번째 항목을 다른 날짜로 이동하고 처방을 하향 조정하는 것이 적절합니다. 기록은 12월 14일과 12월 8일에 110kg 5회 수행 이력이 있어 중량 값은 관측된 실제 값으로 보존합니다.",
+        "proposal": "p2 바벨 백 스쿼트를 12월 16일에서 12월 18일로 이동하고, 해당 항목의 세트 처방을 5회 110kg에서 5회 90kg로 낮춰 동일한 날짜의 중복 부하를 분산합니다. 이동과 처방 변경은 같은 항목에 대한 연결된 변경이므로 하나의 배치로 처리합니다. p1은 12월 16일 5회 110kg 처방을 유지합니다.",
+        "commands": [
+          {
+            "batch": "squat-spread-20261216",
+            "type": "MOVE_ITEM",
+            "date": "2026-12-16",
+            "itemRef": "p2",
+            "stableKey": "barbell_back_squat",
+            "newStableKey": null,
+            "toDate": "2026-12-18",
+            "newOrder": null,
+            "sets": []
+          },
+          {
+            "batch": "squat-spread-20261216",
+            "type": "UPDATE_PRESCRIPTION",
+            "date": "2026-12-16",
+            "itemRef": "p2",
+            "stableKey": "barbell_back_squat",
+            "newStableKey": null,
+            "toDate": null,
+            "newOrder": null,
+            "sets": [
+              {
+                "reps": 5,
+                "seconds": null,
+                "loadKg": 90.0,
+                "secondaryKg": null,
+                "restSeconds": 150,
+                "loadState": "EXPLICIT_LOAD"
+              }
+            ]
+          }
+        ]
+      },
+      "identifierMatches": true
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "mixed_later_1w:packed",
+      "quota": {
+        "limit": 50,
+        "used": 15,
+        "remaining": 35
+      },
+      "provider": "Nvidia",
+      "bytes": 47050,
+      "posted": true,
+      "http": 200,
+      "timeMs": 19781,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 17158,
+        "completion_tokens": 2104,
+        "total_tokens": 19262,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1023,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "stop",
+      "content": "{\"requestId\": \"mixed_later_1w\", \"status\": \"CHANGE\", \"assessment\": \"참고 기간(2026-12-07~2027-01-03) 동안 기존 계획은 주 2회 하체 근력(스쿼트)과 주 2회 배드민턴(일반/레슨)을 유지하며, 12월 9일 루마니안 데드리프트 1회가 이미 포함되어 있습니다. 그러나 목표는 '이번 4주 안에 적응 부담이 적은 햄스트링 주동근 보조훈련을 한 번 시험'하는 것이며, 현재 계획에는 햄스트링 주동근 운동이 없습니다. 피로도(OFI 86.0, 국소 75.0, 신경 88.0)가 높고 둔근/대퇴사두 운동량이 최근 1주에 급증(835.25)한 점을 고려할 때, 이번 주(12월 7~13일)에 새로운 햄스트링 운동을 추가하는 것은 과부하 위험이 있습니다. 따라서 시험을 다음 주(12월 14일 이후)로 미루고, 이번 주에는 기존 코트 시간과 스쿼트 처방을 그대로 유지하는 것이 적절합니다.\", \"findings\": [{\"source\": \"HISTORY\", \"reference\": \"periods.7days.current\", \"observation\": \"최근 7일 완료 세트 5개, 운동일 4일, 배드민턴 150분으로 이전 7일(세트 4개, 배드민턴 150분)과 비교해 세트 수가 1개 증가했습니다.\"}, {\"source\": \"HISTORY\", \"reference\": \"weekly.values.ofi[11]\", \"observation\": \"마지막 주(~0 기준 직전 주) OFI가 67.57로 이전 주(40.57)보다 크게 상승했으며, 국소 피로도 64.29, 신경 피로도 77.43도 높습니다.\"}, {\"source\": \"FUTURE\", \"reference\": \"future.days[2026-12-09]\", \"observation\": \"12월 9일에 barbell_romanian_deadlift(루마니안 바벨 데드리프트)가 4세트 계획되어 있으나, 이는 둔근/대퇴사두 중심이며 햄스트링 주동근 보조훈련으로 보기 어렵고, 이미 계획된 항목이므로 신규 추가 대상이 아닙니다.\"}, {\"source\": \"CATALOG\", \"reference\": \"catalog.identityLines.ex_1cf51b6b\", \"observation\": \"노르딕 햄스트링 컬(ex_1cf51b6b)은 햄스트링 주동근 운동으로, 적응 부담이 적은 체중 기반 보조훈련 후보입니다.\"}], \"proposal\": \"이번 주(2026-12-07~2026-12-13)에는 기존 계획을 그대로 유지합니다. 스쿼트(12월 7일, 12일)와 배드민턴(12월 7일, 10일), 배드민턴 레슨(12월 7일, 10일), 루마니안 데드리프트(12월 9일), 인클라인 덤벨 프레스(12월 8일, 12일)는 변경 없이 진행합니다. 햄스트링 주동근 보조훈련 시험은 적응 부담을 고려해 다음 주 2026-12-14(월)에 노르딕 햄스트링 컬 1세트(체중, 8회, 휴식 120초)로 한 번만 제안하며, 사용자 중량 확인 없이 USER_CALIBRATION_REQUIRED로 기록합니다.\", \"commands\": [{\"type\": \"ADD_EXERCISE\", \"date\": \"2026-12-14\", \"itemRef\": null, \"stableKey\": \"ex_1cf51b6b\", \"newStableKey\": null, \"toDate\": null, \"newOrder\": null, \"sets\": [{\"reps\": 8, \"seconds\": null, \"loadKg\": null, \"restSeconds\": 120, \"loadState\": \"USER_CALIBRATION_REQUIRED\"}], \"reason\": \"목표인 '이번 4주 안에 적응 부담이 적은 햄스트링 주동근 보조훈련 한 번 시험'을 충족하되, 이번 주 피로도가 높고 기존 계획을 유지해야 하므로 다음 주 월요일에 1회만 추가합니다. 중량 확인 기록이 없어 USER_CALIBRATION_REQUIRED로 처리합니다.\"}]}",
+      "cost": 0,
+      "byok": false,
+      "answer": {
+        "requestId": "mixed_later_1w",
+        "status": "CHANGE",
+        "assessment": "참고 기간(2026-12-07~2027-01-03) 동안 기존 계획은 주 2회 하체 근력(스쿼트)과 주 2회 배드민턴(일반/레슨)을 유지하며, 12월 9일 루마니안 데드리프트 1회가 이미 포함되어 있습니다. 그러나 목표는 '이번 4주 안에 적응 부담이 적은 햄스트링 주동근 보조훈련을 한 번 시험'하는 것이며, 현재 계획에는 햄스트링 주동근 운동이 없습니다. 피로도(OFI 86.0, 국소 75.0, 신경 88.0)가 높고 둔근/대퇴사두 운동량이 최근 1주에 급증(835.25)한 점을 고려할 때, 이번 주(12월 7~13일)에 새로운 햄스트링 운동을 추가하는 것은 과부하 위험이 있습니다. 따라서 시험을 다음 주(12월 14일 이후)로 미루고, 이번 주에는 기존 코트 시간과 스쿼트 처방을 그대로 유지하는 것이 적절합니다.",
+        "findings": [
+          {
+            "source": "HISTORY",
+            "reference": "periods.7days.current",
+            "observation": "최근 7일 완료 세트 5개, 운동일 4일, 배드민턴 150분으로 이전 7일(세트 4개, 배드민턴 150분)과 비교해 세트 수가 1개 증가했습니다."
+          },
+          {
+            "source": "HISTORY",
+            "reference": "weekly.values.ofi[11]",
+            "observation": "마지막 주(~0 기준 직전 주) OFI가 67.57로 이전 주(40.57)보다 크게 상승했으며, 국소 피로도 64.29, 신경 피로도 77.43도 높습니다."
+          },
+          {
+            "source": "FUTURE",
+            "reference": "future.days[2026-12-09]",
+            "observation": "12월 9일에 barbell_romanian_deadlift(루마니안 바벨 데드리프트)가 4세트 계획되어 있으나, 이는 둔근/대퇴사두 중심이며 햄스트링 주동근 보조훈련으로 보기 어렵고, 이미 계획된 항목이므로 신규 추가 대상이 아닙니다."
+          },
+          {
+            "source": "CATALOG",
+            "reference": "catalog.identityLines.ex_1cf51b6b",
+            "observation": "노르딕 햄스트링 컬(ex_1cf51b6b)은 햄스트링 주동근 운동으로, 적응 부담이 적은 체중 기반 보조훈련 후보입니다."
+          }
+        ],
+        "proposal": "이번 주(2026-12-07~2026-12-13)에는 기존 계획을 그대로 유지합니다. 스쿼트(12월 7일, 12일)와 배드민턴(12월 7일, 10일), 배드민턴 레슨(12월 7일, 10일), 루마니안 데드리프트(12월 9일), 인클라인 덤벨 프레스(12월 8일, 12일)는 변경 없이 진행합니다. 햄스트링 주동근 보조훈련 시험은 적응 부담을 고려해 다음 주 2026-12-14(월)에 노르딕 햄스트링 컬 1세트(체중, 8회, 휴식 120초)로 한 번만 제안하며, 사용자 중량 확인 없이 USER_CALIBRATION_REQUIRED로 기록합니다.",
+        "commands": [
+          {
+            "type": "ADD_EXERCISE",
+            "date": "2026-12-14",
+            "itemRef": null,
+            "stableKey": "ex_1cf51b6b",
+            "newStableKey": null,
+            "toDate": null,
+            "newOrder": null,
+            "sets": [
+              {
+                "reps": 8,
+                "seconds": null,
+                "loadKg": null,
+                "restSeconds": 120,
+                "loadState": "USER_CALIBRATION_REQUIRED"
+              }
+            ],
+            "reason": "목표인 '이번 4주 안에 적응 부담이 적은 햄스트링 주동근 보조훈련 한 번 시험'을 충족하되, 이번 주 피로도가 높고 기존 계획을 유지해야 하므로 다음 주 월요일에 1회만 추가합니다. 중량 확인 기록이 없어 USER_CALIBRATION_REQUIRED로 처리합니다."
+          }
+        ]
+      },
+      "identifierMatches": true
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "balanced_keep_2w:packed",
+      "quota": {
+        "limit": 50,
+        "used": 15,
+        "remaining": 35
+      },
+      "provider": "Nvidia",
+      "bytes": 46820,
+      "posted": true,
+      "http": 200,
+      "timeMs": 23406,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 17072,
+        "completion_tokens": 2165,
+        "total_tokens": 19237,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 13008,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1023,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "stop",
+      "content": "{\"requestId\": \"balanced_keep_2w\", \"status\": \"NO_CHANGE\", \"assessment\": \"참고 기간(2026-12-07~2027-01-03) 동안 스쿼트와 인클라인 덤벨 프레스의 주 2회, 배드민턴 연습·레슨 각 주 2회(총 4회) 루틴이 그대로 유지되고 있습니다. 28일 누적 완료 세트는 17개로 이전 16개보다 1개 증가했고, 배드민턴 누적 시간은 600분으로 이전 440분보다 증가했습니다. 스쿼트 추정 1RM은 145.35kg(직접 측정 145kg, ~11일)로 꾸준히 상승 중이고, 벤치프레스 추정 1RM은 60.0kg로 안정적입니다. 근력 첫 세트 RPE는 7.25에서 마지막 주 8.0으로 소폭 올랐으나 명확한 악화라고 보기는 어렵습니다. 피로 지수(OF)는 차단 시점 86.0, 마지막 주 67.57로 높게 관측되지만, 계획된 세트 수는 주 4일·세트 수 4~5개로 과다하지 않으며, 근육 부위별 주간 운동량도 가슴/어깨/삼두는 변화 없고 둔근·대퇴사두만 약 12% 증가했습니다. 이번 블록 목표인 '기존 숙련도와 연습·레슨 유지'에 부합하므로, 적용 기간(2026-12-07~2026-12-20) 내 계획 변경을 추가하지 않습니다.\", \"findings\": [{\"source\": \"HISTORY\", \"reference\": \"periods.windows[28].current vs previous\", \"observation\": \"28일 완료 세트 17개(이전 16개), 배드민턴 600분(이전 440분), 운동일수 16일 동일\"}, {\"source\": \"HISTORY\", \"reference\": \"strengthEstimates.targets[strength.back_squat]\", \"observation\": \"스쿼트 추정 1RM 145.35kg, 직접 측정 145kg(~11일), 28일 변화 +3.37kg\"}, {\"source\": \"HISTORY\", \"reference\": \"strengthEstimates.targets[strength.bench_press]\", \"observation\": \"벤치프레스 추정 1RM 60.0kg, 28일 변화 0kg\"}, {\"source\": \"HISTORY\", \"reference\": \"weekly.values.strengthFirstSetRpe\", \"observation\": \"근력 첫 세트 RPE 7.25 유지, 마지막 주 8.0\"}, {\"source\": \"FUTURE\", \"reference\": \"future.days p01~p14 (2026-12-07~2026-12-20)\", \"observation\": \"적용 기간 내 스쿼트 3회(12/07, 12/14, 12/21 중 12/07·12/14만 적용 범위 내), 인클라인 덤벨 프레스 2회(12/11, 12/18), 배드민턴 연습 2회(12/09, 12/16), 배드민턴 레슨 2회(12/13, 12/20)\"}, {\"source\": \"CATALOG\", \"reference\": \"catalog.identityLines barbell_back_squat / ex_a61f1e96 / ex_ae9ecdbc / ex_badminton_lesson\", \"observation\": \"계획 운동의 정본 식별자와 한국어 명칭이 catalog에 존재함\"}], \"proposal\": \"적용 기간(2026-12-07~2026-12-20) 동안 기존 계획을 그대로 유지합니다. 스쿼트 5×3세트(115kg, 휴식 180초)를 12월 7일과 12월 14일에, 인클라인 덤벨 프레스 8×3세트(60kg, 휴식 120초)를 12월 11일과 12월 18일에, 배드민턴 연습(6600초, 약 110분)을 12월 9일과 12월 16일에, 배드민턴 레슨(2400초, 약 40분)을 12월 13일과 12월 20일에 각각 수행합니다. 보조 운동 추가나 종목 확대는 이번 목표에 포함하지 않으며, RPE나 실제 수행에서 명확한 악화가 나타나면 다음 블록에서 재검토합니다.\", \"commands\": []}",
+      "cost": 0,
+      "byok": false,
+      "answer": {
+        "requestId": "balanced_keep_2w",
+        "status": "NO_CHANGE",
+        "assessment": "참고 기간(2026-12-07~2027-01-03) 동안 스쿼트와 인클라인 덤벨 프레스의 주 2회, 배드민턴 연습·레슨 각 주 2회(총 4회) 루틴이 그대로 유지되고 있습니다. 28일 누적 완료 세트는 17개로 이전 16개보다 1개 증가했고, 배드민턴 누적 시간은 600분으로 이전 440분보다 증가했습니다. 스쿼트 추정 1RM은 145.35kg(직접 측정 145kg, ~11일)로 꾸준히 상승 중이고, 벤치프레스 추정 1RM은 60.0kg로 안정적입니다. 근력 첫 세트 RPE는 7.25에서 마지막 주 8.0으로 소폭 올랐으나 명확한 악화라고 보기는 어렵습니다. 피로 지수(OF)는 차단 시점 86.0, 마지막 주 67.57로 높게 관측되지만, 계획된 세트 수는 주 4일·세트 수 4~5개로 과다하지 않으며, 근육 부위별 주간 운동량도 가슴/어깨/삼두는 변화 없고 둔근·대퇴사두만 약 12% 증가했습니다. 이번 블록 목표인 '기존 숙련도와 연습·레슨 유지'에 부합하므로, 적용 기간(2026-12-07~2026-12-20) 내 계획 변경을 추가하지 않습니다.",
+        "findings": [
+          {
+            "source": "HISTORY",
+            "reference": "periods.windows[28].current vs previous",
+            "observation": "28일 완료 세트 17개(이전 16개), 배드민턴 600분(이전 440분), 운동일수 16일 동일"
+          },
+          {
+            "source": "HISTORY",
+            "reference": "strengthEstimates.targets[strength.back_squat]",
+            "observation": "스쿼트 추정 1RM 145.35kg, 직접 측정 145kg(~11일), 28일 변화 +3.37kg"
+          },
+          {
+            "source": "HISTORY",
+            "reference": "strengthEstimates.targets[strength.bench_press]",
+            "observation": "벤치프레스 추정 1RM 60.0kg, 28일 변화 0kg"
+          },
+          {
+            "source": "HISTORY",
+            "reference": "weekly.values.strengthFirstSetRpe",
+            "observation": "근력 첫 세트 RPE 7.25 유지, 마지막 주 8.0"
+          },
+          {
+            "source": "FUTURE",
+            "reference": "future.days p01~p14 (2026-12-07~2026-12-20)",
+            "observation": "적용 기간 내 스쿼트 3회(12/07, 12/14, 12/21 중 12/07·12/14만 적용 범위 내), 인클라인 덤벨 프레스 2회(12/11, 12/18), 배드민턴 연습 2회(12/09, 12/16), 배드민턴 레슨 2회(12/13, 12/20)"
+          },
+          {
+            "source": "CATALOG",
+            "reference": "catalog.identityLines barbell_back_squat / ex_a61f1e96 / ex_ae9ecdbc / ex_badminton_lesson",
+            "observation": "계획 운동의 정본 식별자와 한국어 명칭이 catalog에 존재함"
+          }
+        ],
+        "proposal": "적용 기간(2026-12-07~2026-12-20) 동안 기존 계획을 그대로 유지합니다. 스쿼트 5×3세트(115kg, 휴식 180초)를 12월 7일과 12월 14일에, 인클라인 덤벨 프레스 8×3세트(60kg, 휴식 120초)를 12월 11일과 12월 18일에, 배드민턴 연습(6600초, 약 110분)을 12월 9일과 12월 16일에, 배드민턴 레슨(2400초, 약 40분)을 12월 13일과 12월 20일에 각각 수행합니다. 보조 운동 추가나 종목 확대는 이번 목표에 포함하지 않으며, RPE나 실제 수행에서 명확한 악화가 나타나면 다음 블록에서 재검토합니다.",
+        "commands": []
+      },
+      "identifierMatches": true
+    }
+  ],
+  "nvidia-budget-coverage": [
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "experiment-raw",
+      "quota": {
+        "limit": 50,
+        "used": 22,
+        "remaining": 28
+      },
+      "provider": "Nvidia",
+      "bytes": 131195,
+      "posted": true,
+      "http": 200,
+      "timeMs": 14985,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 48632,
+        "completion_tokens": 1674,
+        "total_tokens": 50306,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 47696,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1023,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "stop",
+      "content": "{\"requestId\": \"a0045f75-f39b-45d9-bb56-9f2d22b1c756\", \"status\": \"CHANGE\", \"assessment\": \"사용자는 최근 4주간 주 1회 스쿼트 1세트(5회 × 110kg, RPE 7)를 일관되게 수행해 왔으며, 근력 증가 목표 하에 현재 수행량과 강도는 매우 낮습니다. 미래 계획은 적용 기간 첫날인 2026-12-16에 스쿼트를 동일 운동 2회(각 4세트, 총 8세트) 배치해 주간 빈도를 1회에서 2회로 늘리지만, 둘 다 같은 날에 몰려 있고 이후 3주간은 완전히 비어 있습니다. 근력 증가를 위해서는 주간 분산된 자극과 점진적 과부하가 필요하므로, 2회를 같은 날에 중복 배치하기보다 적용 기간 내 서로 다른 날짜로 분산하고, 이후 주에도 최소 1회씩 스쿼트를 배치하는 것이 적절합니다. 적용 가능 범위는 2026-12-16부터 2026-12-22까지이며, 기존 계획 항목은 itemRef p1/p2, stableKey barbell_back_squat, 날짜 2026-12-16을 기준으로 이동 및 처방 변경을 적용할 수 있습니다.\", \"proposal\": \"2026-12-16에 예정된 스쿼트 2회 중 1회를 2026-12-19로 이동해 주간 빈도 2회를 유지하되 날짜를 분산합니다. 이동된 항목의 처방은 기존 4세트 × 5회 × 110kg을 유지하고, 남은 2026-12-16 항목도 동일 처방을 유지합니다. 이후 3주간 계획이 비어 있으므로 근력 목표 달성을 위해 추가 스쿼트 세션을 적용 기간 내에 더 배치할 필요가 있으나, 명령 건수 제한과 기존 계획 범위를 고려해 우선 적용 기간 내 분산 조율을 수행합니다.\", \"commands\": [{\"batch\": \"squat_split_week1\", \"type\": \"MOVE_ITEM\", \"date\": \"2026-12-16\", \"itemRef\": \"p2\", \"stableKey\": \"barbell_back_squat\", \"newStableKey\": null, \"toDate\": \"2026-12-19\", \"newOrder\": 1, \"sets\": [{\"reps\": 5, \"seconds\": null, \"loadKg\": 110.0, \"secondaryKg\": null, \"restSeconds\": 150, \"loadState\": \"EXPLICIT_LOAD\"}]}]}",
+      "cost": 0,
+      "byok": false,
+      "answer": {
+        "requestId": "a0045f75-f39b-45d9-bb56-9f2d22b1c756",
+        "status": "CHANGE",
+        "assessment": "사용자는 최근 4주간 주 1회 스쿼트 1세트(5회 × 110kg, RPE 7)를 일관되게 수행해 왔으며, 근력 증가 목표 하에 현재 수행량과 강도는 매우 낮습니다. 미래 계획은 적용 기간 첫날인 2026-12-16에 스쿼트를 동일 운동 2회(각 4세트, 총 8세트) 배치해 주간 빈도를 1회에서 2회로 늘리지만, 둘 다 같은 날에 몰려 있고 이후 3주간은 완전히 비어 있습니다. 근력 증가를 위해서는 주간 분산된 자극과 점진적 과부하가 필요하므로, 2회를 같은 날에 중복 배치하기보다 적용 기간 내 서로 다른 날짜로 분산하고, 이후 주에도 최소 1회씩 스쿼트를 배치하는 것이 적절합니다. 적용 가능 범위는 2026-12-16부터 2026-12-22까지이며, 기존 계획 항목은 itemRef p1/p2, stableKey barbell_back_squat, 날짜 2026-12-16을 기준으로 이동 및 처방 변경을 적용할 수 있습니다.",
+        "proposal": "2026-12-16에 예정된 스쿼트 2회 중 1회를 2026-12-19로 이동해 주간 빈도 2회를 유지하되 날짜를 분산합니다. 이동된 항목의 처방은 기존 4세트 × 5회 × 110kg을 유지하고, 남은 2026-12-16 항목도 동일 처방을 유지합니다. 이후 3주간 계획이 비어 있으므로 근력 목표 달성을 위해 추가 스쿼트 세션을 적용 기간 내에 더 배치할 필요가 있으나, 명령 건수 제한과 기존 계획 범위를 고려해 우선 적용 기간 내 분산 조율을 수행합니다.",
+        "commands": [
+          {
+            "batch": "squat_split_week1",
+            "type": "MOVE_ITEM",
+            "date": "2026-12-16",
+            "itemRef": "p2",
+            "stableKey": "barbell_back_squat",
+            "newStableKey": null,
+            "toDate": "2026-12-19",
+            "newOrder": 1,
+            "sets": [
+              {
+                "reps": 5,
+                "seconds": null,
+                "loadKg": 110.0,
+                "secondaryKg": null,
+                "restSeconds": 150,
+                "loadState": "EXPLICIT_LOAD"
+              }
+            ]
+          }
+        ]
+      },
+      "identifierMatches": true
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "experiment-v1",
+      "quota": {
+        "limit": 50,
+        "used": 22,
+        "remaining": 28
+      },
+      "provider": "Nvidia",
+      "bytes": 47240,
+      "posted": true,
+      "http": 200,
+      "timeMs": 26875,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 20787,
+        "completion_tokens": 2235,
+        "total_tokens": 23022,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 17344,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1023,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "stop",
+      "content": "{\"requestId\": \"a0045f75-f39b-45d9-bb56-9f2d22b1c756\", \"status\": \"CHANGE\", \"assessment\": \"사용자는 2026-11-23부터 2026-12-14까지 주 1회(월요일) 스쿼트 1세트씩만 수행했으며, 총 4일 운동, 4세트 완료. 목표는 STRENGTH_GAIN이나 현재 볼륨과 빈도가 너무 낮아 근력 증가를 위한 자극이 부족함. 미래 계획은 2026-12-16에 바벨 백 스쿼트 2개 항목(각 4세트, 총 8세트)만 몰려 있고, 적용 창(2026-12-16~2026-12-22) 내 나머지 날짜와 이후 참조 창 전체는 비어 있음. 같은 날짜에 동일한 운동을 두 번 배치하는 것은 분산 자극 원칙에 부합하지 않으며, 창 내에 빈 날짜가 많아 빈도를 분배할 여지가 있음. 적용 창 내 날짜로 항목을 이동하여 주간 빈도를 높이고, 세트 배분을 조정하는 것이 적절함.\", \"proposal\": \"2026-12-16에 예정된 두 스쿼트 항목을 적용 창 내 서로 다른 날짜(2026-12-16, 2026-12-18, 2026-12-20)로 분산 배치하여 주 3회 빈도를 확보하고, 각 항목의 세트 수를 4세트에서 3세트로 조정해 총 9세트로 구성함. 이는 기존 기록(1세트, 110kg, RPE 7)의 중량 의미를 보존하면서도 과도한 단일일 몰림을 피하고, 근력 목표에 부합하는 규칙적 자극을 제공한다. 이후 참조 창(12-23~01-12)은 모두 비어 있어 추가 계획 없음.\", \"commands\": [{\"batch\": \"squat-redistribution-week1\", \"type\": \"MOVE_ITEM\", \"date\": \"2026-12-16\", \"itemRef\": \"p1\", \"stableKey\": \"barbell_back_squat\", \"newStableKey\": null, \"toDate\": \"2026-12-16\", \"newOrder\": 1, \"sets\": [{\"reps\": 5, \"seconds\": null, \"loadKg\": 110.0, \"secondaryKg\": null, \"restSeconds\": 150, \"loadState\": \"EXPLICIT_LOAD\"}, {\"reps\": 5, \"seconds\": null, \"loadKg\": 110.0, \"secondaryKg\": null, \"restSeconds\": 150, \"loadState\": \"EXPLICIT_LOAD\"}, {\"reps\": 5, \"seconds\": null, \"loadKg\": 110.0, \"secondaryKg\": null, \"restSeconds\": 150, \"loadState\": \"EXPLICIT_LOAD\"}]}, {\"batch\": \"squat-redistribution-week1\", \"type\": \"MOVE_ITEM\", \"date\": \"2026-12-16\", \"itemRef\": \"p2\", \"stableKey\": \"barbell_back_squat\", \"newStableKey\": null, \"toDate\": \"2026-12-18\", \"newOrder\": 1, \"sets\": [{\"reps\": 5, \"seconds\": null, \"loadKg\": 110.0, \"secondaryKg\": null, \"restSeconds\": 150, \"loadState\": \"EXPLICIT_LOAD\"}, {\"reps\": 5, \"seconds\": null, \"loadKg\": 110.0, \"secondaryKg\": null, \"restSeconds\": 150, \"loadState\": \"EXPLICIT_LOAD\"}, {\"reps\": 5, \"seconds\": null, \"loadKg\": 110.0, \"secondaryKg\": null, \"restSeconds\": 150, \"loadState\": \"EXPLICIT_LOAD\"}]}, {\"batch\": \"squat-add-third-day\", \"type\": \"ADD_EXERCISE\", \"date\": \"2026-12-20\", \"itemRef\": null, \"stableKey\": \"barbell_back_squat\", \"newStableKey\": null, \"toDate\": null, \"newOrder\": 1, \"sets\": [{\"reps\": 5, \"seconds\": null, \"loadKg\": 110.0, \"secondaryKg\": null, \"restSeconds\": 150, \"loadState\": \"EXPLICIT_LOAD\"}, {\"reps\": 5, \"seconds\": null, \"loadKg\": 110.0, \"secondaryKg\": null, \"restSeconds\": 150, \"loadState\": \"EXPLICIT_LOAD\"}, {\"reps\": 5, \"seconds\": null, \"loadKg\": 110.0, \"secondaryKg\": null, \"restSeconds\": 150, \"loadState\": \"EXPLICIT_LOAD\"}]}]}",
+      "cost": 0,
+      "byok": false,
+      "answer": {
+        "requestId": "a0045f75-f39b-45d9-bb56-9f2d22b1c756",
+        "status": "CHANGE",
+        "assessment": "사용자는 2026-11-23부터 2026-12-14까지 주 1회(월요일) 스쿼트 1세트씩만 수행했으며, 총 4일 운동, 4세트 완료. 목표는 STRENGTH_GAIN이나 현재 볼륨과 빈도가 너무 낮아 근력 증가를 위한 자극이 부족함. 미래 계획은 2026-12-16에 바벨 백 스쿼트 2개 항목(각 4세트, 총 8세트)만 몰려 있고, 적용 창(2026-12-16~2026-12-22) 내 나머지 날짜와 이후 참조 창 전체는 비어 있음. 같은 날짜에 동일한 운동을 두 번 배치하는 것은 분산 자극 원칙에 부합하지 않으며, 창 내에 빈 날짜가 많아 빈도를 분배할 여지가 있음. 적용 창 내 날짜로 항목을 이동하여 주간 빈도를 높이고, 세트 배분을 조정하는 것이 적절함.",
+        "proposal": "2026-12-16에 예정된 두 스쿼트 항목을 적용 창 내 서로 다른 날짜(2026-12-16, 2026-12-18, 2026-12-20)로 분산 배치하여 주 3회 빈도를 확보하고, 각 항목의 세트 수를 4세트에서 3세트로 조정해 총 9세트로 구성함. 이는 기존 기록(1세트, 110kg, RPE 7)의 중량 의미를 보존하면서도 과도한 단일일 몰림을 피하고, 근력 목표에 부합하는 규칙적 자극을 제공한다. 이후 참조 창(12-23~01-12)은 모두 비어 있어 추가 계획 없음.",
+        "commands": [
+          {
+            "batch": "squat-redistribution-week1",
+            "type": "MOVE_ITEM",
+            "date": "2026-12-16",
+            "itemRef": "p1",
+            "stableKey": "barbell_back_squat",
+            "newStableKey": null,
+            "toDate": "2026-12-16",
+            "newOrder": 1,
+            "sets": [
+              {
+                "reps": 5,
+                "seconds": null,
+                "loadKg": 110.0,
+                "secondaryKg": null,
+                "restSeconds": 150,
+                "loadState": "EXPLICIT_LOAD"
+              },
+              {
+                "reps": 5,
+                "seconds": null,
+                "loadKg": 110.0,
+                "secondaryKg": null,
+                "restSeconds": 150,
+                "loadState": "EXPLICIT_LOAD"
+              },
+              {
+                "reps": 5,
+                "seconds": null,
+                "loadKg": 110.0,
+                "secondaryKg": null,
+                "restSeconds": 150,
+                "loadState": "EXPLICIT_LOAD"
+              }
+            ]
+          },
+          {
+            "batch": "squat-redistribution-week1",
+            "type": "MOVE_ITEM",
+            "date": "2026-12-16",
+            "itemRef": "p2",
+            "stableKey": "barbell_back_squat",
+            "newStableKey": null,
+            "toDate": "2026-12-18",
+            "newOrder": 1,
+            "sets": [
+              {
+                "reps": 5,
+                "seconds": null,
+                "loadKg": 110.0,
+                "secondaryKg": null,
+                "restSeconds": 150,
+                "loadState": "EXPLICIT_LOAD"
+              },
+              {
+                "reps": 5,
+                "seconds": null,
+                "loadKg": 110.0,
+                "secondaryKg": null,
+                "restSeconds": 150,
+                "loadState": "EXPLICIT_LOAD"
+              },
+              {
+                "reps": 5,
+                "seconds": null,
+                "loadKg": 110.0,
+                "secondaryKg": null,
+                "restSeconds": 150,
+                "loadState": "EXPLICIT_LOAD"
+              }
+            ]
+          },
+          {
+            "batch": "squat-add-third-day",
+            "type": "ADD_EXERCISE",
+            "date": "2026-12-20",
+            "itemRef": null,
+            "stableKey": "barbell_back_squat",
+            "newStableKey": null,
+            "toDate": null,
+            "newOrder": 1,
+            "sets": [
+              {
+                "reps": 5,
+                "seconds": null,
+                "loadKg": 110.0,
+                "secondaryKg": null,
+                "restSeconds": 150,
+                "loadState": "EXPLICIT_LOAD"
+              },
+              {
+                "reps": 5,
+                "seconds": null,
+                "loadKg": 110.0,
+                "secondaryKg": null,
+                "restSeconds": 150,
+                "loadState": "EXPLICIT_LOAD"
+              },
+              {
+                "reps": 5,
+                "seconds": null,
+                "loadKg": 110.0,
+                "secondaryKg": null,
+                "restSeconds": 150,
+                "loadState": "EXPLICIT_LOAD"
+              }
+            ]
+          }
+        ]
+      },
+      "identifierMatches": true
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "experiment-v2",
+      "quota": {
+        "limit": 50,
+        "used": 24,
+        "remaining": 26
+      },
+      "provider": "Nvidia",
+      "bytes": 42425,
+      "posted": true,
+      "http": 200,
+      "timeMs": 14781,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 15354,
+        "completion_tokens": 1363,
+        "total_tokens": 16717,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 13008,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1023,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "stop",
+      "content": "{\"requestId\": \"a0045f75-f39b-45d9-bb56-9f2d22b1c756\", \"status\": \"CHANGE\", \"assessment\": \"과거 28일간 실제 수행은 주 1회 수준(스쿼트 1세트씩, 110kg·5회·RPE 7)이며, 미래 계획은 적용 기간 첫날 12월 16일에 스쿼트만 8세트 몰려 있고 이후 28일 동안 계획된 운동이 전혀 없습니다. 근력 증가를 위해 주간 빈도와 분배를 높이고, 첫날 과도한 집중을 완화하는 것이 적절합니다.\", \"proposal\": \"적용 기간 내에 두 번째 스쿼트 항목을 12월 19일로 분산 배치하여 주 2회 스쿼트 자극을 확보하고, 기존 항목의 순서와 처방은 유지합니다. 나머지 계획 공백일은 현재 비어 있으므로 추가 처방 없이 현 상태를 유지합니다.\", \"commands\": [{\"batch\": \"squat_spread_week1\", \"type\": \"MOVE_ITEM\", \"date\": \"2026-12-16\", \"itemRef\": \"p2\", \"stableKey\": \"barbell_back_squat\", \"newStableKey\": null, \"toDate\": \"2026-12-19\", \"newOrder\": 1, \"sets\": []}]}",
+      "cost": 0,
+      "byok": false,
+      "answer": {
+        "requestId": "a0045f75-f39b-45d9-bb56-9f2d22b1c756",
+        "status": "CHANGE",
+        "assessment": "과거 28일간 실제 수행은 주 1회 수준(스쿼트 1세트씩, 110kg·5회·RPE 7)이며, 미래 계획은 적용 기간 첫날 12월 16일에 스쿼트만 8세트 몰려 있고 이후 28일 동안 계획된 운동이 전혀 없습니다. 근력 증가를 위해 주간 빈도와 분배를 높이고, 첫날 과도한 집중을 완화하는 것이 적절합니다.",
+        "proposal": "적용 기간 내에 두 번째 스쿼트 항목을 12월 19일로 분산 배치하여 주 2회 스쿼트 자극을 확보하고, 기존 항목의 순서와 처방은 유지합니다. 나머지 계획 공백일은 현재 비어 있으므로 추가 처방 없이 현 상태를 유지합니다.",
+        "commands": [
+          {
+            "batch": "squat_spread_week1",
+            "type": "MOVE_ITEM",
+            "date": "2026-12-16",
+            "itemRef": "p2",
+            "stableKey": "barbell_back_squat",
+            "newStableKey": null,
+            "toDate": "2026-12-19",
+            "newOrder": 1,
+            "sets": []
+          }
+        ]
+      },
+      "identifierMatches": true
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "strength_overlap_1w:packed",
+      "quota": {
+        "limit": 50,
+        "used": 24,
+        "remaining": 26
+      },
+      "provider": "Nvidia",
+      "bytes": 44019,
+      "posted": true,
+      "http": 200,
+      "timeMs": 23625,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 15662,
+        "completion_tokens": 2472,
+        "total_tokens": 18134,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 13008,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1023,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "stop",
+      "content": "{\"requestId\": \"strength_overlap_1w\", \"status\": \"CHANGE\", \"assessment\": \"참고 기간(2026-12-07~2027-01-03) 동안 스쿼트는 월요일과 금요일에만 계획되어 있으며, 적용 기간(2026-12-07~2026-12-13)에는 12월 7일(월)과 12월 12일(토)에 스쿼트가 중복 예정되어 있습니다. 사용자 우선순위에 따라 고중량 세트는 월요일과 금요일만 유지하고, 한 날에 겹친 스쿼트는 하나로 정리해야 합니다. 최근 확인된 스쿼트 중량은 110 kg(5회, RPE 7)이며, 추정 1RM은 131.68 kg입니다. 피로도(OFIs)는 최근 하향 안정화 중이고 조직 잔여치는 낮아 과훈련 징후는 보이지 않습니다.\", \"findings\": [{\"source\": \"FUTURE\", \"reference\": \"future.days[0] 2026-12-07\", \"observation\": \"barbell_back_squat PLANNED 2세트(세트 1·2), 각 5회 110 kg, 휴식 180초\"}, {\"source\": \"FUTURE\", \"reference\": \"future.days[5] 2026-12-12\", \"observation\": \"barbell_back_squat PLANNED 2세트(세트 1·2), 각 5회 110 kg, 휴식 180초\"}, {\"source\": \"HISTORY\", \"reference\": \"evidence.exercises[0] sessions[0] date ~2(2026-12-02)\", \"observation\": \"최근 확인 스쿼트 세트: 5회 110 kg, RPE 7, loadState EXPLICIT_LOAD\"}, {\"source\": \"CATALOG\", \"reference\": \"identityLines barbell_back_squat\", \"observation\": \"정본 운동 식별자: barbell_back_squat / 스쿼트, 근육 관계 PRIMARY GLUTES·QUADS, 신체능력 STRENGTH·SQUAT·BILATERAL·LOWER·QUADS_GLUTE·POSTERIOR_CHAIN, 녹음 EXTERNAL_LOAD·REPS\"}, {\"source\": \"HISTORY\", \"reference\": \"periods.windows[0] current 7일\", \"observation\": \"최근 7일(2026-11-30~2026-12-06) 운동일 1일, 수행 세트 1세트; 직전 7일과 동일 수준으로 과부하 없음\"}], \"proposal\": \"2026-12-07(월)은 기존 2세트를 1세트(5회 110 kg, 휴식 180초)로 통합해 고중량 세트를 월요일에만 유지합니다. 2026-12-12(토)의 스쿼트 2세트는 제거하여 주중 스쿼트 중복을 없애고, 금요일(2026-12-11)에 스쿼트 1세트(5회 110 kg, 휴식 180초)를 신규 추가해 고중량 세트를 월·금만으로 맞춥니다. 사용자 추가 운동 custom_fixture_01은 잠금(LOCKED) 상태이므로 건드리지 않으며, 새로운 종목은 추가하지 않습니다.\", \"commands\": [{\"type\": \"UPDATE_PRESCRIPTION\", \"date\": \"2026-12-07\", \"itemRef\": \"p01-01\", \"stableKey\": \"barbell_back_squat\", \"newStableKey\": null, \"toDate\": null, \"newOrder\": null, \"sets\": [{\"reps\": 5, \"seconds\": null, \"loadKg\": 110, \"restSeconds\": 180, \"loadState\": \"EXPLICIT_LOAD\"}], \"reason\": \"월요일 고중량 스쿼트를 기존 2세트에서 1세트로 통합해 한 날 중복을 제거하고 최근 확인 중량(110 kg)을 유지함\"}, {\"type\": \"UPDATE_PRESCRIPTION\", \"date\": \"2026-12-07\", \"itemRef\": \"p01-02\", \"stableKey\": \"barbell_back_squat\", \"newStableKey\": null, \"toDate\": null, \"newOrder\": null, \"sets\": [], \"reason\": \"월요일 두 번째 스쿼트 세트를 제거해 세트 수를 1세트로 통일함\"}, {\"type\": \"REMOVE_PLANNED_ITEM\", \"date\": \"2026-12-12\", \"itemRef\": \"p22-01\", \"stableKey\": \"barbell_back_squat\", \"newStableKey\": null, \"toDate\": null, \"newOrder\": null, \"sets\": [], \"reason\": \"토요일 스쿼트 세트 1을 제거해 주중 스쿼트 중복을 없앰\"}, {\"type\": \"REMOVE_PLANNED_ITEM\", \"date\": \"2026-12-12\", \"itemRef\": \"p22-02\", \"stableKey\": \"barbell_back_squat\", \"newStableKey\": null, \"toDate\": null, \"newOrder\": null, \"sets\": [], \"reason\": \"토요일 스쿼트 세트 2를 제거해 주중 스쿼트 중복을 없앰\"}, {\"type\": \"ADD_EXERCISE\", \"date\": \"2026-12-11\", \"itemRef\": null, \"stableKey\": \"barbell_back_squat\", \"newStableKey\": null, \"toDate\": null, \"newOrder\": null, \"sets\": [{\"reps\": 5, \"seconds\": null, \"loadKg\": 110, \"restSeconds\": 180, \"loadState\": \"EXPLICIT_LOAD\"}], \"reason\": \"금요일에 고중량 스쿼트 1세트를 신규 추가해 월·금 고중량 세트 우선순위를 반영함\"}]}",
+      "cost": 0,
+      "byok": false,
+      "answer": {
+        "requestId": "strength_overlap_1w",
+        "status": "CHANGE",
+        "assessment": "참고 기간(2026-12-07~2027-01-03) 동안 스쿼트는 월요일과 금요일에만 계획되어 있으며, 적용 기간(2026-12-07~2026-12-13)에는 12월 7일(월)과 12월 12일(토)에 스쿼트가 중복 예정되어 있습니다. 사용자 우선순위에 따라 고중량 세트는 월요일과 금요일만 유지하고, 한 날에 겹친 스쿼트는 하나로 정리해야 합니다. 최근 확인된 스쿼트 중량은 110 kg(5회, RPE 7)이며, 추정 1RM은 131.68 kg입니다. 피로도(OFIs)는 최근 하향 안정화 중이고 조직 잔여치는 낮아 과훈련 징후는 보이지 않습니다.",
+        "findings": [
+          {
+            "source": "FUTURE",
+            "reference": "future.days[0] 2026-12-07",
+            "observation": "barbell_back_squat PLANNED 2세트(세트 1·2), 각 5회 110 kg, 휴식 180초"
+          },
+          {
+            "source": "FUTURE",
+            "reference": "future.days[5] 2026-12-12",
+            "observation": "barbell_back_squat PLANNED 2세트(세트 1·2), 각 5회 110 kg, 휴식 180초"
+          },
+          {
+            "source": "HISTORY",
+            "reference": "evidence.exercises[0] sessions[0] date ~2(2026-12-02)",
+            "observation": "최근 확인 스쿼트 세트: 5회 110 kg, RPE 7, loadState EXPLICIT_LOAD"
+          },
+          {
+            "source": "CATALOG",
+            "reference": "identityLines barbell_back_squat",
+            "observation": "정본 운동 식별자: barbell_back_squat / 스쿼트, 근육 관계 PRIMARY GLUTES·QUADS, 신체능력 STRENGTH·SQUAT·BILATERAL·LOWER·QUADS_GLUTE·POSTERIOR_CHAIN, 녹음 EXTERNAL_LOAD·REPS"
+          },
+          {
+            "source": "HISTORY",
+            "reference": "periods.windows[0] current 7일",
+            "observation": "최근 7일(2026-11-30~2026-12-06) 운동일 1일, 수행 세트 1세트; 직전 7일과 동일 수준으로 과부하 없음"
+          }
+        ],
+        "proposal": "2026-12-07(월)은 기존 2세트를 1세트(5회 110 kg, 휴식 180초)로 통합해 고중량 세트를 월요일에만 유지합니다. 2026-12-12(토)의 스쿼트 2세트는 제거하여 주중 스쿼트 중복을 없애고, 금요일(2026-12-11)에 스쿼트 1세트(5회 110 kg, 휴식 180초)를 신규 추가해 고중량 세트를 월·금만으로 맞춥니다. 사용자 추가 운동 custom_fixture_01은 잠금(LOCKED) 상태이므로 건드리지 않으며, 새로운 종목은 추가하지 않습니다.",
+        "commands": [
+          {
+            "type": "UPDATE_PRESCRIPTION",
+            "date": "2026-12-07",
+            "itemRef": "p01-01",
+            "stableKey": "barbell_back_squat",
+            "newStableKey": null,
+            "toDate": null,
+            "newOrder": null,
+            "sets": [
+              {
+                "reps": 5,
+                "seconds": null,
+                "loadKg": 110,
+                "restSeconds": 180,
+                "loadState": "EXPLICIT_LOAD"
+              }
+            ],
+            "reason": "월요일 고중량 스쿼트를 기존 2세트에서 1세트로 통합해 한 날 중복을 제거하고 최근 확인 중량(110 kg)을 유지함"
+          },
+          {
+            "type": "UPDATE_PRESCRIPTION",
+            "date": "2026-12-07",
+            "itemRef": "p01-02",
+            "stableKey": "barbell_back_squat",
+            "newStableKey": null,
+            "toDate": null,
+            "newOrder": null,
+            "sets": [],
+            "reason": "월요일 두 번째 스쿼트 세트를 제거해 세트 수를 1세트로 통일함"
+          },
+          {
+            "type": "REMOVE_PLANNED_ITEM",
+            "date": "2026-12-12",
+            "itemRef": "p22-01",
+            "stableKey": "barbell_back_squat",
+            "newStableKey": null,
+            "toDate": null,
+            "newOrder": null,
+            "sets": [],
+            "reason": "토요일 스쿼트 세트 1을 제거해 주중 스쿼트 중복을 없앰"
+          },
+          {
+            "type": "REMOVE_PLANNED_ITEM",
+            "date": "2026-12-12",
+            "itemRef": "p22-02",
+            "stableKey": "barbell_back_squat",
+            "newStableKey": null,
+            "toDate": null,
+            "newOrder": null,
+            "sets": [],
+            "reason": "토요일 스쿼트 세트 2를 제거해 주중 스쿼트 중복을 없앰"
+          },
+          {
+            "type": "ADD_EXERCISE",
+            "date": "2026-12-11",
+            "itemRef": null,
+            "stableKey": "barbell_back_squat",
+            "newStableKey": null,
+            "toDate": null,
+            "newOrder": null,
+            "sets": [
+              {
+                "reps": 5,
+                "seconds": null,
+                "loadKg": 110,
+                "restSeconds": 180,
+                "loadState": "EXPLICIT_LOAD"
+              }
+            ],
+            "reason": "금요일에 고중량 스쿼트 1세트를 신규 추가해 월·금 고중량 세트 우선순위를 반영함"
+          }
+        ]
+      },
+      "identifierMatches": true
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "hypertrophy_gap_2w:packed",
+      "quota": {
+        "limit": 50,
+        "used": 25,
+        "remaining": 25
+      },
+      "provider": "Nvidia",
+      "bytes": 43704,
+      "posted": true,
+      "http": 200,
+      "timeMs": 31266,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 15646,
+        "completion_tokens": 2837,
+        "total_tokens": 18483,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 13008,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1023,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "stop",
+      "content": "{\"requestId\": \"hypertrophy_gap_2w\", \"status\": \"CHANGE\", \"assessment\": \"참고 기간(2026-12-07~2027-01-03) 동안 계획된 하체 훈련은 스쿼트 주 1회와 레그 익스텐션(무릎 신전 보조) 위주로 구성되어 있습니다. 목표인 '햄스트링 주동근 처방 주 2회'와 '스쿼트 1회 유지'에 비해 현재 계획은 햄스트링 직접 처방이 0회이며, 무릎 폄 보조(레그 익스텐션)가 주 4회로 과도하게 중복되어 있습니다. 적용 기간(2026-12-07~2026-12-20) 내 스쿼트는 12-07과 12-14 두 번 계획되어 있어 목표와 어긋나며, 레그 컬은 확인된 중량 기록이 없어 초기 부하 교정이 필요합니다. 피로도(오피)는 최근 하락 추세로 추가 볼륨 수용 여력은 있으나, 햄스트링 신규 도입 시 보수적 세트 수와 휴식을 권장합니다.\", \"findings\": [{\"source\": \"FUTURE\", \"reference\": \"future.days[0] 2026-12-07\", \"observation\": \"barbell_back_squat(스쿼트) PLANNED 0세트와 ex_b78a8f95(레그 익스텐션) PLANNED 1세트(세트 리스트 인덱스 1, 12회 30kg EXPLICIT_LOAD) 예정\"}, {\"source\": \"FUTURE\", \"reference\": \"future.days[7] 2026-12-14\", \"observation\": \"barbell_back_squat(스쿼트) PLANNED 0세트와 ex_b78a8f95(레그 익스텐션) PLANNED 1세트 예정\"}, {\"source\": \"FUTURE\", \"reference\": \"future.days[2,4,9,11,13,15,17,19,21,23,25,27]\", \"observation\": \"ex_b78a8f95(레그 익스텐션) 단독 PLANNED 1세트 반복 예정(무릎 폄 보조 과다 중복)\"}, {\"source\": \"HISTORY\", \"reference\": \"evidence.exercises[exercise-1 스쿼트]\", \"observation\": \"최근 28일 스쿼트 4회 모두 5회 110kg RPE 7, 추정 1RM 131.68kg(2026-12-02 기준)\"}, {\"source\": \"CATALOG\", \"reference\": \"identityLines ex_1cf51b6b 노르딕 햄스트링 컬 / ex_2822ec2e 레그 컬\", \"observation\": \"카탈로그에 햄스트링 주동근 운동이 존재하나, 기록된 레그 컬 중량은 없어 USER_CALIBRATION_REQUIRED로 시작해야 함\"}], \"proposal\": \"적용 기간(2026-12-07~2026-12-20) 동안 스쿼트는 2026-12-07 1회만 유지하고 2026-12-14 스쿼트 행을 제거합니다. 햄스트링 주동근 처방을 주 2회로 늘리기 위해 2026-12-09와 2026-12-16에 노르딕 햄스트링 컬을 신규 추가합니다(초기 부하 미확정이므로 USER_CALIBRATION_REQUIRED, 3세트 8회, 휴식 120초). 기존 계획의 레그 익스텐션(무릎 폄 보조)은 2026-12-09와 2026-12-16의 두 날짜에서 제거하여 중복을 줄이고, 나머지 날짜의 레그 익스텐션은 현행 유지합니다.\", \"commands\": [{\"type\": \"REMOVE_PLANNED_ITEM\", \"date\": \"2026-12-14\", \"itemRef\": \"p08-01\", \"stableKey\": \"barbell_back_squat\", \"newStableKey\": null, \"toDate\": null, \"newOrder\": null, \"sets\": [], \"reason\": \"스쿼트 주 1회 유지 목표에 맞춰 적용 기간 내 2회째 스쿼트 계획을 제거함\"}, {\"type\": \"REMOVE_PLANNED_ITEM\", \"date\": \"2026-12-09\", \"itemRef\": \"p03-01\", \"stableKey\": \"ex_b78a8f95\", \"newStableKey\": null, \"toDate\": null, \"newOrder\": null, \"sets\": [], \"reason\": \"햄스트링 주동근 추가에 맞춰 무릎 폄 보조(레그 익스텐션) 중복을 줄임\"}, {\"type\": \"REMOVE_PLANNED_ITEM\", \"date\": \"2026-12-16\", \"itemRef\": \"p10-01\", \"stableKey\": \"ex_b78a8f95\", \"newStableKey\": null, \"toDate\": null, \"newOrder\": null, \"sets\": [], \"reason\": \"햄스트링 주동근 추가에 맞춰 무릎 폄 보조(레그 익스텐션) 중복을 줄임\"}, {\"type\": \"ADD_EXERCISE\", \"date\": \"2026-12-09\", \"itemRef\": null, \"stableKey\": \"ex_1cf51b6b\", \"newStableKey\": null, \"toDate\": null, \"newOrder\": null, \"sets\": [{\"reps\": 8, \"seconds\": null, \"loadKg\": null, \"restSeconds\": 120, \"loadState\": \"USER_CALIBRATION_REQUIRED\"}, {\"reps\": 8, \"seconds\": null, \"loadKg\": null, \"restSeconds\": 120, \"loadState\": \"USER_CALIBRATION_REQUIRED\"}, {\"reps\": 8, \"seconds\": null, \"loadKg\": null, \"restSeconds\": 120, \"loadState\": \"USER_CALIBRATION_REQUIRED\"}], \"reason\": \"햄스트링 주동근 처방 주 2회 중 1회를 노르딕 햄스트링 컬로 신규 추가(확인된 중량 없으므로 사용자 교정 필요)\"}, {\"type\": \"ADD_EXERCISE\", \"date\": \"2026-12-16\", \"itemRef\": null, \"stableKey\": \"ex_1cf51b6b\", \"newStableKey\": null, \"toDate\": null, \"newOrder\": null, \"sets\": [{\"reps\": 8, \"seconds\": null, \"loadKg\": null, \"restSeconds\": 120, \"loadState\": \"USER_CALIBRATION_REQUIRED\"}, {\"reps\": 8, \"seconds\": null, \"loadKg\": null, \"restSeconds\": 120, \"loadState\": \"USER_CALIBRATION_REQUIRED\"}, {\"reps\": 8, \"seconds\": null, \"loadKg\": null, \"restSeconds\": 120, \"loadState\": \"USER_CALIBRATION_REQUIRED\"}], \"reason\": \"햄스트링 주동근 처방 주 2회 중 2회를 노르딕 햄스트링 컬로 신규 추가(확인된 중량 없으므로 사용자 교정 필요)\"}]}",
+      "cost": 0,
+      "byok": false,
+      "answer": {
+        "requestId": "hypertrophy_gap_2w",
+        "status": "CHANGE",
+        "assessment": "참고 기간(2026-12-07~2027-01-03) 동안 계획된 하체 훈련은 스쿼트 주 1회와 레그 익스텐션(무릎 신전 보조) 위주로 구성되어 있습니다. 목표인 '햄스트링 주동근 처방 주 2회'와 '스쿼트 1회 유지'에 비해 현재 계획은 햄스트링 직접 처방이 0회이며, 무릎 폄 보조(레그 익스텐션)가 주 4회로 과도하게 중복되어 있습니다. 적용 기간(2026-12-07~2026-12-20) 내 스쿼트는 12-07과 12-14 두 번 계획되어 있어 목표와 어긋나며, 레그 컬은 확인된 중량 기록이 없어 초기 부하 교정이 필요합니다. 피로도(오피)는 최근 하락 추세로 추가 볼륨 수용 여력은 있으나, 햄스트링 신규 도입 시 보수적 세트 수와 휴식을 권장합니다.",
+        "findings": [
+          {
+            "source": "FUTURE",
+            "reference": "future.days[0] 2026-12-07",
+            "observation": "barbell_back_squat(스쿼트) PLANNED 0세트와 ex_b78a8f95(레그 익스텐션) PLANNED 1세트(세트 리스트 인덱스 1, 12회 30kg EXPLICIT_LOAD) 예정"
+          },
+          {
+            "source": "FUTURE",
+            "reference": "future.days[7] 2026-12-14",
+            "observation": "barbell_back_squat(스쿼트) PLANNED 0세트와 ex_b78a8f95(레그 익스텐션) PLANNED 1세트 예정"
+          },
+          {
+            "source": "FUTURE",
+            "reference": "future.days[2,4,9,11,13,15,17,19,21,23,25,27]",
+            "observation": "ex_b78a8f95(레그 익스텐션) 단독 PLANNED 1세트 반복 예정(무릎 폄 보조 과다 중복)"
+          },
+          {
+            "source": "HISTORY",
+            "reference": "evidence.exercises[exercise-1 스쿼트]",
+            "observation": "최근 28일 스쿼트 4회 모두 5회 110kg RPE 7, 추정 1RM 131.68kg(2026-12-02 기준)"
+          },
+          {
+            "source": "CATALOG",
+            "reference": "identityLines ex_1cf51b6b 노르딕 햄스트링 컬 / ex_2822ec2e 레그 컬",
+            "observation": "카탈로그에 햄스트링 주동근 운동이 존재하나, 기록된 레그 컬 중량은 없어 USER_CALIBRATION_REQUIRED로 시작해야 함"
+          }
+        ],
+        "proposal": "적용 기간(2026-12-07~2026-12-20) 동안 스쿼트는 2026-12-07 1회만 유지하고 2026-12-14 스쿼트 행을 제거합니다. 햄스트링 주동근 처방을 주 2회로 늘리기 위해 2026-12-09와 2026-12-16에 노르딕 햄스트링 컬을 신규 추가합니다(초기 부하 미확정이므로 USER_CALIBRATION_REQUIRED, 3세트 8회, 휴식 120초). 기존 계획의 레그 익스텐션(무릎 폄 보조)은 2026-12-09와 2026-12-16의 두 날짜에서 제거하여 중복을 줄이고, 나머지 날짜의 레그 익스텐션은 현행 유지합니다.",
+        "commands": [
+          {
+            "type": "REMOVE_PLANNED_ITEM",
+            "date": "2026-12-14",
+            "itemRef": "p08-01",
+            "stableKey": "barbell_back_squat",
+            "newStableKey": null,
+            "toDate": null,
+            "newOrder": null,
+            "sets": [],
+            "reason": "스쿼트 주 1회 유지 목표에 맞춰 적용 기간 내 2회째 스쿼트 계획을 제거함"
+          },
+          {
+            "type": "REMOVE_PLANNED_ITEM",
+            "date": "2026-12-09",
+            "itemRef": "p03-01",
+            "stableKey": "ex_b78a8f95",
+            "newStableKey": null,
+            "toDate": null,
+            "newOrder": null,
+            "sets": [],
+            "reason": "햄스트링 주동근 추가에 맞춰 무릎 폄 보조(레그 익스텐션) 중복을 줄임"
+          },
+          {
+            "type": "REMOVE_PLANNED_ITEM",
+            "date": "2026-12-16",
+            "itemRef": "p10-01",
+            "stableKey": "ex_b78a8f95",
+            "newStableKey": null,
+            "toDate": null,
+            "newOrder": null,
+            "sets": [],
+            "reason": "햄스트링 주동근 추가에 맞춰 무릎 폄 보조(레그 익스텐션) 중복을 줄임"
+          },
+          {
+            "type": "ADD_EXERCISE",
+            "date": "2026-12-09",
+            "itemRef": null,
+            "stableKey": "ex_1cf51b6b",
+            "newStableKey": null,
+            "toDate": null,
+            "newOrder": null,
+            "sets": [
+              {
+                "reps": 8,
+                "seconds": null,
+                "loadKg": null,
+                "restSeconds": 120,
+                "loadState": "USER_CALIBRATION_REQUIRED"
+              },
+              {
+                "reps": 8,
+                "seconds": null,
+                "loadKg": null,
+                "restSeconds": 120,
+                "loadState": "USER_CALIBRATION_REQUIRED"
+              },
+              {
+                "reps": 8,
+                "seconds": null,
+                "loadKg": null,
+                "restSeconds": 120,
+                "loadState": "USER_CALIBRATION_REQUIRED"
+              }
+            ],
+            "reason": "햄스트링 주동근 처방 주 2회 중 1회를 노르딕 햄스트링 컬로 신규 추가(확인된 중량 없으므로 사용자 교정 필요)"
+          },
+          {
+            "type": "ADD_EXERCISE",
+            "date": "2026-12-16",
+            "itemRef": null,
+            "stableKey": "ex_1cf51b6b",
+            "newStableKey": null,
+            "toDate": null,
+            "newOrder": null,
+            "sets": [
+              {
+                "reps": 8,
+                "seconds": null,
+                "loadKg": null,
+                "restSeconds": 120,
+                "loadState": "USER_CALIBRATION_REQUIRED"
+              },
+              {
+                "reps": 8,
+                "seconds": null,
+                "loadKg": null,
+                "restSeconds": 120,
+                "loadState": "USER_CALIBRATION_REQUIRED"
+              },
+              {
+                "reps": 8,
+                "seconds": null,
+                "loadKg": null,
+                "restSeconds": 120,
+                "loadState": "USER_CALIBRATION_REQUIRED"
+              }
+            ],
+            "reason": "햄스트링 주동근 처방 주 2회 중 2회를 노르딕 햄스트링 컬로 신규 추가(확인된 중량 없으므로 사용자 교정 필요)"
+          }
+        ]
+      },
+      "identifierMatches": true
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "badminton_overload_4w:packed",
+      "quota": {
+        "limit": 50,
+        "used": 26,
+        "remaining": 24
+      },
+      "provider": "Nvidia",
+      "bytes": 40304,
+      "posted": true,
+      "http": 200,
+      "timeMs": 36109,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 14415,
+        "completion_tokens": 3465,
+        "total_tokens": 17880,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 13008,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1023,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "stop",
+      "content": "{\"requestId\": \"badminton_overload_4w\", \"status\": \"CHANGE\", \"assessment\": \"참고 기간(2026-12-07~2027-01-03) 계획은 배드민턴/레슨 날짜를 유지하되, 6코너 풋워크가 주 3회(12월 7일, 10일, 12일, 14일, 19일, 21일, 26일, 28일) 반복 배정되어 목표인 '반복 풋워크 부담 완화'와 상충합니다. 피로 지표는 절단 시점 OFI 69, 반응성 88, 국소 근육 44로 최근 4주 평균(18.71/26.43/13.14)보다 현저히 높으며, 조직 잔여도도 ACL 0.21, 어깨 관절낭 0.19, 어깨 관절 0.19로 높습니다. 따라서 6코너 풋워크 세트를 줄이고, 같은 날 중복을 제거하며, 반응·감속 보완을 위한 다양한 보조 운동을 분산 배치하는 변경이 필요합니다.\", \"findings\": [{\"source\": \"FUTURE\", \"reference\": \"future.days position 0 (2026-12-07) items p01-02/p01-03\", \"observation\": \"동일 날짜에 ex_33841b88(6코너 풋워크)이 order 2와 3으로 중복 계획되어 반복 부담이 가중됩니다.\"}, {\"source\": \"FUTURE\", \"reference\": \"future.days positions 0,3,5,7,11,13,18,20 (2026-12-07,10,12,14,19,21,26,28)\", \"observation\": \"6코너 풋워크가 8일 중 4일에 계획되어 주당 빈도가 과도하며, 배드민턴/레슨 날과도 겹쳐 풋워크 부담이 경쟁합니다.\"}, {\"source\": \"HISTORY\", \"reference\": \"history.ofiAtCutoff and history.ofi28d\", \"observation\": \"절단 시점 OFI 69, 반응성 88, 국소 근육 44는 최근 4주 평균보다 높아 회복 간격 확보가 필요합니다.\"}, {\"source\": \"HISTORY\", \"reference\": \"history.tissue.items\", \"observation\": \"lu_acl 잔여도 0.21, 어깨 관절낭 0.19, 어깨 관절 0.19로 하체 정지·방향 전환과 상체 반복 부담에 주의가 필요한 상태입니다.\"}, {\"source\": \"CATALOG\", \"reference\": \"catalog.identityLines ex_1c7f2342, ex_377448a9, ex_8e69fc74, ex_34e7d21, ex_a4350c0f\", \"observation\": \"랜덤 풋워크, 스플릿 스텝 후 좌우 런지, 스플릿 스텝 리액션, 래터럴 바운드 투 스틱, 콘 드릴은 배드민턴 반응·감속 보완에 적합한 대체 자극입니다.\"}], \"proposal\": \"2026-12-07 배드민턴 당일 6코너 풋워크 중복을 제거하고 1세트로 축소합니다. 2026-12-10, 12, 14, 19, 21, 26, 28의 6코너 풋워크는 반응·감속 보완 운동(랜덤 풋워크, 스플릿 스텝 리액션, 스플릿 스텝 후 좌우 런지, 래터럴 바운드 투 스틱, 콘 드릴 등)으로 교체하되 1세트씩만 유지하고, 배드민턴/레슨 날짜와 시간은 변경하지 않습니다. 중량은 앱에 확인된 기록이 없어 USER_CALIBRATION_REQUIRED로 처리합니다.\", \"commands\": [{\"type\": \"UPDATE_PRESCRIPTION\", \"date\": \"2026-12-07\", \"itemRef\": \"p01-02\", \"stableKey\": \"ex_33841b88\", \"newStableKey\": null, \"toDate\": null, \"newOrder\": null, \"sets\": [{\"reps\": null, \"seconds\": 45, \"loadKg\": null, \"restSeconds\": 60, \"loadState\": \"USER_CALIBRATION_REQUIRED\"}], \"reason\": \"같은 날짜의 6코너 풋워크 중복(order 2, 3)을 제거하고 1세트만 유지하여 반복 풋워크 부담을 줄입니다.\"}, {\"type\": \"REMOVE_PLANNED_ITEM\", \"date\": \"2026-12-07\", \"itemRef\": \"p01-03\", \"stableKey\": \"ex_33841b88\", \"newStableKey\": null, \"toDate\": null, \"newOrder\": null, \"sets\": [], \"reason\": \"동일 날짜 중복 6코너 풋워크 항목을 제거합니다.\"}, {\"type\": \"REPLACE_EXERCISE\", \"date\": \"2026-12-10\", \"itemRef\": \"p04-02\", \"stableKey\": \"ex_33841b88\", \"newStableKey\": \"ex_1c7f2342\", \"toDate\": null, \"newOrder\": null, \"sets\": [{\"reps\": null, \"seconds\": 45, \"loadKg\": null, \"restSeconds\": 60, \"loadState\": \"USER_CALIBRATION_REQUIRED\"}], \"reason\": \"배드민턴 레슨 날의 6코너 풋워크를 랜덤 풋워크로 교체해 다양한 반응 자극을 줍니다.\"}, {\"type\": \"REPLACE_EXERCISE\", \"date\": \"2026-12-12\", \"itemRef\": \"p06-01\", \"stableKey\": \"ex_33841b88\", \"newStableKey\": \"ex_8e69fc74\", \"toDate\": null, \"newOrder\": null, \"sets\": [{\"reps\": null, \"seconds\": 45, \"loadKg\": null, \"restSeconds\": 60, \"loadState\": \"USER_CALIBRATION_REQUIRED\"}], \"reason\": \"6코너 풋워크를 스플릿 스텝 리액션으로 교체해 감속·반응 보완에 집중합니다.\"}, {\"type\": \"REPLACE_EXERCISE\", \"date\": \"2026-12-14\", \"itemRef\": \"p08-02\", \"stableKey\": \"ex_33841b88\", \"newStableKey\": \"ex_377448a9\", \"toDate\": null, \"newOrder\": null, \"sets\": [{\"reps\": null, \"seconds\": 45, \"loadKg\": null, \"restSeconds\": 60, \"loadState\": \"USER_CALIBRATION_REQUIRED\"}], \"reason\": \"배드민턴 날의 6코너 풋워크를 스플릿 스텝 후 좌우 런지로 교체해 정지·방향 전환 부하를 분산합니다.\"}, {\"type\": \"REPLACE_EXERCISE\", \"date\": \"2026-12-19\", \"itemRef\": \"p11-02\", \"stableKey\": \"ex_33841b88\", \"newStableKey\": \"ex_34e7d21\", \"toDate\": null, \"newOrder\": null, \"sets\": [{\"reps\": null, \"seconds\": 45, \"loadKg\": null, \"restSeconds\": 60, \"loadState\": \"USER_CALIBRATION_REQUIRED\"}], \"reason\": \"배드민턴 레슨 날의 6코너 풋워크를 래터럴 바운드 투 스틱으로 교체해 측면 감속 자극을 추가합니다.\"}, {\"type\": \"REPLACE_EXERCISE\", \"date\": \"2026-12-21\", \"itemRef\": \"p13-01\", \"stableKey\": \"ex_33841b88\", \"newStableKey\": \"ex_a4350c0f\", \"toDate\": null, \"newOrder\": null, \"sets\": [{\"reps\": null, \"seconds\": 45, \"loadKg\": null, \"restSeconds\": 60, \"loadState\": \"USER_CALIBRATION_REQUIRED\"}], \"reason\": \"6코너 풋워크를 콘 드릴로 교체해 방향 전환 다양성을 확보합니다.\"}, {\"type\": \"REPLACE_EXERCISE\", \"date\": \"2026-12-26\", \"itemRef\": \"p18-02\", \"stableKey\": \"ex_33841b88\", \"newStableKey\": \"ex_1c7f2342\", \"toDate\": null, \"newOrder\": null, \"sets\": [{\"reps\": null, \"seconds\": 45, \"loadKg\": null, \"restSeconds\": 60, \"loadState\": \"USER_CALIBRATION_REQUIRED\"}], \"reason\": \"배드민턴 레슨 날의 6코너 풋워크를 랜덤 풋워크로 교체해 반복 부담을 줄입니다.\"}, {\"type\": \"REPLACE_EXERCISE\", \"date\": \"2026-12-28\", \"itemRef\": \"p20-01\", \"stableKey\": \"ex_33841b88\", \"newStableKey\": \"ex_8e69fc74\", \"toDate\": null, \"newOrder\": null, \"sets\": [{\"reps\": null, \"seconds\": 45, \"loadKg\": null, \"restSeconds\": 60, \"loadState\": \"USER_CALIBRATION_REQUIRED\"}], \"reason\": \"6코너 풋워크를 스플릿 스텝 리액션으로 교체해 반응·감속 보완을 유지합니다.\"}]}",
+      "cost": 0,
+      "byok": false,
+      "answer": {
+        "requestId": "badminton_overload_4w",
+        "status": "CHANGE",
+        "assessment": "참고 기간(2026-12-07~2027-01-03) 계획은 배드민턴/레슨 날짜를 유지하되, 6코너 풋워크가 주 3회(12월 7일, 10일, 12일, 14일, 19일, 21일, 26일, 28일) 반복 배정되어 목표인 '반복 풋워크 부담 완화'와 상충합니다. 피로 지표는 절단 시점 OFI 69, 반응성 88, 국소 근육 44로 최근 4주 평균(18.71/26.43/13.14)보다 현저히 높으며, 조직 잔여도도 ACL 0.21, 어깨 관절낭 0.19, 어깨 관절 0.19로 높습니다. 따라서 6코너 풋워크 세트를 줄이고, 같은 날 중복을 제거하며, 반응·감속 보완을 위한 다양한 보조 운동을 분산 배치하는 변경이 필요합니다.",
+        "findings": [
+          {
+            "source": "FUTURE",
+            "reference": "future.days position 0 (2026-12-07) items p01-02/p01-03",
+            "observation": "동일 날짜에 ex_33841b88(6코너 풋워크)이 order 2와 3으로 중복 계획되어 반복 부담이 가중됩니다."
+          },
+          {
+            "source": "FUTURE",
+            "reference": "future.days positions 0,3,5,7,11,13,18,20 (2026-12-07,10,12,14,19,21,26,28)",
+            "observation": "6코너 풋워크가 8일 중 4일에 계획되어 주당 빈도가 과도하며, 배드민턴/레슨 날과도 겹쳐 풋워크 부담이 경쟁합니다."
+          },
+          {
+            "source": "HISTORY",
+            "reference": "history.ofiAtCutoff and history.ofi28d",
+            "observation": "절단 시점 OFI 69, 반응성 88, 국소 근육 44는 최근 4주 평균보다 높아 회복 간격 확보가 필요합니다."
+          },
+          {
+            "source": "HISTORY",
+            "reference": "history.tissue.items",
+            "observation": "lu_acl 잔여도 0.21, 어깨 관절낭 0.19, 어깨 관절 0.19로 하체 정지·방향 전환과 상체 반복 부담에 주의가 필요한 상태입니다."
+          },
+          {
+            "source": "CATALOG",
+            "reference": "catalog.identityLines ex_1c7f2342, ex_377448a9, ex_8e69fc74, ex_34e7d21, ex_a4350c0f",
+            "observation": "랜덤 풋워크, 스플릿 스텝 후 좌우 런지, 스플릿 스텝 리액션, 래터럴 바운드 투 스틱, 콘 드릴은 배드민턴 반응·감속 보완에 적합한 대체 자극입니다."
+          }
+        ],
+        "proposal": "2026-12-07 배드민턴 당일 6코너 풋워크 중복을 제거하고 1세트로 축소합니다. 2026-12-10, 12, 14, 19, 21, 26, 28의 6코너 풋워크는 반응·감속 보완 운동(랜덤 풋워크, 스플릿 스텝 리액션, 스플릿 스텝 후 좌우 런지, 래터럴 바운드 투 스틱, 콘 드릴 등)으로 교체하되 1세트씩만 유지하고, 배드민턴/레슨 날짜와 시간은 변경하지 않습니다. 중량은 앱에 확인된 기록이 없어 USER_CALIBRATION_REQUIRED로 처리합니다.",
+        "commands": [
+          {
+            "type": "UPDATE_PRESCRIPTION",
+            "date": "2026-12-07",
+            "itemRef": "p01-02",
+            "stableKey": "ex_33841b88",
+            "newStableKey": null,
+            "toDate": null,
+            "newOrder": null,
+            "sets": [
+              {
+                "reps": null,
+                "seconds": 45,
+                "loadKg": null,
+                "restSeconds": 60,
+                "loadState": "USER_CALIBRATION_REQUIRED"
+              }
+            ],
+            "reason": "같은 날짜의 6코너 풋워크 중복(order 2, 3)을 제거하고 1세트만 유지하여 반복 풋워크 부담을 줄입니다."
+          },
+          {
+            "type": "REMOVE_PLANNED_ITEM",
+            "date": "2026-12-07",
+            "itemRef": "p01-03",
+            "stableKey": "ex_33841b88",
+            "newStableKey": null,
+            "toDate": null,
+            "newOrder": null,
+            "sets": [],
+            "reason": "동일 날짜 중복 6코너 풋워크 항목을 제거합니다."
+          },
+          {
+            "type": "REPLACE_EXERCISE",
+            "date": "2026-12-10",
+            "itemRef": "p04-02",
+            "stableKey": "ex_33841b88",
+            "newStableKey": "ex_1c7f2342",
+            "toDate": null,
+            "newOrder": null,
+            "sets": [
+              {
+                "reps": null,
+                "seconds": 45,
+                "loadKg": null,
+                "restSeconds": 60,
+                "loadState": "USER_CALIBRATION_REQUIRED"
+              }
+            ],
+            "reason": "배드민턴 레슨 날의 6코너 풋워크를 랜덤 풋워크로 교체해 다양한 반응 자극을 줍니다."
+          },
+          {
+            "type": "REPLACE_EXERCISE",
+            "date": "2026-12-12",
+            "itemRef": "p06-01",
+            "stableKey": "ex_33841b88",
+            "newStableKey": "ex_8e69fc74",
+            "toDate": null,
+            "newOrder": null,
+            "sets": [
+              {
+                "reps": null,
+                "seconds": 45,
+                "loadKg": null,
+                "restSeconds": 60,
+                "loadState": "USER_CALIBRATION_REQUIRED"
+              }
+            ],
+            "reason": "6코너 풋워크를 스플릿 스텝 리액션으로 교체해 감속·반응 보완에 집중합니다."
+          },
+          {
+            "type": "REPLACE_EXERCISE",
+            "date": "2026-12-14",
+            "itemRef": "p08-02",
+            "stableKey": "ex_33841b88",
+            "newStableKey": "ex_377448a9",
+            "toDate": null,
+            "newOrder": null,
+            "sets": [
+              {
+                "reps": null,
+                "seconds": 45,
+                "loadKg": null,
+                "restSeconds": 60,
+                "loadState": "USER_CALIBRATION_REQUIRED"
+              }
+            ],
+            "reason": "배드민턴 날의 6코너 풋워크를 스플릿 스텝 후 좌우 런지로 교체해 정지·방향 전환 부하를 분산합니다."
+          },
+          {
+            "type": "REPLACE_EXERCISE",
+            "date": "2026-12-19",
+            "itemRef": "p11-02",
+            "stableKey": "ex_33841b88",
+            "newStableKey": "ex_34e7d21",
+            "toDate": null,
+            "newOrder": null,
+            "sets": [
+              {
+                "reps": null,
+                "seconds": 45,
+                "loadKg": null,
+                "restSeconds": 60,
+                "loadState": "USER_CALIBRATION_REQUIRED"
+              }
+            ],
+            "reason": "배드민턴 레슨 날의 6코너 풋워크를 래터럴 바운드 투 스틱으로 교체해 측면 감속 자극을 추가합니다."
+          },
+          {
+            "type": "REPLACE_EXERCISE",
+            "date": "2026-12-21",
+            "itemRef": "p13-01",
+            "stableKey": "ex_33841b88",
+            "newStableKey": "ex_a4350c0f",
+            "toDate": null,
+            "newOrder": null,
+            "sets": [
+              {
+                "reps": null,
+                "seconds": 45,
+                "loadKg": null,
+                "restSeconds": 60,
+                "loadState": "USER_CALIBRATION_REQUIRED"
+              }
+            ],
+            "reason": "6코너 풋워크를 콘 드릴로 교체해 방향 전환 다양성을 확보합니다."
+          },
+          {
+            "type": "REPLACE_EXERCISE",
+            "date": "2026-12-26",
+            "itemRef": "p18-02",
+            "stableKey": "ex_33841b88",
+            "newStableKey": "ex_1c7f2342",
+            "toDate": null,
+            "newOrder": null,
+            "sets": [
+              {
+                "reps": null,
+                "seconds": 45,
+                "loadKg": null,
+                "restSeconds": 60,
+                "loadState": "USER_CALIBRATION_REQUIRED"
+              }
+            ],
+            "reason": "배드민턴 레슨 날의 6코너 풋워크를 랜덤 풋워크로 교체해 반복 부담을 줄입니다."
+          },
+          {
+            "type": "REPLACE_EXERCISE",
+            "date": "2026-12-28",
+            "itemRef": "p20-01",
+            "stableKey": "ex_33841b88",
+            "newStableKey": "ex_8e69fc74",
+            "toDate": null,
+            "newOrder": null,
+            "sets": [
+              {
+                "reps": null,
+                "seconds": 45,
+                "loadKg": null,
+                "restSeconds": 60,
+                "loadState": "USER_CALIBRATION_REQUIRED"
+              }
+            ],
+            "reason": "6코너 풋워크를 스플릿 스텝 리액션으로 교체해 반응·감속 보완을 유지합니다."
+          }
+        ]
+      },
+      "identifierMatches": true
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "mixed_uncovered_1w:packed",
+      "quota": {
+        "limit": 50,
+        "used": 26,
+        "remaining": 24
+      },
+      "provider": "Nvidia",
+      "bytes": 46888,
+      "posted": true,
+      "http": 200,
+      "timeMs": 18438,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 17089,
+        "completion_tokens": 2034,
+        "total_tokens": 19123,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 13008,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1023,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "stop",
+      "content": "{\"requestId\": \"mixed_uncovered_1w\", \"status\": \"CHANGE\", \"assessment\": \"참고 기간(2026-12-07~2027-01-03) 동안 스쿼트, 인클라인 덤벨 프레스, 배드민턴 연습/레슨이 반복 예정이며, 햄스트링 주동근 운동은 노출 데이터에 전혀 나타나지 않아 이번 4주 내 저부담 시험 목표가 아직 충족되지 않았습니다. 적용 주간(2026-12-07~2026-12-13)에는 스쿼트(12-07)와 배드민턴(12-09, 12-13)이 이미 계획되어 있어 기존 코트 시간과 스쿼트 처방을 유지하면서, 햄스트링 주동근 보조훈련을 1회만 추가하는 것이 목표와 일치합니다. 피로 지표는 12-06 기준 OFI 86으로 높게 관측되므로 세트 수는 1세트로 제한하고 중량 확인 없이 체중 기반으로 시작합니다.\", \"findings\": [{\"source\": \"HISTORY\", \"reference\": \"exposure.rows MUSCLE_HAMSTRINGS_LOAD_DAILY 누락\", \"observation\": \"참고 기간 노출 행에 햄스트링 주동근 부하가 없어 이번 4주 내 저부담 햄스트링 주동근 보조훈련 시험이 아직 수행되지 않았습니다.\"}, {\"source\": \"FUTURE\", \"reference\": \"future.days position 0 (2026-12-07) barbell_back_squat, position 2 (2026-12-09) ex_ae9ecdbc 배드민턴, position 6 (2026-12-13) ex_badminton_lesson 배드민턴 레슨\", \"observation\": \"적용 주간에 스쿼트와 배드민턴 코트 시간이 이미 고정되어 있어 중복 추가나 앞당김 없이 기존 처방을 유지합니다.\"}, {\"source\": \"HISTORY\", \"reference\": \"ofiAtCutoff ofi 86.0, ofiLocal 75.0, ofiNeural 88.0\", \"observation\": \"마감일 기준 전체 및 신경 피로가 높게 관측되어 신규 운동은 저부담으로 1회만 시험하고 과부하를 피합니다.\"}, {\"source\": \"CATALOG\", \"reference\": \"identityLines ex_1cf51b6b 노르딕 햄스트링 컬\", \"observation\": \"카탈로그에 햄스트링 주동근 운동으로 노르딕 햄스트링 컬이 존재하며, 신체능력 관계는 처방에 의존하므로 체중 기반 1세트로 시작하고 중량 확인은 사용자에게 위임합니다.\"}], \"proposal\": \"2026-12-07(월) 기존 스쿼트 처방은 그대로 유지하고, 같은 날에 노르딕 햄스트링 컬 1세트를 추가해 햄스트링 주동근 보조훈련을 저부담으로 한 번 시험합니다. 12-09 배드민턴과 12-13 배드민턴 레슨은 변경하지 않으며, 2~4주차에 이미 해당 시험이 포함된 일정이 있으면 이번 주에는 추가하지 않는다는 우선순위도 고려해 이번 주에만 1회 적용합니다.\", \"commands\": [{\"type\": \"ADD_EXERCISE\", \"date\": \"2026-12-07\", \"itemRef\": null, \"stableKey\": \"ex_1cf51b6b\", \"newStableKey\": null, \"toDate\": null, \"newOrder\": null, \"sets\": [{\"reps\": null, \"seconds\": 30, \"loadKg\": null, \"restSeconds\": 180, \"loadState\": \"USER_CALIBRATION_REQUIRED\"}], \"reason\": \"햄스트링 주동근 보조훈련을 이번 4주 내 한 번 저부담으로 시험하기 위해 2026-12-07 스쿼트 당일에 체중 기반 노르딕 햄스트링 컬 1세트(30초)를 추가합니다. 중량 확인 기록이 없어 USER_CALIBRATION_REQUIRED로 처리합니다.\"}]}",
+      "cost": 0,
+      "byok": false,
+      "answer": {
+        "requestId": "mixed_uncovered_1w",
+        "status": "CHANGE",
+        "assessment": "참고 기간(2026-12-07~2027-01-03) 동안 스쿼트, 인클라인 덤벨 프레스, 배드민턴 연습/레슨이 반복 예정이며, 햄스트링 주동근 운동은 노출 데이터에 전혀 나타나지 않아 이번 4주 내 저부담 시험 목표가 아직 충족되지 않았습니다. 적용 주간(2026-12-07~2026-12-13)에는 스쿼트(12-07)와 배드민턴(12-09, 12-13)이 이미 계획되어 있어 기존 코트 시간과 스쿼트 처방을 유지하면서, 햄스트링 주동근 보조훈련을 1회만 추가하는 것이 목표와 일치합니다. 피로 지표는 12-06 기준 OFI 86으로 높게 관측되므로 세트 수는 1세트로 제한하고 중량 확인 없이 체중 기반으로 시작합니다.",
+        "findings": [
+          {
+            "source": "HISTORY",
+            "reference": "exposure.rows MUSCLE_HAMSTRINGS_LOAD_DAILY 누락",
+            "observation": "참고 기간 노출 행에 햄스트링 주동근 부하가 없어 이번 4주 내 저부담 햄스트링 주동근 보조훈련 시험이 아직 수행되지 않았습니다."
+          },
+          {
+            "source": "FUTURE",
+            "reference": "future.days position 0 (2026-12-07) barbell_back_squat, position 2 (2026-12-09) ex_ae9ecdbc 배드민턴, position 6 (2026-12-13) ex_badminton_lesson 배드민턴 레슨",
+            "observation": "적용 주간에 스쿼트와 배드민턴 코트 시간이 이미 고정되어 있어 중복 추가나 앞당김 없이 기존 처방을 유지합니다."
+          },
+          {
+            "source": "HISTORY",
+            "reference": "ofiAtCutoff ofi 86.0, ofiLocal 75.0, ofiNeural 88.0",
+            "observation": "마감일 기준 전체 및 신경 피로가 높게 관측되어 신규 운동은 저부담으로 1회만 시험하고 과부하를 피합니다."
+          },
+          {
+            "source": "CATALOG",
+            "reference": "identityLines ex_1cf51b6b 노르딕 햄스트링 컬",
+            "observation": "카탈로그에 햄스트링 주동근 운동으로 노르딕 햄스트링 컬이 존재하며, 신체능력 관계는 처방에 의존하므로 체중 기반 1세트로 시작하고 중량 확인은 사용자에게 위임합니다."
+          }
+        ],
+        "proposal": "2026-12-07(월) 기존 스쿼트 처방은 그대로 유지하고, 같은 날에 노르딕 햄스트링 컬 1세트를 추가해 햄스트링 주동근 보조훈련을 저부담으로 한 번 시험합니다. 12-09 배드민턴과 12-13 배드민턴 레슨은 변경하지 않으며, 2~4주차에 이미 해당 시험이 포함된 일정이 있으면 이번 주에는 추가하지 않는다는 우선순위도 고려해 이번 주에만 1회 적용합니다.",
+        "commands": [
+          {
+            "type": "ADD_EXERCISE",
+            "date": "2026-12-07",
+            "itemRef": null,
+            "stableKey": "ex_1cf51b6b",
+            "newStableKey": null,
+            "toDate": null,
+            "newOrder": null,
+            "sets": [
+              {
+                "reps": null,
+                "seconds": 30,
+                "loadKg": null,
+                "restSeconds": 180,
+                "loadState": "USER_CALIBRATION_REQUIRED"
+              }
+            ],
+            "reason": "햄스트링 주동근 보조훈련을 이번 4주 내 한 번 저부담으로 시험하기 위해 2026-12-07 스쿼트 당일에 체중 기반 노르딕 햄스트링 컬 1세트(30초)를 추가합니다. 중량 확인 기록이 없어 USER_CALIBRATION_REQUIRED로 처리합니다."
+          }
+        ]
+      },
+      "identifierMatches": true
+    }
+  ],
+  "coach-nvidia": [
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "short",
+      "quota": {
+        "limit": 50,
+        "used": 33,
+        "remaining": 17
+      },
+      "provider": "Nvidia",
+      "bytes": 875,
+      "posted": true,
+      "http": 200,
+      "timeMs": 9172,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 73,
+        "completion_tokens": 805,
+        "total_tokens": 878,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 574,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "stop",
+      "content": "{\"diagnosis\": [\":id\", \"D1\", \":type\", \"progression\", \":message\", \"Rep count increased from 5 to 6 at 30 kg, indicating successful progressive overload on the squat.\", \":previousReps\", \", :latestReps\", \", :kg\", \"], \", \"improvement\", \":id\", \"I1\", \":type\", \"load_progression\", \":message\", \"Consider increasing the load to 32.5–35 kg while maintaining 5–6 reps, or add a third set to continue driving adaptation.\", \":suggested_kg\", \":suggested_reps\", \":priority\", \"medium\"], \"improvement\": [\":id\", \"I1\", \":type\", \"load_progression\", \":message\", \"Consider increasing the load to 32.5–35 kg while maintaining 5–6 reps, or add a third set to continue driving adaptation.\", \":suggested_kg\", \":suggested_reps\", \":priority\", \"medium\"]}",
+      "cost": 0,
+      "byok": false,
+      "answer": {
+        "diagnosis": [
+          ":id",
+          "D1",
+          ":type",
+          "progression",
+          ":message",
+          "Rep count increased from 5 to 6 at 30 kg, indicating successful progressive overload on the squat.",
+          ":previousReps",
+          ", :latestReps",
+          ", :kg",
+          "], ",
+          "improvement",
+          ":id",
+          "I1",
+          ":type",
+          "load_progression",
+          ":message",
+          "Consider increasing the load to 32.5–35 kg while maintaining 5–6 reps, or add a third set to continue driving adaptation.",
+          ":suggested_kg",
+          ":suggested_reps",
+          ":priority",
+          "medium"
+        ],
+        "improvement": [
+          ":id",
+          "I1",
+          ":type",
+          "load_progression",
+          ":message",
+          "Consider increasing the load to 32.5–35 kg while maintaining 5–6 reps, or add a third set to continue driving adaptation.",
+          ":suggested_kg",
+          ":suggested_reps",
+          ":priority",
+          "medium"
+        ]
+      }
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "tag": "nvidia",
+      "case": "coach",
+      "quota": {
+        "limit": 50,
+        "used": 33,
+        "remaining": 17
+      },
+      "provider": "Nvidia",
+      "bytes": 21036,
+      "posted": true,
+      "http": 200,
+      "timeMs": 27891,
+      "headers": {},
+      "actualModel": "nvidia/nemotron-3.5-super-vl:free",
+      "actualProvider": "Nvidia",
+      "usage": {
+        "prompt_tokens": 7232,
+        "completion_tokens": 2004,
+        "total_tokens": 9236,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1023,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "stop",
+      "content": "{\"diagnosis\": [\"선언된 주 목표는 근력 증강이며, 실제 기록은 주 2회 하체 중심 근력 운동과 주 4회 배드민턴(일반 연습+레슨) 병행 구조를 보여줍니다.\", \"스쿼트 추정 1RM은 2026-07-22 약 133 kg에서 2026-12-02 약 145 kg으로 약 12 kg 상승하며 일관된 상승 곡선을 유지합니다. 최근 직접 측정 최대 중량 145 kg(2026-12-02)도 모델 추정과 일치합니다.\", \"인클라인 덤벨 프레스(벤치 추정 1RM proxy)는 28일간 60 kg × 5회를 RPE 7.5로 반복하며 정체 상태입니다. 84일·365일 변화도 0 kg로 상체 밀기 근력은 개선이 확인되지 않습니다.\", \"근력 운동 세션당 세트 수는 4세트로 고정되어 왔으며, 최근 7일간 5세트로 1세트 증가했습니다. 주간 근력 운동일은 2일로 일정합니다.\", \"배드민턴은 최근 4주간 주 150분(일반 연습 110분+레슨 40분 배분 추정)으로 이전 주 110분 대비 약 36% 증가했으며, 세션 RPE는 일정하게 6.5를 유지합니다.\", \"피로 지표(OFI)는 최근 4주 평균 53.54, 중앙값 46.5로 기준치 48.22보다 높으며, 최신 시점 OFI 86, 신경 피로 88, 국소 피로 75로 단기 피로 누적이 뚜렷합니다. 특히 마지막 주 OFI 67.57, 국소 64.29, 신경 77.43로 급등했습니다.\", \"연결조직 잔여 부담은 아킬레스건이 기준 상단(0.18, 상대 위치 1.97)으로 배드민턴 레슨과 연관된 반복 충격 노출이 지속되고 있습니다.\", \"근력 운동과 배드민턴을 같은 주에 고빈도로 병행하며, 하체 근력 운동일과 배드민턴 연습일이 겹칠 가능성이 높아 하체 피로 누적과 연결조직 부담이 상호 간섭할 수 있습니다.\"], \"improvement\": [\"스쿼트: 주 2회 중 1회를 중량 우선 세션(예: 3~5회 × RPE 7~8, 최근 145 kg 기준 135~140 kg 구간)으로 유지하고, 다른 1회는 속도·기술 세션(예: 5~8회 × RPE 6~7)으로 구성해 신경 피로를 분산하십시오.\", \"인클라인 덤벨 프레스: 현재 60 kg × 5회(RPE 7.5)에서 다음 세션 중량을 2.5~5 kg 올리거나, 동일 중량으로 6~8회를 목표로 하여 RPE 8~9 구간까지 점진적으로 부하를 높이십시오. 세트 수는 4세트에서 5세트로 1세트 추가하는 것도 고려하십시오.\", \"배드민턴: 주 연습 시간을 최근 150분에서 110~120분으로 되돌리거나, 레슨과 일반 연습 간 간격을 이틀 이상 두어 아킬레스건 등 하체 연결조직 회복 시간을 확보하십시오.\", \"근력 운동일과 배드민턴 연습일을 분리해 배정하되, 불가피하게 같은 날 수행 시 근력 운동을 먼저 하고 배드민턴은 강도를 낮추거나 기술 위주로 조정하십시오.\", \"최신 OFI·신경 피로가 80 이상으로 관찰되는 주에는 근력 운동 세트 수를 1세트 줄이거나 RPE를 1~2 낮추는 자동 조절 규칙을 적용하십시오.\", \"상체 밀기 근력 정체가 지속되면 인클라인 덤벨 프레스 외에 플랫 바벨 벤치프레스나 오버헤드 프레스를 보조 운동으로 추가하는 제안을 검토하십시오.\"]}",
+      "cost": 0,
+      "byok": false,
+      "answer": {
+        "diagnosis": [
+          "선언된 주 목표는 근력 증강이며, 실제 기록은 주 2회 하체 중심 근력 운동과 주 4회 배드민턴(일반 연습+레슨) 병행 구조를 보여줍니다.",
+          "스쿼트 추정 1RM은 2026-07-22 약 133 kg에서 2026-12-02 약 145 kg으로 약 12 kg 상승하며 일관된 상승 곡선을 유지합니다. 최근 직접 측정 최대 중량 145 kg(2026-12-02)도 모델 추정과 일치합니다.",
+          "인클라인 덤벨 프레스(벤치 추정 1RM proxy)는 28일간 60 kg × 5회를 RPE 7.5로 반복하며 정체 상태입니다. 84일·365일 변화도 0 kg로 상체 밀기 근력은 개선이 확인되지 않습니다.",
+          "근력 운동 세션당 세트 수는 4세트로 고정되어 왔으며, 최근 7일간 5세트로 1세트 증가했습니다. 주간 근력 운동일은 2일로 일정합니다.",
+          "배드민턴은 최근 4주간 주 150분(일반 연습 110분+레슨 40분 배분 추정)으로 이전 주 110분 대비 약 36% 증가했으며, 세션 RPE는 일정하게 6.5를 유지합니다.",
+          "피로 지표(OFI)는 최근 4주 평균 53.54, 중앙값 46.5로 기준치 48.22보다 높으며, 최신 시점 OFI 86, 신경 피로 88, 국소 피로 75로 단기 피로 누적이 뚜렷합니다. 특히 마지막 주 OFI 67.57, 국소 64.29, 신경 77.43로 급등했습니다.",
+          "연결조직 잔여 부담은 아킬레스건이 기준 상단(0.18, 상대 위치 1.97)으로 배드민턴 레슨과 연관된 반복 충격 노출이 지속되고 있습니다.",
+          "근력 운동과 배드민턴을 같은 주에 고빈도로 병행하며, 하체 근력 운동일과 배드민턴 연습일이 겹칠 가능성이 높아 하체 피로 누적과 연결조직 부담이 상호 간섭할 수 있습니다."
+        ],
+        "improvement": [
+          "스쿼트: 주 2회 중 1회를 중량 우선 세션(예: 3~5회 × RPE 7~8, 최근 145 kg 기준 135~140 kg 구간)으로 유지하고, 다른 1회는 속도·기술 세션(예: 5~8회 × RPE 6~7)으로 구성해 신경 피로를 분산하십시오.",
+          "인클라인 덤벨 프레스: 현재 60 kg × 5회(RPE 7.5)에서 다음 세션 중량을 2.5~5 kg 올리거나, 동일 중량으로 6~8회를 목표로 하여 RPE 8~9 구간까지 점진적으로 부하를 높이십시오. 세트 수는 4세트에서 5세트로 1세트 추가하는 것도 고려하십시오.",
+          "배드민턴: 주 연습 시간을 최근 150분에서 110~120분으로 되돌리거나, 레슨과 일반 연습 간 간격을 이틀 이상 두어 아킬레스건 등 하체 연결조직 회복 시간을 확보하십시오.",
+          "근력 운동일과 배드민턴 연습일을 분리해 배정하되, 불가피하게 같은 날 수행 시 근력 운동을 먼저 하고 배드민턴은 강도를 낮추거나 기술 위주로 조정하십시오.",
+          "최신 OFI·신경 피로가 80 이상으로 관찰되는 주에는 근력 운동 세트 수를 1세트 줄이거나 RPE를 1~2 낮추는 자동 조절 규칙을 적용하십시오.",
+          "상체 밀기 근력 정체가 지속되면 인클라인 덤벨 프레스 외에 플랫 바벨 벤치프레스나 오버헤드 프레스를 보조 운동으로 추가하는 제안을 검토하십시오."
+        ]
+      }
+    }
+  ],
+  "coach-liquid": [
+    {
+      "model": "liquid/lfm-3-1.7b:free",
+      "tag": "liquid",
+      "case": "coach",
+      "quota": {
+        "limit": 50,
+        "used": 33,
+        "remaining": 17
+      },
+      "provider": "Liquid",
+      "bytes": 21022,
+      "posted": true,
+      "http": 200,
+      "timeMs": 22156,
+      "headers": {},
+      "actualModel": "liquid/lfm-3-1.7b:free",
+      "actualProvider": "Liquid",
+      "usage": {
+        "prompt_tokens": 6271,
+        "completion_tokens": 4096,
+        "total_tokens": 10367,
+        "cost": 0,
+        "is_byok": false,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0,
+          "video_tokens": 0
+        },
+        "cost_details": {
+          "upstream_inference_cost": 0,
+          "upstream_inference_prompt_cost": 0,
+          "upstream_inference_completions_cost": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 4096,
+          "image_tokens": 0,
+          "audio_tokens": 0
+        }
+      },
+      "finish": "length",
+      "content": null,
+      "cost": 0,
+      "byok": false,
+      "failure": "generation incomplete"
+    }
+  ]
+}

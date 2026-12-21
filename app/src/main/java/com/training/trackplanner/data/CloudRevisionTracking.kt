@@ -40,6 +40,10 @@ internal class CloudMutationScope(private val queries: List<SimpleSQLiteQuery>) 
                 )
             })
         }
+        fun aiPlan(dates: Collection<String>): CloudMutationScope = CloudMutationScope(
+            workouts(dates).queries + tables("program_workout_links", "program_prescription_sets",
+                "program_applications", "program_progression_tracks", "progression_suggestions").queries
+        )
         val PROGRAMS = tables("training_programs", "training_program_items", "training_program_item_sets",
             "training_program_tombstones", "program_progression_tracks", "program_progression_items",
             "program_applications", "program_workout_links", "program_prescription_sets", "progression_suggestions", "app_meta", "workout_entries", "workout_sets")
@@ -101,5 +105,6 @@ internal suspend fun <T> TrainingDatabase.withCloudRevision(
 internal suspend fun TrainingDatabase.startExternalCloudBranchInTransaction() {
     check(inTransaction()) { "External branch reset must share the import Room transaction" }
     cloudBackupStateDao().getOrCreate()
+    appMetaDao().upsert(AppMeta(AI_PLAN_RESTORE_EPOCH, java.util.UUID.randomUUID().toString()))
     cloudBackupStateDao().startExternalBranch(System.currentTimeMillis())
 }

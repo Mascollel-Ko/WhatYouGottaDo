@@ -178,6 +178,10 @@ interface ProgramProgressionDao {
     @Upsert suspend fun putLink(value: ProgramWorkoutLink)
     @Upsert suspend fun putPrescription(value: ProgramPrescriptionSet)
     @Upsert suspend fun putSuggestion(value: ProgressionSuggestion)
+    @Query("DELETE FROM program_prescription_sets WHERE entryId = :entryId AND setIndex = :index")
+    suspend fun deleteAiPlanPrescription(entryId: Long, index: Int)
+    @Query("DELETE FROM progression_suggestions WHERE id = :id")
+    suspend fun deleteAiPlanSuggestion(id: String)
     /**
      * Remove only broken execution references. A deleted *template* is not an
      * orphan: its applied workout entries and their independent links may live

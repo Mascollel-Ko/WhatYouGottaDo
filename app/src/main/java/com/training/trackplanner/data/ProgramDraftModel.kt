@@ -103,3 +103,51 @@ private fun normalizeWeekDaySchedule(
             .toSortedSet()
     }
 }
+
+internal fun draftItemForExercise(
+    exercise: Exercise,
+    metadata: RuntimeExerciseMetadata,
+    weekNumber: Int,
+    dayOfWeek: Int,
+    orderIndex: Int
+): ProgramSkeletonItem {
+    val timed = ExerciseMetadataAdapter.progressMetricBehavior(metadata.progressMetricType) in setOf(
+        ProgressMetricRuntimeBehavior.REPS_OR_TIME,
+        ProgressMetricRuntimeBehavior.DISTANCE_OR_TIME,
+        ProgressMetricRuntimeBehavior.SESSION_DURATION
+    )
+    return ProgramSkeletonItem(
+        localId = "manual-$weekNumber-$dayOfWeek-${exercise.stableKey}-${System.nanoTime()}",
+        weekNumber = weekNumber,
+        dayOfWeek = dayOfWeek,
+        orderIndex = orderIndex,
+        exerciseStableKey = exercise.stableKey,
+        exerciseName = exercise.name,
+        category = exercise.category,
+        restSeconds = exercise.defaultRestSeconds,
+        prescription = "",
+        setCount = 1,
+        reps = if (timed) 0 else 10,
+        weightKg = 0.0,
+        seconds = if (timed) 30 else 0,
+        selectionReason = "수동 추가",
+        weightSource = "MANUAL_INPUT",
+        trainingSlot = metadata.programSlot,
+        stableKey = exercise.stableKey,
+        movementFamily = metadata.movementFamily,
+        movementSubtype = metadata.movementSubtype,
+        metadataProgramSlot = metadata.programSlot,
+        redundancyGroup = metadata.redundancyGroup,
+        strengthProgressionGroup = metadata.strengthProgressionGroup,
+        primaryStressProfile = metadata.primaryStressProfile,
+        stressMagnitudeHint = metadata.stressMagnitudeHint,
+        neuromuscularStressLevel = metadata.neuromuscularStressLevel,
+        systemicMuscularStressLevel = metadata.systemicMuscularStressLevel,
+        localMuscularStressLevel = metadata.localMuscularStressLevel,
+        jointTendonImpactStressLevel = metadata.jointTendonImpactStressLevel,
+        movementFocusDemandLevel = metadata.movementFocusDemandLevel,
+        recoveryDurationClass = metadata.recoveryDurationClass,
+        badmintonTransferLevel = metadata.badmintonTransferLevel,
+        primarySlotCapabilities = metadata.badmintonTransferType.values
+    )
+}

@@ -51,7 +51,7 @@ internal fun AnalysisScreen(viewModel: TrainingViewModel) {
             )
         }
         if (destination == null) {
-            item { AiCoachEntry(viewModel.aiCoach) }
+            item { AiCoachEntry(viewModel.aiCoach, viewModel.aiModels, viewModel.aiPlan) }
             item {
                 AnalysisHubContent(
                     stats = stats,

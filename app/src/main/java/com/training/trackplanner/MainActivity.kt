@@ -184,10 +184,14 @@ internal fun TrainingTrackPlannerApp(
 
     LaunchedEffect(coachReturns) {
         coachReturns?.collect {
-            viewModel.aiCoach.browserReturned()
-            infoRoute = null
-            communityRoute = false
-            selectedTab = AppTab.Analysis
+            val coach = viewModel.aiCoach
+            // Preserve the initiating dialog (including an unsaved program) while ChatGPT connects.
+            if (!coach.services.state.value.signingIn) {
+                coach.browserReturned()
+                infoRoute = null
+                communityRoute = false
+                selectedTab = AppTab.Analysis
+            }
         }
     }
 

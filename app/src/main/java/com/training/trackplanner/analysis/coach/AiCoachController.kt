@@ -53,6 +53,8 @@ internal class AiCoachController(
 ) {
     private val mutable = MutableStateFlow(AiCoachState())
     val state = mutable.asStateFlow()
+    private val draft = MutableStateFlow("")
+    val consideration = draft.asStateFlow()
     private var task: Job? = null
     private var session: AiCoachOAuth? = null
     @Volatile private var ticket = 0L
@@ -82,13 +84,23 @@ internal class AiCoachController(
     private fun stale(result: AiCoachResult?): Boolean =
         result != null && revision != null && result.dataRevision != revision
 
+    val services by lazy {
+        AiServiceController(scope, store.chatGpt) {
+            if (!mutable.value.busy) {
+                mutable.update { it.copy(stage = AiCoachStage.Idle, error = null, freeUsage = null,
+                    authEvents = emptyList(), evaluationEvents = emptyList(), retryAt = null, consentRoute = null) }
+                refresh()
+            }
+        }
+    }
+
     fun refresh() {
         if (mutable.value.busy) return
         val expected = ticket
         refreshTask?.cancel()
         refreshTask = scope.launch {
             val (key, result) = try {
-                withContext(Dispatchers.IO) { store.key() to store.result() }
+                withContext(Dispatchers.IO) { store.activeKey() to store.result() }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -98,7 +110,7 @@ internal class AiCoachController(
             if (ticket != expected) return@launch
             mutable.update { current -> current.copy(
                 ready = true, connected = key != null, result = result, stale = stale(result),
-                freeUsage = current.freeUsage.takeIf { key != null }
+                freeUsage = current.freeUsage.takeIf { key != null && !key.startsWith(CHATGPT_HANDLE) }
             ) }
             if (returnedWithoutSession) {
                 returnedWithoutSession = false
@@ -107,7 +119,7 @@ internal class AiCoachController(
                     error(AiCoachError.AuthReturn)
                 }
             }
-            if (key != null) {
+            if (key != null && !key.startsWith(CHATGPT_HANDLE)) {
                 val usage = try {
                     remote.freeUsage(key)
                 } catch (_: AiCoachFailure) {
@@ -122,6 +134,10 @@ internal class AiCoachController(
         if (!mutable.value.busy) mutable.update { it.copy(scope = assessment) }
     }
 
+    fun editConsideration(value: String) {
+        if (!mutable.value.busy && value.length <= AiRequestConsideration.MAX_LENGTH) draft.value = value
+    }
+
     fun request(korean: Boolean) {
         if (!mutable.value.ready || mutable.value.busy) return
         evaluate(korean, consent = false)
@@ -134,20 +150,25 @@ internal class AiCoachController(
     private fun evaluate(korean: Boolean, consent: Boolean) {
         val assessment = mutable.value.scope
         start(AiCoachStage.CheckingAvailability) { thisTicket ->
-            val key = withContext(Dispatchers.IO) { store.key() }
+            val consideration = AiRequestConsideration.fromDraft(draft.value)
+            val key = withContext(Dispatchers.IO) { store.requestKey() }
             if (key == null) {
                 mutable.update { it.copy(connected = false, freeUsage = null, stage = AiCoachStage.AccountConnectionRequired) }
-                return@start
-            }
-            if (consent) withContext(Dispatchers.IO) { store.setConsent(true) }
-            if (!withContext(Dispatchers.IO) { store.hasConsent() }) {
-                advance(AiCoachStage.ConsentRequired)
                 return@start
             }
             fun report(event: AiCoachEvaluationEvent) = evaluationEvent(thisTicket, event)
 
             val route = remote.preflight(key) { usage ->
                 if (ticket == thisTicket) mutable.update { it.copy(freeUsage = usage) }
+            }
+            val selection = if (route.workoutApproved) route.selection else remote.selection()
+            if (consent && mutable.value.consentRoute == selection) {
+                withContext(Dispatchers.IO) { store.setConsent(true, selection) }
+            }
+            if ((consent && mutable.value.consentRoute != selection) ||
+                !withContext(Dispatchers.IO) { store.hasConsent(selection) }) {
+                mutable.update { it.copy(consentRoute = selection, stage = AiCoachStage.ConsentRequired) }
+                return@start
             }
             advance(AiCoachStage.CollectingData)
             report(AiCoachEvaluationEvent(AiCoachEvaluationStep.SummaryStarted))
@@ -158,12 +179,13 @@ internal class AiCoachController(
             val instructions = withContext(Dispatchers.IO) { prompt(assessment, korean, input.hypertrophyGoal) }
             checkTicket(thisTicket)
             advance(AiCoachStage.RequestingAi)
-            val reply = remote.evaluate(key, route, input, instructions, ::report) {
+            val reply = remote.evaluate(key, route, input.copy(consideration = consideration), instructions, ::report) {
                 checkTicket(thisTicket)
-                if (!store.hasConsent() || store.key() != key) throw AiCoachFailure(AiCoachError.InputRejected)
+                if (!store.hasConsent(selection) || store.activeKey() != key) throw AiCoachFailure(AiCoachError.InputRejected)
                 report(AiCoachEvaluationEvent(AiCoachEvaluationStep.RequestStarted))
             }
             checkTicket(thisTicket)
+            advance(AiCoachStage.PreparingResult)
             val result = AiCoachResult(
                 reply.assessment, now().toEpochMilli(), assessment.savedDomain, request.endDate.toString(), reply.model, reply.provider,
                 AiCoachPrompt.VERSION, AiInsightSnapshot.ENGINE_VERSION, input.payload.payloadFingerprint,
@@ -181,6 +203,7 @@ internal class AiCoachController(
             }
             checkTicket(thisTicket)
             report(AiCoachEvaluationEvent(AiCoachEvaluationStep.ResultSaved))
+            draft.value = ""
             mutable.update { it.copy(stage = AiCoachStage.Completed, result = result, stale = stale(result)) }
         }
     }
@@ -229,6 +252,7 @@ internal class AiCoachController(
     }
 
     fun browserReturned() {
+        if (services.state.value.choice.chat) return
         val current = mutable.value
         authEvent(ticket, AiCoachAuthEvent(AiCoachAuthStep.AppReturned))
         if (current.stage == AiCoachStage.ConnectingAccount &&
@@ -300,7 +324,11 @@ internal class AiCoachController(
                         AiCoachEvaluationStep.Failed, error = failure.error, httpStatus = failure.httpStatus,
                         networkCause = failure.networkCause
                     ))
-                    error(failure.error, failure.retryAt)
+                    when {
+                        stage == AiCoachStage.CheckingAvailability && failure.error.needsWorkoutModel() ->
+                            advance(AiCoachStage.ModelSelectionRequired)
+                        else -> error(failure.error, failure.retryAt)
+                    }
                 }
             } catch (_: Exception) {
                 if (ticket == currentTicket) {

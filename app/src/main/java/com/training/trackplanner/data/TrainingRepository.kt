@@ -36,6 +36,7 @@ import com.training.trackplanner.data.personalized.PersonalizedPlanningPreflight
 import com.training.trackplanner.data.personalized.personalizedProgramFingerprint
 import com.training.trackplanner.data.v22.V22GeneratedProgram
 import com.training.trackplanner.data.v22.V22GenerationRequest
+import com.training.trackplanner.data.v22.BCoachMultiobjectiveDecision
 import com.training.trackplanner.data.v22.V22ProgramPlanningService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -83,7 +84,7 @@ private val avoidMovementKeys = setOf(
     "HIGH_INTENSITY_INTERVAL",
     "OTHER"
 )
-private val primaryGoalKeys = setOf(
+internal val primaryGoalKeys = setOf(
     "BADMINTON_PERFORMANCE",
     "STRENGTH_GAIN",
     "STRENGTH_MAINTENANCE",
@@ -670,6 +671,11 @@ class TrainingRepository internal constructor(
         homeSummaryService.build(todayStatus)
 
     /** On-demand capture of the same authorities used by the analysis screens. */
+    internal val aiPlan by lazy {
+        AiPlanStore(db, canonicalMetadataRepository, strengthPerformanceRegistry,
+            workoutSourceIdentityProvider, ::resolvedRuntimeMetadataCatalog, ::aiInsightSnapshot)
+    }
+
     internal suspend fun aiInsightSnapshot(
         request: AiInsightRequest
     ): AiInsightSnapshot = withContext(Dispatchers.IO) {
@@ -679,7 +685,10 @@ class TrainingRepository internal constructor(
             val workouts = workoutDao.entriesWithSetsUntil(cutoff)
             val knownExercises = exerciseDao.allExercises().associateBy(Exercise::stableKey)
             val exerciseKeys = workouts.map { it.entry.exerciseStableKey }.distinct()
-            val muscleRoles = if (request.includes(AiInsightDomain.STRENGTH)) {
+            val custom = exerciseKeys.mapNotNull(knownExercises::get).filter(Exercise::isCustom)
+            val customRuntime = if (custom.isEmpty()) RuntimeExerciseMetadataCatalog.EMPTY
+                else resolvedRuntimeMetadataCatalog(custom)
+            val muscleRoles = if (request.includes(AiInsightDomain.STRENGTH) || custom.isNotEmpty()) {
                 canonicalMetadataRepository.muscleRoleResolver().withUserOverrides(db.exerciseMetadataUserOverrideDao().all())
             } else null
             AiInsightInput(
@@ -697,6 +706,8 @@ class TrainingRepository internal constructor(
                         roles(CanonicalMuscleRole.SECONDARY), canonicalStrengthTarget = target != null,
                         canonicalBadmintonDrill = badmintonObjectiveCatalog.relations(key).any {
                             it.transferLevel.coefficient > 0.0
+                        }, customMetadata = knownExercises[key]?.takeIf(Exercise::isCustom)?.let { item ->
+                            customRuntime.resolve(item)?.let { AiCustomExerciseDetails.from(item, it) }
                         })
                 },
                 trend = performanceTrendSummaryService.build(today = request.endDate,
@@ -1556,6 +1567,20 @@ class TrainingRepository internal constructor(
         withContext(Dispatchers.IO) {
             v22ProgramPlanningService.generate(request)
         }
+
+    internal suspend fun prepareAiProgram(
+        request: V22GenerationRequest, baseline: GeneratedProgramSkeleton,
+        formerDecision: BCoachMultiobjectiveDecision?
+    ): com.training.trackplanner.data.v22.AiProgramReviewSession = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            val window = AiProgramDraft.window(baseline, request, java.time.ZoneId.systemDefault())
+            val now = minOf(java.time.Instant.now(),
+                request.asOf.plusDays(1).atStartOfDay(window.zone).toInstant().minusNanos(1))
+            val capture = aiPlan.captureProgram(window, now, baseline.items.map { it.exerciseStableKey }.toSet())
+            v22ProgramPlanningService.prepareAiProgram(request, baseline, capture,
+                resolvedRuntimeMetadataCatalog(db.exerciseDao().allExercises()), formerDecision)
+        }
+    }
 
     suspend fun generatePersonalizedProgram(
         request: ProgramSkeletonRequest,

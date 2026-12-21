@@ -33,6 +33,52 @@ class AiCoachControllerTest {
         override fun decrypt(ciphertext: String): String = ciphertext.reversed()
     }
 
+    @Test fun selectingChatGptIsPersistentAndDoesNotUseAnExistingFreeKey() = runBlocking<Unit> {
+        val dir = temporary.newFolder()
+        val store = AiCoachLocalStore(dir, fakeCipher)
+        store.connect(key)
+        val route = AiCoachPrivacyPolicy.liquidRoute
+        store.setConsent(true, route)
+        store.chatGpt.select(true)
+        val restored = AiCoachLocalStore(dir, fakeCipher)
+        assertTrue(restored.chatGpt.status().chat)
+        assertNull(restored.activeKey())
+        assertFalse(restored.hasConsent(route))
+        assertEquals(AiCoachError.ChatGptLogin,
+            (runCatching { restored.requestKey() }.exceptionOrNull() as AiCoachFailure).error)
+        restored.chatGpt.select(false)
+        assertEquals(key, restored.requestKey())
+        assertTrue(restored.hasConsent(route))
+    }
+
+    @Test fun modelChoiceSurvivesRestartAndDoesNotReplaceTheOAuthKeyOrReuseConsent() {
+        val dir = temporary.newFolder()
+        val initial = AiCoachLocalStore(dir, fakeCipher)
+        val first = AiCoachModelPolicy.route.selection
+        val second = first.copy(providerTag = "another-lab", providerName = "Another Lab")
+        initial.connect(key)
+        initial.setConsent(true)
+        initial.select(first)
+        assertFalse(initial.hasConsent(first))
+        initial.setConsent(true, first)
+        initial.setPlanConsent(true, first)
+        initial.recordFixtureSuccess(first, AiModelFixture.Short)
+        val restored = AiCoachLocalStore(dir, fakeCipher)
+        assertEquals(first, restored.selection())
+        assertEquals(setOf(AiModelFixture.Short), restored.fixtureSuccesses(first))
+        assertTrue(restored.hasConsent(first))
+        assertTrue(restored.hasPlanConsent(first))
+        restored.select(second)
+        assertFalse(restored.hasConsent(second))
+        assertFalse(restored.hasPlanConsent(first))
+        assertEquals(key, restored.key())
+        restored.select(first)
+        assertFalse(restored.hasConsent(first))
+        restored.disconnect()
+        assertEquals(first, restored.selection())
+        assertTrue(restored.fixtureSuccesses(first).isEmpty())
+    }
+
     @Test fun browserReturnAndRefreshKeepExchangePendingUntilKeyIsReadBack() = runBlocking<Unit> {
         val dir = temporary.newFolder()
         val store = AiCoachLocalStore(dir, fakeCipher)
@@ -96,6 +142,42 @@ class AiCoachControllerTest {
         assertNull(store.key())
     }
 
+    @Test fun trainingOptInIsBoundToRoutePolicyAccountAndPurpose() {
+        val dir = temporary.newFolder()
+        val store = AiCoachLocalStore(dir, fakeCipher)
+        val liquid = AiCoachPrivacyPolicy.liquidRoute
+        store.connect(key)
+        val glm = AiCoachPrivacyPolicy.decartRoute
+        store.select(glm)
+        assertThrows(AiCoachFailure::class.java) { store.setConsent(true, liquid) }
+        store.select(null)
+        dir.resolve("consent").writeText(liquid.id + "|previous-policy|no-training-v2")
+        assertFalse(store.hasConsent(liquid))
+        store.setConsent(true, liquid)
+        assertFalse(store.hasConsent(glm))
+        store.setConsent(true, glm)
+        assertTrue(AiCoachLocalStore(dir, fakeCipher).hasConsent(liquid))
+        assertTrue(store.hasConsent(glm))
+        val updated = liquid.copy(revision = "liquid/lfm-3-1.7b-20261202")
+        assertFalse(store.hasConsent(updated))
+        assertFalse(store.hasPlanConsent(liquid))
+        assertFalse(store.hasProgramConsent(liquid))
+        store.setPlanConsent(true, liquid)
+        store.setProgramConsent(true, liquid)
+        store.setPlanConsent(false)
+        assertTrue(store.hasConsent(liquid))
+        assertTrue(store.hasProgramConsent(liquid))
+        assertFalse(store.hasPlanConsent(liquid))
+        store.connect(key + "-other")
+        assertFalse(store.hasConsent(liquid))
+        assertFalse(store.hasProgramConsent(liquid))
+        store.setConsent(true, liquid)
+        store.setConsent(true, glm)
+        store.setConsent(false)
+        assertFalse(store.hasConsent(glm))
+        assertFalse(store.hasConsent(liquid))
+    }
+
     @Test fun localKeyAndConsentSurviveRestartAndClearOnDisconnect() {
         val dir = temporary.newFolder()
         val first = AiCoachLocalStore(dir, fakeCipher)
@@ -103,17 +185,26 @@ class AiCoachControllerTest {
         first.connect(key)
         dir.resolve("consent").writeText("openrouter-zdr-v1")
         assertFalse(second.hasConsent())
+        dir.resolve("consent").writeText("openrouter-meta-30-days-v2")
+        dir.resolve("plan-consent").writeText("plan-v1")
+        assertFalse(second.hasConsent())
+        assertFalse(second.hasPlanConsent())
         first.setConsent(true)
         assertEquals(key, second.key())
         assertTrue(second.hasConsent())
+        assertFalse(second.hasPlanConsent())
+        first.setPlanConsent(true)
+        assertTrue(second.hasPlanConsent())
         second.setConsent(false)
         assertFalse(first.hasConsent())
+        assertTrue(first.hasPlanConsent())
         assertEquals(key, first.key())
         first.setConsent(true)
         assertFalse(dir.resolve("key").readText().contains(key))
         first.disconnect()
         assertNull(second.key())
         assertFalse(second.hasConsent())
+        assertFalse(second.hasPlanConsent())
         second.connect(key)
         assertEquals(key, first.key())
         assertFalse(second.hasConsent())
@@ -133,7 +224,20 @@ class AiCoachControllerTest {
         assertFalse(checkNotNull(jsonObject(dir.resolve("result").readText())).has("insight"))
     }
 
-    @Test fun userConsentDrivesTwoRealStagesAndSavedResultBecomesStaleWithoutNewCapture() = runBlocking {
+    @Test fun previouslySavedLiquidResultDisplaysLocalDatesOnUpgrade() {
+        val dir = temporary.newFolder()
+        val store = AiCoachLocalStore(dir, fakeCipher)
+        dir.resolve("result").writeText("""{"diagnosis":["1999년 12월 29일까지 운동"],"improvement":["최근 28일"],
+            "timeMillis":1000,"domain":"STRENGTH","cutoff":"2026-12-18","model":"liquid/lfm-3-1.7b:free",
+            "provider":"Liquid","promptVersion":"previous","engineVersion":"1.2.0","fingerprint":"sample",
+            "validation":"completed-coaching-v3"}""")
+        val restored = checkNotNull(store.result())
+        assertEquals(AiCoachAssessment.Sections(listOf("2026년 12월 9일까지 운동"), listOf("최근 28일")), restored.assessment)
+        store.save(restored)
+        assertEquals(restored, store.result())
+    }
+
+    @Test fun modelIsCheckedBeforeConsentAndSavedResultBecomesStaleWithoutNewCapture() = runBlocking {
         val dir = temporary.newFolder()
         val store = AiCoachLocalStore(dir, fakeCipher)
         store.connect(key)
@@ -157,6 +261,8 @@ class AiCoachControllerTest {
                 report: (AiCoachEvaluationEvent) -> Unit, beforePost: () -> Unit
             ): AiCoachReply {
                 beforePost()
+                assertEquals("최근 훈련 빈도를 중심으로 평가해 주세요.",
+                    jsonObject(checkNotNull(input.consideration).message(null))?.text("trainingConsideration"))
                 postStarted.complete(Unit)
                 completePost.await()
                 return AiCoachReply(AiCoachAssessment.Sections(listOf("Synthetic diagnosis"), listOf("Synthetic improvement")), route.model, route.providerName)
@@ -179,11 +285,12 @@ class AiCoachControllerTest {
             withTimeout(10_000) {
                 controller.state.first { it.ready }
                 controller.select(AiCoachScope.STRENGTH)
+                controller.editConsideration("최근 훈련 빈도를 중심으로 평가해 주세요.")
                 assertEquals(0, captures)
                 controller.request(true)
                 controller.state.first { it.stage == AiCoachStage.ConsentRequired }
                 assertEquals(0, captures)
-                assertEquals(0, preflights)
+                assertEquals(1, preflights)
 
                 controller.consent(true)
                 captureStarted.await()
@@ -198,6 +305,8 @@ class AiCoachControllerTest {
                 val completed = controller.state.first { it.stage == AiCoachStage.Completed }
                 assertEquals(coachInput().payload.payloadFingerprint, completed.result?.fingerprint)
                 assertFalse(completed.stale)
+                assertEquals("", controller.consideration.value)
+                assertFalse(dir.resolve("result").readText().contains("최근 훈련 빈도를"))
                 assertTrue(completed.evaluationEvents.any {
                     it.step == AiCoachEvaluationStep.SummaryReady && it.bytes == coachInput().payload.utf8Bytes
                 })
@@ -211,13 +320,13 @@ class AiCoachControllerTest {
                 val reopened = restored.state.first { it.ready && it.stale }
                 assertEquals(completed.result, reopened.result)
                 assertEquals(1, captures)
-                assertEquals(1, preflights)
+                assertEquals(2, preflights)
                 controller.withdrawConsent()
                 controller.state.first { it.stage == AiCoachStage.Idle }
                 while (store.hasConsent()) kotlinx.coroutines.delay(1)
                 restored.request(true)
                 restored.state.first { it.stage == AiCoachStage.ConsentRequired }
-                assertEquals(1, preflights)
+                assertEquals(3, preflights)
 
             }
         } finally {

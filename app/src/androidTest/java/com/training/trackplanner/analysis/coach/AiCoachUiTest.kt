@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -48,7 +49,7 @@ import java.util.Locale
 class AiCoachUiTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun consentDisclosesMetaRetentionAndRequiresAnExplicitChoice() {
+    @Test fun consentDisclosesGoogleAiStudioRetentionAndRequiresAnExplicitChoice() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         var confirmed = 0
         var cancelled = 0
@@ -58,7 +59,7 @@ class AiCoachUiTest {
                 AiCoachConsentDialog({ confirmed++ }, { cancelled++ }, opened::add)
             }
         }
-        compose.onNodeWithText("Muse Ember 1.1", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Gemma 4 31B", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.ai_coach_consent_retention))
             .performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.ai_coach_provider_policy)).performScrollTo().performClick()
@@ -73,6 +74,45 @@ class AiCoachUiTest {
         }
         compose.onNodeWithText(context.getString(R.string.ai_coach_agree)).performClick()
         compose.runOnIdle { assertEquals(1, confirmed) }
+    }
+
+    @Test fun liquidConsentShowsTrainingAndRequiresAdultConfirmation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        var agreed = 0
+        compose.setContent {
+            MaterialTheme {
+                AiCoachConsentDialog({ agreed++ }, {}, {}, AiCoachPrivacyPolicy.liquidRoute)
+            }
+        }
+        val agree = compose.onNodeWithText(context.getString(R.string.ai_coach_agree))
+        agree.assertIsNotEnabled()
+        compose.onNodeWithText(context.getString(R.string.ai_model_training)).performScrollTo().assertIsDisplayed()
+        val checkbox = compose.onNodeWithTag("aiWorkoutAdultCheck")
+        checkbox.performScrollTo().performClick()
+        agree.assertIsNotEnabled()
+        compose.onNodeWithTag("aiWorkoutTrainingCheck").performScrollTo().performClick()
+        agree.assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1, agreed) }
+    }
+
+    @Test fun chatGptConsentShowsPlanUsageAndRequiresBothChoices() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val route = AiModelSelection("openai/gpt-test", "openai/gpt-test", "chatgpt/account", "ChatGPT")
+        var agreed = 0
+        compose.setContent {
+            MaterialTheme {
+                AiCoachConsentDialog({ agreed++ }, {}, {}, route)
+            }
+        }
+        val agree = compose.onNodeWithText(context.getString(R.string.ai_coach_agree))
+        agree.assertIsNotEnabled()
+        compose.onNodeWithText(context.getString(R.string.ai_gpt_cost)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.ai_gpt_privacy)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("aiWorkoutAdultCheck").performScrollTo().performClick()
+        agree.assertIsNotEnabled()
+        compose.onNodeWithTag("aiWorkoutTrainingCheck").performScrollTo().performClick()
+        agree.assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1, agreed) }
     }
 
     @Test fun narrowLayoutAnimationStagesAndResult() {
@@ -100,13 +140,14 @@ class AiCoachUiTest {
                             Box(Modifier.width(320.dp).verticalScroll(rememberScrollState())) {
                                 AiCoachCard(
                                     state = state.value, onRequest = {
-                                        state.value = state.value.copy(stage = AiCoachStage.CollectingData)
+                                        state.value = state.value.copy(stage = AiCoachStage.CheckingAvailability)
                                     }, onDomain = {}, onDisconnect = {}, onWithdraw = {},
                                     onDelete = {}, onManageKeys = {}, onCancel = {}
                                 )
                             }
                         }
-                        if (state.value.stage in setOf(AiCoachStage.CollectingData, AiCoachStage.RequestingAi)) {
+                        if (state.value.stage in setOf(AiCoachStage.CheckingAvailability, AiCoachStage.CollectingData,
+                                AiCoachStage.RequestingAi, AiCoachStage.PreparingResult)) {
                             AiCoachLoading(state.value.stage) {
                                 state.value = state.value.copy(stage = AiCoachStage.Cancelled)
                             }
@@ -120,6 +161,8 @@ class AiCoachUiTest {
         compose.onNodeWithTag("aiCoachRequest").performClick()
         compose.onNodeWithTag("aiCoachLoading").assertIsDisplayed()
         compose.onNodeWithTag("aiCoachGif").assertIsDisplayed()
+        compose.onNodeWithText("무료 AI 모델을 확인 중입니다.").assertIsDisplayed()
+        compose.runOnIdle { state.value = state.value.copy(stage = AiCoachStage.CollectingData) }
         compose.onNodeWithText("데이터를 취합 중입니다.").assertIsDisplayed()
         settleWindow()
         val first = snapshot("coach-ko-collecting")
@@ -142,6 +185,9 @@ class AiCoachUiTest {
         compose.onNodeWithText("The AI is reviewing your summary.").assertIsDisplayed()
         settleWindow()
         snapshot("coach-en-requesting-dark").recycle()
+        compose.runOnIdle { state.value = state.value.copy(stage = AiCoachStage.PreparingResult) }
+        compose.onNodeWithText("Preparing the assessment.").assertIsDisplayed()
+        compose.onNodeWithTag("aiCoachGif").assertIsDisplayed()
         compose.runOnIdle {
             state.value = state.value.copy(stage = AiCoachStage.Completed, result = AiCoachResult(
                 AiCoachAssessment.Paragraph(

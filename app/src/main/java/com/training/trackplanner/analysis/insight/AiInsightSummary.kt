@@ -4,6 +4,7 @@ import com.google.gson.JsonObject
 import com.training.trackplanner.analysis.badminton.BadmintonPracticeCatalog
 import com.training.trackplanner.analysis.features.BodyweightLoadProfileAuthority
 import com.training.trackplanner.analysis.features.BodyweightLoadPolicy
+import com.training.trackplanner.data.AiCustomExerciseEvidence
 import com.training.trackplanner.data.ProgramGoal
 import com.training.trackplanner.data.ProgramLoadState
 import com.training.trackplanner.data.ProgramPrescriptionSet
@@ -47,6 +48,15 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
         it.workout.entry.id in linkedIds }).map(Recorded::key).distinct().sorted().mapIndexed { index, key ->
         key to "exercise-${index + 1}"
     }.toMap()
+    fun customExerciseAliases(): Map<String, String> = aliases.entries.mapNotNull { (key, alias) ->
+        if (input.exercises[key]?.customMetadata != null) alias to key else null
+    }.toMap()
+
+    fun customExerciseMetadata() = customExerciseAliases().mapValues { (_, key) ->
+        val exercise = input.exercises.getValue(key)
+        AiCustomExerciseEvidence(checkNotNull(exercise.customMetadata), exercise.primaryMuscles, exercise.secondaryMuscles)
+    }
+
     private val recordedWeeks = byDay.keys.map { it.monday() }.toSet()
     private val metrics = (insightMetrics(request, input, byDay.mapValues { it.value.size },
         byDay.mapValues { (_, rows) -> rows.sumOf { it.sets.size } }, firstObserved) +
@@ -564,6 +574,8 @@ internal class AiInsightSummary(private val request: AiInsightRequest, private v
             row.sets.forEach { set -> append('|').append(recordedWork(row, set)) }
         }
         for ((id, metric) in metrics) appendLine(id + "=" + metric.observations.toSortedMap())
+        val customMetadata = customExerciseMetadata()
+        if (customMetadata.isNotEmpty()) appendLine(customMetadata)
         appendLine(strengthEstimates(0)?.toString())
         if (request.includes(AiInsightDomain.TISSUE)) appendLine(tissue(Int.MAX_VALUE)?.apply { remove("referenceTime") }?.toString())
         if (request.includes(AiInsightDomain.PLAN)) appendLine(plan(Int.MAX_VALUE)?.toString())

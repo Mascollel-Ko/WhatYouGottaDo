@@ -92,6 +92,11 @@ import com.training.trackplanner.data.v22.BBalancedGoalImportance
 import com.training.trackplanner.data.v22.BTrainingLayoutPreference
 import com.training.trackplanner.data.v22.BBlockProgramDefinition
 import com.training.trackplanner.data.v22.BBlockEquipmentIncrements
+import com.training.trackplanner.analysis.coach.AiProgramDialog
+import com.training.trackplanner.analysis.coach.AiProgramState
+import com.training.trackplanner.analysis.coach.AiProgramStage
+import com.training.trackplanner.data.v22.AiProgramReview
+import com.training.trackplanner.data.v22.V22GenerationRequest
 import com.training.trackplanner.data.v22.BCoachMultiobjectiveProposal
 import com.training.trackplanner.data.v22.BCoachMultiobjectiveProduction
 import com.training.trackplanner.data.v22.BCoachDraftReviewRequired
@@ -189,7 +194,12 @@ internal fun BCoachProductionReviewDialog(
     onOpenSportShadow: () -> Unit = {},
     onSelectCandidate: (String) -> Unit = {},
     onApply: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    aiReview: AiProgramReview? = null,
+    aiCanApply: Boolean = true,
+    aiWeek: Int? = null,
+    aiDay: Int? = null,
+    onAiPosition: (Int?, Int?) -> Unit = { _, _ -> }
 ) {
     val selectedAlternative = alternatives.firstOrNull { it.candidateId == selectedCandidateId }
     val selectedPlan = selectedCandidateId?.let(candidateForReview)
@@ -221,7 +231,7 @@ internal fun BCoachProductionReviewDialog(
     fun comparedToRecommended(candidateId: String): String {
         val plan = candidateForReview(candidateId) ?: return "후보 세부 정보 없음"
         if (candidateId == alternatives.firstOrNull { it.recommended }?.candidateId)
-            return "목표 훈련량과 회복 부담을 함께 고려해 추천"
+            return if (aiReview == null) "목표 훈련량과 회복 부담을 함께 고려해 추천" else "기존 프로그램"
         val reference = recommendedPlan ?: return "추천안 비교 불가"
         fun visible(item: ProgramSkeletonItem?): String = item?.let { exercise ->
             exercise.orderIndex.toString() + "/" + exercise.restSeconds + ":" +
@@ -253,14 +263,18 @@ internal fun BCoachProductionReviewDialog(
             else if (oldItem?.orderIndex != newItem?.orderIndex)
                 "운동 순서 ${oldItem?.orderIndex}→${newItem?.orderIndex}번째"
             else "세트별 반복·중량·휴식 변경"
-            "추천안 대비 ${differences.size}곳 차이 · ${first.first}주 ${dayName(first.second)}요일 $label $change"
+            "${if (aiReview == null) "추천안" else "원본"} 대비 ${differences.size}곳 차이 · ${first.first}주 ${dayName(first.second)}요일 $label $change"
         }
     }
     val weeks = selectedPlan?.items.orEmpty().map(ProgramSkeletonItem::weekNumber).distinct().sorted()
-    var selectedWeek by remember(selectedCandidateId, weeks) { mutableStateOf(weeks.firstOrNull()) }
+    var selectedWeek by remember(selectedCandidateId, weeks) {
+        mutableStateOf(weeks.firstOrNull { it == aiWeek } ?: weeks.firstOrNull())
+    }
     val days = selectedPlan?.items.orEmpty().filter { it.weekNumber == selectedWeek }
         .map(ProgramSkeletonItem::dayOfWeek).distinct().sorted()
-    var selectedDay by remember(selectedCandidateId, selectedWeek, days) { mutableStateOf(days.firstOrNull()) }
+    var selectedDay by remember(selectedCandidateId, selectedWeek, days) {
+        mutableStateOf(days.firstOrNull { it == aiDay && aiWeek == selectedWeek } ?: days.firstOrNull())
+    }
     var showDiagnostics by remember(selectedCandidateId) { mutableStateOf(false) }
     fun changeText(code: String): String {
         val fields = code.substringAfter(':', "").split(':')
@@ -298,7 +312,7 @@ internal fun BCoachProductionReviewDialog(
     ) {
         Surface(windowBounds.fillMaxSize().testTag("b_coach_review_dialog")) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
-                Text("B-Coach 전체 블록 후보 검토", style = MaterialTheme.typography.titleLarge)
+                Text(if (aiReview == null) "B-Coach 전체 블록 후보 검토" else "AI 프로그램 비교", style = MaterialTheme.typography.titleLarge)
                 Column(
                     modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).testTag("b_coach_review_content"),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -306,7 +320,8 @@ internal fun BCoachProductionReviewDialog(
                   Column {
                 Text(BCoachV2Policy.DISCLAIMER)
                 Text(
-                    (if (alternatives.any { it.reviewConstraints.isNotEmpty() })
+                    (if (aiReview != null) "각 수정안을 기존 B-Coach 평가기로 다시 계산했습니다. "
+                    else if (alternatives.any { it.reviewConstraints.isNotEmpty() })
                         "모든 조건을 동시에 만족하는 후보를 찾지 못했습니다. 재검토 후 남은 조건을 표시합니다. "
                     else "아래 추천안과 대안은 모든 주차의 조건 검사를 통과한 후보입니다. ") +
                         "선택한 안은 승인 전까지 저장되지 않습니다." +
@@ -328,7 +343,7 @@ internal fun BCoachProductionReviewDialog(
                 if (alternatives.isNotEmpty()) Column {
                     Text("계획 선택", modifier = Modifier.padding(top = 12.dp))
                     Column(Modifier.fillMaxWidth()) {
-                    if (alternatives.size == 1) {
+                    if (alternatives.size == 1 && aiReview == null) {
                         Text("검증된 후보 중 실질적으로 다른 처방이 없어 추천안만 표시합니다.",
                             style = MaterialTheme.typography.bodySmall)
                     }
@@ -342,7 +357,7 @@ internal fun BCoachProductionReviewDialog(
                                 )
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        if (alternative.recommended) "추천안 A"
+                                        if (aiReview != null) alternative.label else if (alternative.recommended) "추천안 A"
                                         else "대안 ${('A'.code + index).toChar()}"
                                     )
                                     Text(
@@ -353,6 +368,33 @@ internal fun BCoachProductionReviewDialog(
                                 }
                         }
                     }
+                    }
+                }
+                aiReview?.let { review ->
+                    Text(stringResource(if (aiCanApply) R.string.ai_session_note else R.string.ai_session_stale),
+                        color = if (aiCanApply) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
+                    Text("사용한 모델: ${review.model} · ${review.provider}", style = MaterialTheme.typography.bodySmall)
+                    review.excluded.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    val selected = review.candidates.firstOrNull { it.id == selectedCandidateId }
+                    selected?.explanation?.let {
+                        Text("AI 변경 이유", style = MaterialTheme.typography.titleMedium)
+                        Text(it)
+                    }
+                    val week = selectedWeek
+                    if (selected != null && week != null) {
+                        var showDoses by remember(selectedCandidateId, week) { mutableStateOf(false) }
+                        TextButton(onClick = { showDoses = !showDoses }) {
+                            Text(if (showDoses) "목표별 계획량 접기" else "목표별 계획량 비교")
+                        }
+                        if (showDoses) {
+                            val before = review.candidates.first().evaluation.taskWeekDoses.filter { it.week == week }.associateBy { it.taskId }
+                            selected.evaluation.taskWeekDoses.filter { it.week == week }.forEach { dose ->
+                                val label = selectedPlan?.items?.firstOrNull { dose.taskId.endsWith(it.exerciseStableKey) }?.exerciseName
+                                    ?: dose.taskId
+                                Text("$label · ${before[dose.taskId]?.dose?.let { "%.1f".format(it) } ?: "—"} → ${"%.1f".format(dose.dose)} · 기준 ${"%.1f".format(dose.lower)}–${"%.1f".format(dose.upper)}",
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                     }
                 }
                 selectedAlternative?.takeIf { it.reviewConstraints.isNotEmpty() }?.let { alternative ->
@@ -420,15 +462,24 @@ internal fun BCoachProductionReviewDialog(
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             weeks.forEach { week ->
-                                if (week == selectedWeek) Button({ selectedWeek = week }) { Text("${week}주") }
-                                else OutlinedButton({ selectedWeek = week }) { Text("${week}주") }
+                                val selectWeek = {
+                                    if (selectedWeek != week) {
+                                        selectedWeek = week
+                                        onAiPosition(week, null)
+                                    }
+                                }
+                                if (week == selectedWeek) Button(selectWeek) { Text("${week}주") }
+                                else OutlinedButton(selectWeek) { Text("${week}주") }
                             }
                         }
                         val daySets = plan.items.filter { it.weekNumber == selectedWeek && it.dayOfWeek == selectedDay }
                             .sumOf { ProgramSetPrescriptionResolver.resolve(it).size }
                         Text("요일 · 선택한 날 총 ${daySets}세트", style = MaterialTheme.typography.titleMedium)
                         ProgramTemporalSelector(days, setOfNotNull(selectedDay), "b_coach_review_day",
-                            { programWeekdayChipLabel(it) }, { selectedDay = it }, { programWeekdayLabel(it) })
+                            { programWeekdayChipLabel(it) }, {
+                                selectedDay = it
+                                onAiPosition(selectedWeek, it)
+                            }, { programWeekdayLabel(it) })
                     }
                     plan.items.filter { it.weekNumber == selectedWeek && it.dayOfWeek == selectedDay }
                             .sortedBy(ProgramSkeletonItem::orderIndex).forEach { exercise ->
@@ -493,12 +544,12 @@ internal fun BCoachProductionReviewDialog(
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onDismiss, Modifier.fillMaxWidth().testTag("b_coach_review_keep")) {
-                        Text("검토 취소 · 이전 초안 유지")
+                        Text(if (aiReview == null) "검토 취소 · 이전 초안 유지" else stringResource(R.string.ai_session_keep))
                     }
                     Button(
                         onClick = onApply,
                         modifier = Modifier.fillMaxWidth().testTag("b_coach_review_apply"),
-                        enabled = alternatives.isEmpty() || selectedCandidateId != null
+                        enabled = aiCanApply && (alternatives.isEmpty() || selectedCandidateId != null)
                     ) {
                         Text(if (selectedAlternative?.reviewConstraints.orEmpty().isEmpty()) "선택 후보 적용"
                             else "재검토 사항 확인 후 초안 적용")
@@ -572,6 +623,7 @@ internal fun PlanScreen(
     val savedDrafts by viewModel.savedProgramDrafts.collectAsState()
     var activeDraftId by rememberSaveable { mutableStateOf<String?>(null) }
     var resumeDraft by rememberSaveable { mutableStateOf(false) }
+    var resumeAi by rememberSaveable { mutableStateOf(false) }
     var selectedProgramId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editingProgramId by rememberSaveable { mutableStateOf<Long?>(null) }
     var creatingProgram by rememberSaveable { mutableStateOf(false) }
@@ -606,6 +658,7 @@ internal fun PlanScreen(
                 viewModel = viewModel,
                 draftId = requireNotNull(activeDraftId),
                 resumeDraft = resumeDraft,
+                resumeAi = resumeAi,
                 onCancel = {
                     creatingProgram = false
                     editingProgramId = null
@@ -627,13 +680,15 @@ internal fun PlanScreen(
                 savedDrafts = savedDrafts,
                 viewModel = viewModel,
                 onCreateProgram = {
+                    resumeAi = false
                     val id = UUID.randomUUID().toString()
                     viewModel.activateProgramDraft(id)
                     activeDraftId = id
                     resumeDraft = false
                     creatingProgram = true
                 },
-                onContinueDraft = { draft ->
+                onContinueDraft = { draft, openAi ->
+                    resumeAi = openAi
                     val current = programs.firstOrNull {
                         it.id == draft.sourceProgramId && it.stableKey == draft.sourceProgramStableKey
                     }
@@ -645,6 +700,7 @@ internal fun PlanScreen(
                 },
                 onSelectProgram = { selectedProgramId = it.id },
                 onEditProgram = {
+                    resumeAi = false
                     val id = ProgramDraftIdentity.forExistingProgram(it.stableKey)
                     viewModel.activateProgramDraft(id)
                     activeDraftId = id
@@ -674,6 +730,7 @@ internal fun PlanScreen(
             viewModel = viewModel,
             onBack = { selectedProgramId = null },
                 onEdit = {
+                    resumeAi = false
                     val id = ProgramDraftIdentity.forExistingProgram(selectedProgram.stableKey)
                     viewModel.activateProgramDraft(id)
                     activeDraftId = id
@@ -685,13 +742,19 @@ internal fun PlanScreen(
         }
     }
 }
+private fun AiProgramState.resumeLabel() = when {
+    busy -> R.string.ai_session_progress
+    stage == AiProgramStage.Consent || review == null -> R.string.ai_session_continue
+    else -> R.string.ai_session_review
+}
+
 @Composable
 private fun ProgramListScreen(
     programs: List<TrainingProgram>,
     savedDrafts: List<ProgramDraftSummary>,
     viewModel: TrainingViewModel,
     onCreateProgram: () -> Unit,
-    onContinueDraft: (ProgramDraftSummary) -> Unit,
+    onContinueDraft: (ProgramDraftSummary, Boolean) -> Unit,
     onSelectProgram: (TrainingProgram) -> Unit,
     onEditProgram: (TrainingProgram) -> Unit,
     onDeleteProgram: (TrainingProgram, () -> Unit, (String) -> Unit) -> Unit,
@@ -798,7 +861,7 @@ private fun ProgramListScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 onClick = {
                                     showDraftPicker = false
-                                    onContinueDraft(draft)
+                                    onContinueDraft(draft, false)
                                 }
                             ) {
                                 Column {
@@ -847,6 +910,20 @@ private fun ProgramListScreen(
             ) {
                 Text("임시저장한 곳에서 계속하기")
             }
+            for ((draft, controller) in viewModel.aiProgramDrafts()) androidx.compose.runtime.key(draft.draftId) {
+                val session by controller.state.collectAsState()
+                if (session.canResume) {
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth().testTag("aiProgramResume_" + draft.draftId),
+                        onClick = {
+                            controller.resume()
+                            onContinueDraft(draft, true)
+                        }
+                    ) {
+                        Text(stringResource(session.resumeLabel()) + " · " + draft.programName)
+                    }
+                }
+            }
         }
         item {
             Text(
@@ -888,6 +965,7 @@ private fun ProgramEditorScreen(
     viewModel: TrainingViewModel,
     draftId: String,
     resumeDraft: Boolean,
+    resumeAi: Boolean,
     onCancel: () -> Unit,
     onSaved: (Long) -> Unit
 ) {
@@ -976,6 +1054,11 @@ private fun ProgramEditorScreen(
         mutableStateOf<BCoachMultiobjectiveProposal?>(null)
     }
     var showSportShadow by remember(program?.id, draftId) { mutableStateOf(false) }
+    val ai = remember(viewModel, draftId) { viewModel.aiProgramFor(draftId) }
+    val aiState by ai.state.collectAsState()
+    val aiGenerationRequest = aiState.generation
+    var pendingAiGenerationRequest by remember(draftId) { mutableStateOf<V22GenerationRequest?>(null) }
+    var showAi by rememberSaveable(draftId) { mutableStateOf(resumeAi) }
     var pendingLoadOverwrite by remember(program?.id) {
         mutableStateOf<GeneratedProgramSkeleton?>(null)
     }
@@ -1126,6 +1209,7 @@ private fun ProgramEditorScreen(
         if (nameText.isBlank()) nameText = "새 프로그램"
         nameError = false
         lastGenerationWasV22 = false
+        ai.generated(null)
         v22SkeletonCreated = false
         pendingBProductionProposal = null
         pendingBSelectedCandidateId = null
@@ -1150,8 +1234,7 @@ private fun ProgramEditorScreen(
         showSportShadow = false
         val blockLayout = if (bCustomizeBlocks) BBlockProgramDefinition(bBlocks, bRecoveryBetween)
             else BBlockProgramDefinition(blocks = listOf(bBasicAdvancedBlock.copy(pattern = bBlockPattern)))
-        viewModel.generateV22Program(
-            newBBalancedGenerationRequest(
+        val generationRequest = newBBalancedGenerationRequest(
                 name = normalizedProgramName(),
                 days = v22Days,
                 asOf = LocalDate.now(),
@@ -1182,7 +1265,7 @@ private fun ProgramEditorScreen(
                 shadowDumbbellIncrementKg = dumbbellUnitText.toDoubleOrNull(),
                 shadowMachineIncrementKg = machineUnitText.toDoubleOrNull()
             )
-        ) { generated ->
+        viewModel.generateV22Program(generationRequest) { generated ->
             val proposed = generated.skeleton.withResolvedWeekDaySchedule()
             val review = generated.balanced12WeekPlan?.let {
                 BBlockConfidenceReview.evaluate(it, blockLayout)
@@ -1204,6 +1287,7 @@ private fun ProgramEditorScreen(
                 pendingBSelectedCandidateId = null
                 pendingBPreviousDraft = null
             } else if (productionProposal != null) {
+                pendingAiGenerationRequest = generationRequest
                 // Persisted/draft state remains the safe fallback until this exact
                 // candidate fingerprint is accepted against the unchanged fallback.
                 personalizedDraft = proposed
@@ -1213,10 +1297,12 @@ private fun ProgramEditorScreen(
                 pendingBSelectedCandidateId = productionProposal.decision.recommendedCandidateId
             } else if (review?.requiresApproval == true) {
                 // Review is exercise-scoped: even partly missing records need user approval.
+                pendingAiGenerationRequest = generationRequest
                 pendingBReview = review
                 pendingConservativeBBlock = proposed
                 pendingBPreviousDraft = null
             } else {
+                ai.generated(generationRequest)
                 personalizedDraft = proposed
                 v22SkeletonCreated = true
                 pendingBPreviousDraft = null
@@ -1263,6 +1349,8 @@ private fun ProgramEditorScreen(
                     else proposal.accept(fingerprint, current, chosen)
                 if (acceptance?.accepted == true && acceptance.skeleton != null) {
                     personalizedDraft = acceptance.skeleton.withResolvedWeekDaySchedule()
+                    ai.generated(pendingAiGenerationRequest)
+                    pendingAiGenerationRequest = null
                     pendingBProductionProposal = null
                     pendingBSelectedCandidateId = null
                     pendingBReview = null
@@ -1298,6 +1386,8 @@ private fun ProgramEditorScreen(
             confirmButton = {
                 Button(onClick = {
                     personalizedDraft = proposed
+                    ai.generated(pendingAiGenerationRequest)
+                    pendingAiGenerationRequest = null
                     v22SkeletonCreated = true
                     pendingConservativeBBlock = null
                     pendingBReview = null
@@ -1422,6 +1512,25 @@ private fun ProgramEditorScreen(
             },
             confirmButton = { TextButton(onClick = { showBReselectionLog = false }) { Text("닫기") } }
         )
+    }
+
+    // Compare against the same named snapshot before and after leaving the editor.
+    if (showAi) currentSnapshot.skeleton?.withResolvedWeekDaySchedule()?.let { original ->
+        aiGenerationRequest?.let { generation ->
+            fun closeAiProgram() { showAi = false }
+            AiProgramDialog(ai, viewModel.aiCoach, viewModel.aiModels, original, generation,
+                lastSportShadowProposal?.decision, apply = {
+                    val approved = currentSnapshot.skeleton?.withResolvedWeekDaySchedule()?.let(ai::approve)
+                    if (approved == null) {
+                        Toast.makeText(context, "검토 중 초안이 변경되었습니다. 기존 프로그램을 유지합니다.", Toast.LENGTH_LONG).show()
+                    } else {
+                        personalizedDraft = approved.withResolvedWeekDaySchedule()
+                        lastSportShadowProposal = null
+                        showSportShadow = false
+                    }
+                    closeAiProgram()
+                }, close = ::closeAiProgram)
+        }
     }
 
     // Hoist preview state/dialogs above the list; append its individual keyed rows.
@@ -1946,6 +2055,27 @@ private fun ProgramEditorScreen(
             if (currentSkeleton.warnings.any { it.startsWith(PROGRAM_ITEM_RESTORE_WARNING) }) {
                 item {
                     InfoCard("일부 프로그램 메타데이터를 복원하지 못했습니다. 저장 전 구성을 확인하세요.")
+                }
+            }
+            if (lastGenerationWasV22 && aiGenerationRequest != null &&
+                pendingBProductionProposal == null && pendingConservativeBBlock == null) item {
+                val available = !generationRunning && !saving
+                if (aiState.canResume) {
+                    OutlinedButton(onClick = {
+                        ai.resume()
+                        showAi = true
+                    }, enabled = available, modifier = Modifier.fillMaxWidth().testTag("aiProgramResume")) {
+                        Text(stringResource(aiState.resumeLabel()))
+                    }
+                }
+                if (!aiState.busy && (!aiState.canResume || aiState.review != null)) {
+                    OutlinedButton(onClick = {
+                        ai.options()
+                        showAi = true
+                    }, enabled = available && currentSkeleton.items.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth().testTag("aiProgramImprove")) {
+                        Text(stringResource(if (aiState.review == null) R.string.ai_program_title else R.string.ai_session_new))
+                    }
                 }
             }
             previewContent?.invoke(this)

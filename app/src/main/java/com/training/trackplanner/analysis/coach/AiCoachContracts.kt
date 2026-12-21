@@ -2,6 +2,7 @@ package com.training.trackplanner.analysis.coach
 
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
+import com.training.trackplanner.data.AiCustomExerciseEvidence
 import com.google.gson.JsonParser
 import com.training.trackplanner.analysis.insight.AiInsightDomain
 import com.training.trackplanner.analysis.insight.AiInsightLevel
@@ -27,17 +28,22 @@ internal enum class AiCoachScope(val savedDomain: AiInsightDomain, val promptNam
 }
 
 internal enum class AiCoachStage {
-    Idle, AccountConnectionRequired, ConnectingAccount, CompletingAccount, SavingAccount, ConsentRequired, CheckingAvailability,
-    CollectingData, RequestingAi, Completed, Error, Cancelled
+    Idle, AccountConnectionRequired, ConnectingAccount, CompletingAccount, SavingAccount, ModelSelectionRequired, ConsentRequired, CheckingAvailability,
+    CollectingData, RequestingAi, PreparingResult, Completed, Error, Cancelled
 }
 
 internal enum class AiCoachError {
-    Account, FreeUnavailable, FreeAccountRequired, PrivacyUnavailable, NoRecords, InputRejected, RateLimit, FreeDailyLimit, FreeMinuteLimit, ProviderBusy,
+    ChatGptLogin, ChatGptPermission, ChatGptLimit, ChatGptUnavailable, ChatGptContext, ChatGptRevoke,
+    Account, FreeUnavailable, StrictFreeUnavailable, ModelRetired, ModelContext, ModelSelectionRequired, ModelJsonUnsupported, FreeAccountRequired, PrivacyUnavailable, ProviderPrivacyPending,
+    NoRecords, InputRejected, RequestConsiderationRejected, RateLimit, FreeDailyLimit, FreeMinuteLimit, ProviderBusy, ProviderSharedLimit, TokenMinuteLimit,
     Network, ServiceHttp, ServiceError, InvalidResponse, RouteMismatch, BillingUnverified,
     AnswerTruncated, AnswerIncomplete, AnswerEmpty, AnswerInvalid, ResultStorage, Storage,
     AuthBrowser, AuthCallback, AuthReturn, AuthNetwork, AuthRequest, AuthExchange, AuthCodeRejected, AuthExpired,
     AuthPkce, AuthKeyResponse, AuthKeyStorage, AuthKeyReadback
 }
+
+internal fun AiCoachError.needsWorkoutModel() =
+    this == AiCoachError.ModelSelectionRequired || this == AiCoachError.ProviderPrivacyPending
 
 internal enum class AiCoachAuthStep {
     ListenerReady, BrowserOpened, CallbackReceived, CallbackRequestRejected, CallbackHostRejected,
@@ -106,6 +112,7 @@ internal data class AiCoachFreeUsage(val limit: Int, val used: Int, val remainin
 
 internal data class AiCoachState(
     val ready: Boolean = false,
+    val consentRoute: AiModelSelection? = null,
     val connected: Boolean = false,
     val stage: AiCoachStage = AiCoachStage.Idle,
     val freeUsage: AiCoachFreeUsage? = null,
@@ -122,7 +129,7 @@ internal data class AiCoachState(
     )
     val busy: Boolean get() = authenticating || stage in setOf(
         AiCoachStage.CheckingAvailability,
-        AiCoachStage.CollectingData, AiCoachStage.RequestingAi
+        AiCoachStage.CollectingData, AiCoachStage.RequestingAi, AiCoachStage.PreparingResult
     )
 }
 
@@ -132,7 +139,10 @@ internal class AiCoachFailure(
     val networkCause: AiCoachNetworkCause? = null,
     val retryAt: Instant? = null
 ) : Exception()
-internal data class AiCoachVerifiedInput(val payload: AiInsightPayload, val hypertrophyGoal: Boolean)
+internal data class AiCoachVerifiedInput(
+    val payload: AiInsightPayload, val hypertrophyGoal: Boolean, val consideration: AiRequestConsideration? = null,
+    val customExerciseMetadata: Map<String, AiCustomExerciseEvidence> = emptyMap()
+)
 
 internal fun AiInsightSnapshot.toCoachInput(request: AiInsightRequest): AiCoachVerifiedInput {
     val standard = AiInsightLevel.STANDARD
@@ -143,7 +153,7 @@ internal fun AiInsightSnapshot.toCoachInput(request: AiInsightRequest): AiCoachV
         if (focused) project(compact, standard.maxBytes) else project(standard)
     } else primary
     val ready = projection as? AiInsightProjection.Ready ?: throw AiCoachFailure(AiCoachError.InputRejected)
-    return AiCoachInputPolicy.inspect(ready.payload)
+    return AiCoachInputPolicy.inspect(ready.payload).copy(customExerciseMetadata = customExerciseMetadata())
 }
 
 internal object AiCoachInputPolicy {

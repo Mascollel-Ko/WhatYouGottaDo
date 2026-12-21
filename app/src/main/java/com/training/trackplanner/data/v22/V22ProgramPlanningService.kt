@@ -168,6 +168,45 @@ internal class V22ProgramPlanningService(
         )
     }
 
+    suspend fun prepareAiProgram(
+        request: V22GenerationRequest,
+        baseline: GeneratedProgramSkeleton,
+        capture: com.training.trackplanner.data.AiPlanCapture,
+        runtime: com.training.trackplanner.data.RuntimeExerciseMetadataCatalog,
+        formerDecision: BCoachMultiobjectiveDecision?
+    ): AiProgramReviewSession {
+        val workouts = workoutDao.entriesWithSetsUntil(request.asOf.toString())
+        val history = V22HistoryInput.fromWorkoutHistory(workouts)
+        val linked = request.sourceProgramStableKey?.let { source ->
+            progressionDao?.let { dao ->
+                BCoachLinkedExecutionReader.read(source, request.asOf, workouts,
+                    dao.applications(), dao.links(), dao.prescriptions())
+            }
+        }
+        val current = request.copy(linkedDuePlannedSets = linked?.duePlannedSets,
+            linkedConfirmedSets = linked?.confirmedSets, linkedEvidenceApplicationId = linked?.applicationId)
+        val exercises = exerciseDao.allExercises().associateBy(Exercise::stableKey)
+        val muscles = UserMuscleRoleCodec.effectiveRelations(canonicalMetadataRepository.muscleRelations(),
+            userOverrideDao?.all().orEmpty(), exercises.values.toList())
+        val badminton = canonicalMetadataRepository.badmintonObjectiveCatalog()
+        val badmintonHistory = V22HistoryInput.badmintonFromWorkoutHistory(workouts, exercises, badminton, runtime)
+        val coachHistory = history + V22HistoryInput.sportDrillHistory(workouts, badminton)
+        val main = canonicalMetadataRepository.programSlotCapabilityRelations()
+            .filter { it.capabilityCode == "MAIN_STRENGTH_SLOT" }.mapTo(linkedSetOf()) { it.exerciseStableKey }
+        val keys = history.map { it.stableKey }.toSet() + baseline.items.map { it.exerciseStableKey }
+        val confirmedModels = BCoachConfirmedLiftModel.snapshots(current.asOf, workouts, repetitionCurves, rirPolicy)
+        val evidence = v2LoadEvidenceReader?.read(current.asOf, history, keys).orEmpty()
+        val models = evidence + confirmedModels.filter { (key, _) ->
+            val stored = evidence[key]
+            stored == null || stored.stale || stored.tier == "PROFILE_PR_PRIOR"
+        }
+        return AiProgramReviewSession(
+            com.training.trackplanner.data.AiProgramDraft(baseline, current, capture, exercises, runtime, main),
+            coachHistory, badmintonHistory, exercises, muscles, canonicalMetadataRepository.coreCatalog(),
+            badminton, main, models, rirPolicy, confirmedModelEvidence(confirmedModels), formerDecision
+        )
+    }
+
     private fun confirmedModelEvidence(models: Map<String, BCoachV2LoadModelSnapshot>) =
         models.toSortedMap().entries.joinToString("|") { (key, model) -> "$key=${model.sourceVersion}:${model.evidenceIds}" }
 

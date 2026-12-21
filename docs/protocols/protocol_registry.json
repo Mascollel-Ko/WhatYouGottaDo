@@ -2423,11 +2423,47 @@
       "publicSummaryAvailable": true
     },
     {
+      "protocolId": "AI-PLAN-ADJUSTMENT",
+      "familyId": "AI_INSIGHT",
+      "titleKo": "AI 운동 계획 조율",
+      "titleEn": "AI Workout Plan Adjustment",
+      "currentVersion": "1.12.0",
+      "status": "DRAFT",
+      "implementationStatus": "PARTIALLY_IMPLEMENTED",
+      "evidenceProfile": ["PRODUCT_POLICY", "ENGINEERING_HEURISTIC"],
+      "canonicalDocument": "insight/AI_PLAN_ADJUSTMENT.md",
+      "implementedFromAppVersion": "UNRELEASED_AI_PLAN_ADJUSTMENT",
+      "lastAuditedCommit": "8af1813fbb5b8f5fba9333c24e15433de9b7b428",
+      "sourceAnchors": [
+        "app/src/main/java/com/training/trackplanner/data/AiPlanStore.kt",
+        "app/src/main/java/com/training/trackplanner/data/AiProgramDraft.kt",
+        "app/src/main/java/com/training/trackplanner/data/v22/AiProgramReviewSession.kt",
+        "app/src/main/java/com/training/trackplanner/analysis/coach/AiProgramController.kt",
+        "app/src/main/java/com/training/trackplanner/data/AiPlanModel.kt",
+        "app/src/main/java/com/training/trackplanner/analysis/coach/AiPlanWire.kt",
+        "app/src/main/java/com/training/trackplanner/analysis/coach/AiPlanDialog.kt"
+      ],
+      "testAnchors": [
+        "app/src/test/java/com/training/trackplanner/data/AiPlanStoreTest.kt",
+        "app/src/test/java/com/training/trackplanner/data/v22/AiProgramIntegrationTest.kt",
+        "app/src/androidTest/java/com/training/trackplanner/analysis/coach/AiPlanLiveDeviceTest.kt"
+      ],
+      "authorityAssets": [
+        "app/src/main/assets/ai-plan/prompt.txt",
+        "app/src/main/assets/ai-plan/program_prompt.txt",
+        "app/src/main/assets/ai-plan/response.json"
+      ],
+      "supportingDocuments": ["docs/protocols/insight/AI_INSIGHT_DATA_CONTRACT.md"],
+      "knownGaps": ["향후 기록의 계획 세트 및 직접 관계 집계를 제공하며 실측 자극은 제공하지 않음", "프로그램 이중 중량 및 세트별 다른 휴식시간은 저장 형식의 제한으로 AI 초안 변환에서 차단함"],
+      "supersedes": [],
+      "publicSummaryAvailable": true
+    },
+    {
       "protocolId": "AI-COACH-OPENROUTER",
       "familyId": "AI_INSIGHT",
       "titleKo": "AI 코치 계정 연결 및 평가 요청",
       "titleEn": "AI Coach Account Connection and Assessment Requests",
-      "currentVersion": "1.5.0",
+      "currentVersion": "1.17.1",
       "status": "ACTIVE",
       "implementationStatus": "PARTIALLY_IMPLEMENTED",
       "evidenceProfile": [
@@ -2436,11 +2472,16 @@
       ],
       "canonicalDocument": "insight/AI_COACH_OPENROUTER.md",
       "implementedFromAppVersion": "v0.5.1.5",
-      "lastAuditedCommit": "b877f224306c851bf2612160badeb2b777a2bbbb",
+      "lastAuditedCommit": "9947ca9b33f31cd01545e3117b16900daef4dc71",
       "sourceAnchors": [
         "app/src/main/java/com/training/trackplanner/analysis/coach/AiCoachController.kt",
         "app/src/main/java/com/training/trackplanner/analysis/coach/AiCoachOAuth.kt",
         "app/src/main/java/com/training/trackplanner/analysis/coach/OpenRouterAiCoach.kt",
+        "app/src/main/java/com/training/trackplanner/analysis/coach/AiCoachModelPolicy.kt",
+        "app/src/main/java/com/training/trackplanner/analysis/coach/AiModelCatalog.kt",
+        "app/src/main/java/com/training/trackplanner/analysis/coach/AiModelPicker.kt",
+        "app/src/main/java/com/training/trackplanner/analysis/coach/AiWorkoutTransfer.kt",
+        "app/src/main/java/com/training/trackplanner/analysis/coach/AiWorkoutConsent.kt",
         "app/src/main/java/com/training/trackplanner/analysis/coach/AiCoachLocalStore.kt",
         "app/src/main/java/com/training/trackplanner/analysis/coach/AiCoachContracts.kt",
         "app/src/main/java/com/training/trackplanner/analysis/coach/AiCoachCard.kt"
@@ -2448,6 +2489,10 @@
       "testAnchors": [
         "app/src/test/java/com/training/trackplanner/analysis/coach/AiCoachPolicyTest.kt",
         "app/src/test/java/com/training/trackplanner/analysis/coach/AiCoachControllerTest.kt",
+        "app/src/test/java/com/training/trackplanner/analysis/coach/AiModelCatalogTest.kt",
+        "app/src/test/java/com/training/trackplanner/analysis/coach/AiWorkoutTransferTest.kt",
+        "app/src/androidTest/java/com/training/trackplanner/analysis/coach/AiModelPickerUiTest.kt",
+        "app/src/androidTest/java/com/training/trackplanner/analysis/coach/AiModelLiveRouteTest.kt",
         "app/src/androidTest/java/com/training/trackplanner/analysis/coach/AiCoachUiTest.kt",
         "app/src/androidTest/java/com/training/trackplanner/analysis/coach/AiCoachLiveDeviceTest.kt"
       ],
@@ -2461,7 +2506,7 @@
         "docs/protocols/insight/AI_INSIGHT_DATA_CONTRACT.md"
       ],
       "knownGaps": [
-        "외부 제공자 과금을 막기 위해 Free 플랜이 확인된 계정을 지원함",
+        "Decart의 검토된 무료 비학습 경로를 등록했으며 상류 무료 한도 및 정책 변화가 실시간 가용성을 제한함",
         "실제 OpenRouter 계정 승인과 운동 평가 화면은 사용자 기기 검증이 필요함"
       ],
       "supersedes": [],

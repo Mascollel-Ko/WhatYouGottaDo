@@ -8,6 +8,7 @@ import com.training.trackplanner.analysis.fatigue.DailyFatigueResult
 import com.training.trackplanner.analysis.strengthperformance.StrengthLoadSemantics
 import com.training.trackplanner.analysis.tissue.TissueCurrentState
 import com.training.trackplanner.analysis.trends.PerformanceTrendSummary
+import com.training.trackplanner.data.AiCustomExerciseDetails
 import com.training.trackplanner.data.DailyCheckIn
 import com.training.trackplanner.data.ProgramPrescriptionSet
 import com.training.trackplanner.data.ProgramWorkoutLink
@@ -71,7 +72,8 @@ internal data class AiInsightExercise(
     val primaryMuscles: List<String> = emptyList(),
     val secondaryMuscles: List<String> = emptyList(),
     val canonicalStrengthTarget: Boolean = false,
-    val canonicalBadmintonDrill: Boolean = false
+    val canonicalBadmintonDrill: Boolean = false,
+    val customMetadata: AiCustomExerciseDetails? = null
 )
 
 internal data class AiInsightInput(
@@ -118,6 +120,10 @@ internal class AiInsightSnapshot private constructor(
     val localObservations: List<AiInsightLocalObservation>,
     private val summary: AiInsightSummary
 ) {
+    internal fun customExerciseAliases(): Map<String, String> = summary.customExerciseAliases()
+
+    internal fun customExerciseMetadata() = summary.customExerciseMetadata()
+
     fun project(level: AiInsightLevel): AiInsightProjection = project(level, level.maxBytes)
 
     fun compactExperiment(candidate: AiInsightCompactExperiment): AiInsightProjection =

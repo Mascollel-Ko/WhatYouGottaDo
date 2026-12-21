@@ -1,5 +1,18 @@
 # Codex Worklog
 
+## 2026-12-16 — Free OpenRouter model selection
+
+- Starting SHA was `51e0804f4e5850d3167c54c71a4f835bdccf7f70` on `feat/ai-plan-adjustment`. Implementation `e4510584` and Debug manifest correction `fc747fe0` share a user-selected OpenRouter provider route across AI Coach and Plan Adjustment.
+- Catalog lookups check the public model, eligible account, live endpoint, price, capability and revision. Inference remains explicit, Free-only, pinned to the selected route, and verifies zero cost and BYOK status. Personal-data consent is bound to the reviewed route and policy version.
+- The 320dp Android account test and 38 script calls used synthetic histories and plans. Model-specific behavior, plan reference errors and the remaining physical-account validation are documented in the [free model selection report](validation/AI_FREE_MODEL_SELECTION_REPORT.md).
+
+## 2026-12-16 — Gemma routing and workout-plan adjustment
+
+- Started at the verified `feat/ai-plan-adjustment` head `2a7c3dbfbc774bcd27d1117085a484a92af5b3ab`. AI Coach and Plan Adjustment share the pinned Google AI Studio Gemma 4 31B free policy. The OpenRouter listing advertises JSON object mode without server schema enforcement. The app supplies the schema in the prompt and checks the response locally.
+- Public descriptions do not establish whether this precise free endpoint may process personal exercise data. Personal exercise transmission remains blocked, and stored Meta consent does not transfer. OAuth, free-account verification, provider pinning, price ceilings, and cost/BYOK readback remain part of the route.
+- Plan simulation supports compatible edits on the same row, preserves linked progression, accepts distinct prescriptions for the same exercise and date, and highlights newly duplicated prescriptions. Undo checks row and progression state rather than comparing calendar dates. The preview reports scheduled quantities calculated by the app and hides the original opinion when commands are excluded.
+- The final validation report records actual HTTP outcomes and the separate synthetic Room and Android UI evidence. See [Gemma routing and plan adjustment validation](validation/AI_PLAN_GEMMA_STABILIZATION_REPORT.md).
+
 ## 2026-09-25 — B9.2 typed canonical failure-boundary closeout (protocol 3.44.2)
 
 - Starting verified `main` was `23b3b6c78c26d4ea5732d39dece6ba0d4dfbc094`. Implementation commits were `64fd979b` (typed canonical failure model and producer adapters), `aee8ce90` (focused orchestration boundary coverage), `5d59b7dc` (internal seam/compiler correction), `ef7ba079` (Room exercise fixture seed), and `a76fb20e4662d72721590401e5822e2c48347e02` (suspend fixture correction). The final audited implementation/test SHA is `a76fb20e4662d72721590401e5822e2c48347e02`; protocol documentation is `3.44.2`.
@@ -8046,3 +8059,7 @@ The focused run included the real-backup comparison with its external private in
 - The 27-case audit has 34 week-level removal rows / 17 exact owner-role pairs. Each pair has a same-key canonical replacement for at least one direct current B4 target; target-level no-demand, covered, and stable-key-tie states remain distinct. These explanations do not close any B7 blocker: counts remain unclosed 14 / unmet 9 / regressed 1 and routes remain CONTROL 21 / Strength 1 / H 0 / Combined 0.
 - Hosted implementation CI run `36988506371` passed all workflow checks with 2,181 tests, 0 failures, 0 errors, 4 skips. Coverage artifact `11218249976` (467,433 bytes; archive SHA-256 `267dcdabfdbbe9e701c9328be2e0daeac52cf6b4b94e6c019e364d09ce09b216`) retains the baseline coverage SHA. APK artifact `11219415270` (65,039,332 bytes; archive SHA-256 `cf88d27883ddadba38d44ae53039e9ce8c808ebda3c6767efa430acd8c8387c3`); downloaded APK 68,625,075 bytes, SHA-256 `8259A46F1883D89EDA87BB62F016675DC2F3E8666F0E0196A64B8014C0155C09`; signer passed.
 - Focused C11 tests passed; the full local run stopped after 1,434 tests when Windows JBR 21 crashed in Robolectric native SQLite, with no assertion failures/errors and 3 skips. Protocol validation (9 families / 36 protocols), Community/Cloud contracts (9/9), and whitespace passed locally. Detailed per-owner classifications and exact comparator evidence are in `docs/c11_b5_nonselection_provenance_audit.md`. The final documentation HEAD is validated by its own Hosted CI run.
+
+## 2026-12-16 · AI 계획 조율
+
+기록 탭의 28일 계획과 간소화 카탈로그를 결합했다. 진행 연결을 보존하는 전용 승인·저장 경로, 미리보기, 최신 묶음 복구를 추가했다. [AI 계획 조율 프로토콜](protocols/insight/AI_PLAN_ADJUSTMENT.md)

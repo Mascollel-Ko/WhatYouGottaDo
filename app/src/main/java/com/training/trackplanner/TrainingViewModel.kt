@@ -1,5 +1,7 @@
 package com.training.trackplanner
 
+import com.training.trackplanner.analysis.coach.AiModelController
+import com.training.trackplanner.analysis.coach.AiProgramController
 import com.training.trackplanner.analysis.coach.AiCoachController
 import com.training.trackplanner.analysis.coach.AiCoachLocalStore
 import com.training.trackplanner.analysis.coach.AiCoachPrompt
@@ -119,11 +121,14 @@ class TrainingViewModel(application: Application) : AndroidViewModel(application
         communityActivityPublisher = publisher
     }
     private val repository = TrainingRepository(TrainingDatabase.get(application), application)
+    private val aiAccount by lazy { AiCoachLocalStore(application) }
+    private val aiRemote by lazy { OpenRouterAiCoach(selected = aiAccount::selection, chatGpt = aiAccount.chatGpt) }
+    internal val aiModels by lazy { AiModelController(viewModelScope, aiAccount, aiRemote) }
     internal val aiCoach by lazy {
         AiCoachController(
             scope = viewModelScope,
-            store = AiCoachLocalStore(application),
-            remote = OpenRouterAiCoach(),
+            store = aiAccount,
+            remote = aiRemote,
             capture = { request -> repository.aiInsightSnapshot(request).toCoachInput(request) },
             prompt = { domain, korean, hypertrophyGoal ->
                 AiCoachPrompt.compose(domain, korean, hypertrophyGoal) { name ->
@@ -135,6 +140,28 @@ class TrainingViewModel(application: Application) : AndroidViewModel(application
             }
         )
     }
+    private val aiPlanDelegate = lazy {
+        com.training.trackplanner.analysis.coach.AiPlanController(
+            viewModelScope, application, repository.aiPlan, aiAccount, aiRemote
+        )
+    }
+    internal val aiPlan by aiPlanDelegate
+    private val aiPrograms = linkedMapOf<String, AiProgramController>()
+
+    internal fun aiProgramFor(draftId: String) = aiPrograms.getOrPut(draftId) {
+        AiProgramController(viewModelScope, getApplication<Application>(), aiAccount, aiRemote, repository::prepareAiProgram)
+    }
+
+    internal fun aiProgramDrafts() = aiPrograms.mapNotNull { (id, controller) ->
+        stagedProgramDrafts[id]?.takeIf { it.skeleton != null && it.wasBBlockGenerated }
+            ?.let { it.summary() to controller }
+    }.asReversed()
+
+    private fun clearAiPreviews() {
+        aiPrograms.values.forEach { it.generated(null) }
+        if (aiPlanDelegate.isInitialized()) aiPlan.reset()
+    }
+
     private val communityDatabase = TrainingDatabase.get(application)
     private val authSessionManager = CloudAuthSessionManager.forApplication(application)
     private val authRepository = CloudAuthRepository(application, sessionManager = authSessionManager)
@@ -203,6 +230,7 @@ class TrainingViewModel(application: Application) : AndroidViewModel(application
 
     internal fun deleteProgramDraftAfterFinalSave(draftId: String) {
         finalizedDraftIds.add(draftId)
+        aiPrograms.remove(draftId)?.generated(null)
         stagedProgramDrafts.remove(draftId)
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
@@ -378,7 +406,10 @@ class TrainingViewModel(application: Application) : AndroidViewModel(application
 
     init {
         viewModelScope.launch {
+            var owner = authSessionManager.session.value?.userId
             authSessionManager.session.collect { session ->
+                if (owner != session?.userId) clearAiPreviews()
+                owner = session?.userId
                 val current = _cloudAuthState.value
                 _cloudAuthState.value = current.copy(
                     status = if (session == null) CloudAuthStatus.LOGGED_OUT else CloudAuthStatus.LOGGED_IN,
@@ -1117,6 +1148,9 @@ class TrainingViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             try {
                 repository.deleteProgram(programId)
+                stagedProgramDrafts.values.filter { it.sourceProgramId == programId }.forEach {
+                    aiPrograms.remove(it.draftId)?.generated(null)
+                }
                 onDeleted()
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -1553,6 +1587,7 @@ class TrainingViewModel(application: Application) : AndroidViewModel(application
             runCatching {
                 repository.confirmRecordsRestore { report -> _dataTransferReport.value = report }
             }.onSuccess { result ->
+                clearAiPreviews()
                 _recordTransferMessage.value = result.summaryText("기록 복원")
                 _backupRestoreUiState.value = BackupRestoreUiState.Idle
                 // Restores may change exercise identities and saved muscle overrides.

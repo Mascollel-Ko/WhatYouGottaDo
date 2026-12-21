@@ -75,8 +75,12 @@ class AiCoachLiveDeviceTest {
         assumeTrue(InstrumentationRegistry.getArguments().getString("aiCoachLive") == "true")
         val args = InstrumentationRegistry.getArguments()
         val mixed = args.getString("aiCoachCase") == "mixed"
+        val productionRoute = args.getString("aiCoachRoute") == "workout"
+        val selected = AiCoachPrivacyPolicy.workoutRoutes.firstOrNull().takeIf { productionRoute }
+        assumeTrue("Workout route mode requires an enrolled strict Free route", !productionRoute || selected != null)
         val assessment = args.getString("aiCoachScope")?.let(AiCoachScope::valueOf) ?: AiCoachScope.OVERALL
-        val caseName = if (mixed) "mixed-" + assessment.promptName else "matched"
+        val caseName = (if (productionRoute) "workout-" else "") +
+            (if (mixed) "mixed-" + assessment.promptName else "matched")
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val artifacts = checkNotNull(context.getExternalFilesDir(null))
@@ -94,6 +98,7 @@ class AiCoachLiveDeviceTest {
         val db = Room.inMemoryDatabaseBuilder(context, TrainingDatabase::class.java).build()
         try {
             store.connect(key)
+            selected?.let(store::select)
             val repository = TrainingRepository(db, context)
             runBlocking {
                 db.exerciseDao().insertAll(SeedData.exercises(context))
@@ -121,7 +126,7 @@ class AiCoachLiveDeviceTest {
                 }
             }
             val controller = AiCoachController(
-                scope, store, OpenRouterAiCoach(recorder),
+                scope, store, OpenRouterAiCoach(recorder, syntheticValidation = !productionRoute, selected = store::selection),
                 capture = { request -> repository.aiInsightSnapshot(request).toCoachInput(request) },
                 prompt = { scope, korean, hypertrophyGoal ->
                     AiCoachPrompt.compose(scope, korean, hypertrophyGoal) { file ->
@@ -161,6 +166,11 @@ class AiCoachLiveDeviceTest {
                 compose.onNodeWithText(locale.getString(label)).performClick()
             }
             compose.onNodeWithTag("aiCoachRequest").performScrollTo().performClick()
+            compose.waitUntil(30_000) {
+                controller.state.value.stage in setOf(AiCoachStage.ConsentRequired, AiCoachStage.Error)
+            }
+            assertEquals(controller.state.value.error?.name, AiCoachStage.ConsentRequired, controller.state.value.stage)
+            if (productionRoute) compose.onNodeWithTag("aiWorkoutAdultCheck").performScrollTo().performClick()
             compose.onNodeWithText(context.createConfigurationContext(configuration).getString(R.string.ai_coach_agree))
                 .performClick()
             compose.waitUntil(120_000) { controller.state.value.stage in setOf(AiCoachStage.Completed, AiCoachStage.Error) }
@@ -170,7 +180,7 @@ class AiCoachLiveDeviceTest {
             assertNotNull(stored)
             val sections = checkNotNull(stored!!.assessment as? AiCoachAssessment.Sections)
             assertTrue(sections.diagnosis.isNotEmpty() && sections.improvement.isNotEmpty())
-            assertEquals(AiCoachPrivacyPolicy.route.providerName, stored.provider)
+            assertEquals(selected?.providerName ?: AiCoachModelPolicy.route.providerName, stored.provider)
             assertEquals(stored, outcome.result)
             assertEquals(assessment.savedDomain, stored.domain)
             val usage = checkNotNull(outcome.freeUsage) { "OpenRouter did not return account request counts" }
@@ -204,7 +214,7 @@ class AiCoachLiveDeviceTest {
                 }
             }
 
-            if (!mixed) {
+            if (!mixed && !productionRoute) {
                 // These explicit probes use the same free route. The app does not retry failed requests.
                 runBlocking {
                     val request = assessment.request(clock, zone)
@@ -292,10 +302,10 @@ class AiCoachLiveDeviceTest {
                 change(checkNotNull(body))
                 return https.request(path, key, body, onStatus, beforePost)
             }
-        })
+        }, syntheticValidation = true)
         val events = mutableListOf<AiCoachEvaluationEvent>()
         val failure = runCatching {
-            client.evaluate(key, AiCoachPrivacyPolicy.route, input, prompt, events::add) {}
+            client.evaluate(key, AiCoachModelPolicy.route, input, prompt, events::add) {}
         }.exceptionOrNull() as? AiCoachFailure
         for (event in events) Log.i("AiCoachLiveTest", event.label())
         assertEquals(events.joinToString { it.label() }, expected, failure?.error)
