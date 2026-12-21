@@ -1586,8 +1586,8 @@ class TrainingViewModel(application: Application) : AndroidViewModel(application
             _backupRestoreUiState.value = BackupRestoreUiState.Restoring
             runCatching {
                 repository.confirmRecordsRestore { report -> _dataTransferReport.value = report }
-                clearAiPreviews()
             }.onSuccess { result ->
+                clearAiPreviews()
                 _recordTransferMessage.value = result.summaryText("기록 복원")
                 _backupRestoreUiState.value = BackupRestoreUiState.Idle
                 // Restores may change exercise identities and saved muscle overrides.
