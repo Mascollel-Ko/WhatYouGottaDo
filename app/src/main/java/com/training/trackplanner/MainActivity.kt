@@ -138,12 +138,14 @@ internal fun TrainingTrackPlannerApp(
     communityViewModel: CommunityViewModel = viewModel(),
     coachReturns: SharedFlow<Unit>? = null
 ) {
+    var showTodayPlan by rememberSaveable { mutableStateOf(false) }
     var selectedTab by rememberSaveable { mutableStateOf(AppTab.Home) }
     var infoRoute by rememberSaveable { mutableStateOf<AppInfoRoute?>(null) }
     var communityRoute by rememberSaveable { mutableStateOf(false) }
     var recordTarget by remember { mutableStateOf<RestTimerTarget?>(null) }
     var recordTargetRequestId by remember { mutableStateOf(0L) }
     var dismissedTimerIdentity by rememberSaveable { mutableStateOf<String?>(null) }
+    var addOnRecordOpen by remember { mutableStateOf(false) }
     var timerAddExerciseAvailable by remember { mutableStateOf(false) }
     var timerAddExerciseRequest by rememberSaveable { mutableStateOf(0) }
     var onboardingStep by rememberSaveable { mutableStateOf<OnboardingStep?>(null) }
@@ -190,7 +192,7 @@ internal fun TrainingTrackPlannerApp(
                 coach.browserReturned()
                 infoRoute = null
                 communityRoute = false
-                selectedTab = AppTab.Analysis
+                if (!showTodayPlan) selectedTab = AppTab.Analysis
             }
         }
     }
@@ -276,6 +278,16 @@ internal fun TrainingTrackPlannerApp(
                         AppTab.Home -> HomeScreen(
                             viewModel = viewModel,
                             onNavigate = { selectedTab = it },
+                            showProgramTutorial = onboardingStep == OnboardingStep.HOME_PROGRAM,
+                            onTodayPlan = {
+                                viewModel.todayPlan.open(com.training.trackplanner.analysis.coach.AiCoachScope.OVERALL)
+                                showTodayPlan = true
+                            },
+                            onOpenToday = { addExercise ->
+                                recordTarget = null
+                                addOnRecordOpen = addExercise
+                                selectedTab = AppTab.Record
+                            },
                             onOpenCommunity = { communityRoute = true },
                             onOpenAppExplanation = {
                                 infoRoute = AppInfoRoute.AppExplanation
@@ -290,6 +302,8 @@ internal fun TrainingTrackPlannerApp(
                             viewModel = viewModel,
                             restTimerSessionController = restTimerSessionController,
                             target = recordTarget,
+                            openExercisePicker = addOnRecordOpen && recordTarget == null,
+                            onOpenRequestHandled = { addOnRecordOpen = false },
                             onOpenPlan = { selectedTab = AppTab.Plan },
                             timerAddExerciseRequest = timerAddExerciseRequest,
                             onTimerAddExerciseAvailabilityChanged = {
@@ -335,7 +349,14 @@ internal fun TrainingTrackPlannerApp(
             }
         }
 
-        onboardingStep?.let { step ->
+        if (showTodayPlan && selectedTab == AppTab.Home) {
+        com.training.trackplanner.analysis.coach.AiPlanDialog(viewModel.todayPlan, viewModel.aiCoach, viewModel.aiModels) {
+            viewModel.todayPlan.close()
+            showTodayPlan = false
+        }
+    }
+
+    onboardingStep?.let { step ->
             OnboardingSpotlight(
                 step = step,
                 targetBounds = onboardingTarget

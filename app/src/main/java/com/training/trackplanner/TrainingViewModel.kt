@@ -146,6 +146,14 @@ class TrainingViewModel(application: Application) : AndroidViewModel(application
         )
     }
     internal val aiPlan by aiPlanDelegate
+    private val todayPlanDelegate = lazy {
+        com.training.trackplanner.analysis.coach.AiPlanController(
+            viewModelScope, application, repository.aiPlan, aiAccount, aiRemote, todayOnly = true,
+            onCalendarChanged = ::refreshTodayReadiness
+        )
+    }
+    internal val todayPlan by todayPlanDelegate
+
     private val aiPrograms = linkedMapOf<String, AiProgramController>()
 
     internal fun aiProgramFor(draftId: String) = aiPrograms.getOrPut(draftId) {
@@ -160,6 +168,7 @@ class TrainingViewModel(application: Application) : AndroidViewModel(application
     private fun clearAiPreviews() {
         aiPrograms.values.forEach { it.generated(null) }
         if (aiPlanDelegate.isInitialized()) aiPlan.reset()
+        if (todayPlanDelegate.isInitialized()) todayPlan.reset()
     }
 
     private val communityDatabase = TrainingDatabase.get(application)

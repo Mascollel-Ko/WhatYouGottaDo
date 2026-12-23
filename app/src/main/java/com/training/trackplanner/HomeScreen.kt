@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material3.Card
@@ -49,7 +48,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -86,15 +84,25 @@ internal fun HomeScreen(
     onNavigate: (AppTab) -> Unit,
     onOpenAppExplanation: () -> Unit,
     onOpenCommunity: () -> Unit = {},
-    onProgramTargetPositioned: (Rect) -> Unit = {}
+    onProgramTargetPositioned: (Rect) -> Unit = {},
+    showProgramTutorial: Boolean,
+    onOpenToday: (Boolean) -> Unit,
+    onTodayPlan: () -> Unit
 ) {
-    val today = remember { LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE) }
-    val summary by viewModel.homeTodaySummary.collectAsState()
+    val date = homeLocalDate()
+    val today = date.toString()
+    val lastSummary by viewModel.homeTodaySummary.collectAsState()
+    val summary = lastSummary.takeIf { it.date == date } ?: HomeTodaySummaryState.empty(date)
+    androidx.compose.runtime.LaunchedEffect(date) {
+        if (lastSummary.date != date) viewModel.refreshTodayReadiness()
+    }
     val transferMessage by viewModel.recordTransferMessage.collectAsState()
     val transferReport by viewModel.dataTransferReport.collectAsState()
     val restoreUiState by viewModel.backupRestoreUiState.collectAsState()
     val initialProfile by viewModel.initialUserProfile.collectAsState()
-    val todayCheckIn by viewModel.todayCheckIn.collectAsState()
+    val todayCheckIn by androidx.compose.runtime.key(today) {
+        remember(today) { viewModel.checkInForDate(today) }.collectAsState(initial = null)
+    }
     val cloudAuth by viewModel.cloudAuthState.collectAsState()
     val cloudBackup by viewModel.cloudBackupState.collectAsState()
     val cloudConflictCurrent by viewModel.cloudConflictCurrent.collectAsState()
@@ -177,24 +185,22 @@ internal fun HomeScreen(
                 androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                 AppLanguageSelector()
             }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = stringResource(R.string.home_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            }
         }
-        item {
+        // Keep the first-run guide target in view even on small screens with large fonts.
+        val shortcuts: @Composable () -> Unit = {
             CompactHomeActionGroup(
-                onRecord = { onNavigate(AppTab.Record) },
                 onProgram = { onNavigate(AppTab.Plan) },
                 onOpenAppExplanation = onOpenAppExplanation,
                 onProgramTargetPositioned = onProgramTargetPositioned
             )
         }
+        if (showProgramTutorial) item { shortcuts() }
+        item(key = "home-workout-" + today) {
+            TodayWorkoutCard(viewModel, date, summary, onOpenToday, onTodayPlan)
+        }
+        if (!showProgramTutorial) item { shortcuts() }
         item {
-            TodaySummaryCard(summary)
+            if (summary.fatigueScore != null) TodaySummaryCard(summary)
         }
         item {
             CommunityEntryCard(onClick = onOpenCommunity)
@@ -956,28 +962,21 @@ internal fun BackupRestoreDialogHost(
 
 @Composable
 internal fun CompactHomeActionGroup(
-    onRecord: () -> Unit,
     onProgram: () -> Unit,
     onOpenAppExplanation: () -> Unit,
     onProgramTargetPositioned: (Rect) -> Unit = {}
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CompactHomeActionButton(
-            title = "오늘 운동 기록하기",
-            body = "오늘 계획과 수행 기록을 바로 확인합니다.",
-            icon = Icons.Outlined.EditNote,
-            emphasized = true,
-            onClick = onRecord
-        )
-        CompactHomeActionButton(
-            modifier = Modifier.onGloballyPositioned { coordinates ->
+        TextButton(
+            modifier = Modifier.fillMaxWidth().onGloballyPositioned { coordinates ->
                 onProgramTargetPositioned(coordinates.boundsInRoot())
             },
-            title = "프로그램으로 시작하기",
-            body = "프로그램을 선택해 날짜별 계획을 만듭니다.",
-            icon = Icons.AutoMirrored.Outlined.EventNote,
             onClick = onProgram
-        )
+        ) {
+            Icon(Icons.AutoMirrored.Outlined.EventNote, contentDescription = null)
+            Text("프로그램으로 시작하기", modifier = Modifier.padding(horizontal = 8.dp))
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
+        }
         CompactInfoNavigationRow(
             label = stringResource(R.string.home_app_explanation_label),
             description = stringResource(R.string.home_app_explanation_description),
@@ -990,63 +989,6 @@ internal fun CompactHomeActionGroup(
                 )
             }
         )
-    }
-}
-
-@Composable
-private fun CompactHomeActionButton(
-    modifier: Modifier = Modifier,
-    title: String,
-    body: String,
-    icon: ImageVector,
-    emphasized: Boolean = false,
-    onClick: () -> Unit
-) {
-    val containerColor = if (emphasized) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
-    val contentColor = if (emphasized) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 72.dp)
-            .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = containerColor)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Icon(imageVector = icon, contentDescription = null, tint = contentColor)
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = contentColor
-                )
-                Text(
-                    text = body,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentColor.copy(alpha = 0.82f)
-                )
-            }
-            Icon(
-                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                contentDescription = null,
-                tint = contentColor.copy(alpha = 0.7f)
-            )
-        }
     }
 }
 

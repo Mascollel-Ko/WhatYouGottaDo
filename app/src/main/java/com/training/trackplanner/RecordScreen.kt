@@ -77,7 +77,9 @@ internal fun RecordScreen(
     timerAddExerciseRequest: Int = 0,
     onTimerAddExerciseAvailabilityChanged: (Boolean) -> Unit = {},
     showOnboardingWorkoutTarget: Boolean = false,
-    onWorkoutTargetPositioned: (Rect) -> Unit = {}
+    onWorkoutTargetPositioned: (Rect) -> Unit = {},
+    openExercisePicker: Boolean = false,
+    onOpenRequestHandled: () -> Unit = {}
 ) {
     val exercises by viewModel.exercises.collectAsState()
     val muscleMetadataByKey by viewModel.exerciseMuscleMetadata.collectAsState()
@@ -121,6 +123,12 @@ internal fun RecordScreen(
     val hapticFeedback = LocalHapticFeedback.current
     val exerciseMap = remember(exercises) { exercises.associateBy { exercise -> exercise.stableKey } }
     var showExercisePicker by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(openExercisePicker) {
+        if (openExercisePicker) {
+            showExercisePicker = true
+            onOpenRequestHandled()
+        }
+    }
     var handledTimerAddExerciseRequest by rememberSaveable {
         mutableStateOf(timerAddExerciseRequest)
     }

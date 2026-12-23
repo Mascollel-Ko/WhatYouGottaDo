@@ -42,7 +42,6 @@ class AppExplanationUiTest {
         var opened = false
         sizedContent(width = 360.dp, height = 420.dp) {
             CompactHomeActionGroup(
-                onRecord = {},
                 onProgram = {},
                 onOpenAppExplanation = { opened = true }
             )

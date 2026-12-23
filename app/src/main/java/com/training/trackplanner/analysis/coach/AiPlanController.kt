@@ -73,9 +73,12 @@ internal data class AiPlanViewState(
 
 internal class AiPlanController(
     private val scope: CoroutineScope, private val context: Context, private val data: AiPlanStore,
-    private val account: AiCoachLocalStore, private val remote: OpenRouterAiCoach
+    private val account: AiCoachLocalStore, private val remote: OpenRouterAiCoach,
+    private val todayOnly: Boolean = false,
+    private val onCalendarChanged: () -> Unit = {}
 ) {
-    private val mutable = MutableStateFlow(AiPlanViewState())
+    private fun current(weeks: Int) = AiPlanWindow.current(weeks, todayOnly)
+    private val mutable = MutableStateFlow(AiPlanViewState(window = current(1)))
     val state: StateFlow<AiPlanViewState> = mutable.asStateFlow()
     private val draft = MutableStateFlow("")
     val consideration = draft.asStateFlow()
@@ -85,30 +88,30 @@ internal class AiPlanController(
         mutable.update {
             if (it.busy) it
             else if (it.focus == focus && (it.showingResult || it.stage == AiPlanStage.Error)) it
-            else it.editing(AiPlanWindow.current(it.window.weeks), focus)
+            else it.editing(current(it.window.weeks), focus)
         }
         refresh()
     }
 
     fun reopen() {
         val result = mutable.value.recent ?: return
-        val current = AiPlanWindow.current(result.preview.data.window.weeks)
+        val current = current(result.preview.data.window.weeks)
         mutable.update { it.reopen(current) }
         refresh()
     }
 
     fun editNew() {
-        mutable.update { it.editing(AiPlanWindow.current(it.window.weeks)) }
+        mutable.update { it.editing(current(it.window.weeks)) }
         refresh()
     }
 
     fun refresh() {
         if (mutable.value.busy) return
-        val window = AiPlanWindow.current(mutable.value.window.weeks)
+        val window = current(mutable.value.window.weeks)
         mutable.update { if (it.window == window) it else it.editing(window) }
         scope.launch {
             val consent = withContext(Dispatchers.IO) { runCatching { account.hasStoredPlanConsent() }.getOrDefault(false) }
-            val undo = runCatching { data.hasUndo() }.getOrDefault(false)
+            val undo = runCatching { data.hasUndo(window.today.takeIf { todayOnly }) }.getOrDefault(false)
             val recommend = runCatching { data.needsRecommendation(window) }.getOrNull()
             mutable.update {
                 val updated = it.copy(hasUndo = undo, hasConsent = consent)
@@ -118,7 +121,7 @@ internal class AiPlanController(
     }
 
     fun select(weeks: Int) {
-        if (!mutable.value.busy && weeks in setOf(1, 2, 4) && weeks != mutable.value.window.weeks) {
+        if (!todayOnly && !mutable.value.busy && weeks in setOf(1, 2, 4) && weeks != mutable.value.window.weeks) {
             mutable.update { it.editing(AiPlanWindow.current(weeks)) }
             refresh()
         }
@@ -150,14 +153,16 @@ internal class AiPlanController(
         mutable.update { it.copy(stage = AiPlanStage.Collecting) }
         val now = Instant.now()
         val zone = ZoneId.systemDefault()
-        val window = AiPlanWindow(now.atZone(zone).toLocalDate(), zone, mutable.value.window.weeks)
+        val window = AiPlanWindow(now.atZone(zone).toLocalDate(), zone, mutable.value.window.weeks, todayOnly = todayOnly)
+        if (todayOnly && window != mutable.value.window) throw AiPlanConflict()
         mutable.update { it.copy(window = window) }
         val captured = data.capture(window, now, mutable.value.focus)
+        if (todayOnly && captured.data.rows.isNotEmpty() && captured.data.needsRecommendation) throw AiPlanConflict()
         mutable.update { it.copy(recommend = captured.data.needsRecommendation) }
         val requestId = UUID.randomUUID().toString()
         val payload = withContext(Dispatchers.Default) { AiPlanWire.input(captured, requestId) }
         val (prompt, format) = withContext(Dispatchers.IO) {
-            val instructions = context.assets.open("ai-plan/prompt.txt").bufferedReader().use { it.readText().trim() }
+            val instructions = context.assets.open(if (todayOnly) "ai-plan/today_prompt.txt" else "ai-plan/prompt.txt").bufferedReader().use { it.readText().trim() }
             val language = if (korean) "Write the explanation in Korean." else "Write the explanation in English."
             val schema = context.assets.open("ai-plan/response.json").bufferedReader().use { JsonParser.parseReader(it).asJsonObject }
             "$instructions\n$language" to schema
@@ -170,7 +175,7 @@ internal class AiPlanController(
             }
         } catch (failure: AiCoachFailure) {
             currentCoroutineContext().ensureActive()
-            if (consideration != null || !captured.data.needsRecommendation || failure.error !in setOf(
+            if (todayOnly || consideration != null || !captured.data.needsRecommendation || failure.error !in setOf(
                     AiCoachError.AnswerTruncated, AiCoachError.AnswerEmpty, AiCoachError.AnswerInvalid
                 )) throw failure
             mutable.update { it.copy(stage = AiPlanStage.PreparingResult) }
@@ -183,7 +188,7 @@ internal class AiPlanController(
         mutable.update { it.copy(stage = AiPlanStage.PreparingResult) }
         val preview = withContext(Dispatchers.Default) {
             // A history-based draft cannot interpret typed constraints.
-            if (consideration == null) AiPlanRecommendation.preview(captured.data, answer, korean)
+            if (!todayOnly && consideration == null) AiPlanRecommendation.preview(captured.data, answer, korean)
             else AiPlanSimulation.build(captured.data, answer)
         }
         mutable.update { it.completed(preview, modelUsed, route.providerName) }
@@ -193,6 +198,7 @@ internal class AiPlanController(
         val preview = mutable.value.preview?.takeIf { it.changes.isNotEmpty() } ?: return
         start(AiPlanStage.Applying) {
             data.apply(preview, LocalDate.now(), ZoneId.systemDefault())
+            onCalendarChanged()
             draft.value = ""
             mutable.update { it.copy(stage = AiPlanStage.Applied, showingResult = false, recent = null, hasUndo = true) }
             refresh()
@@ -200,7 +206,8 @@ internal class AiPlanController(
     }
 
     fun undo() = start(AiPlanStage.Restoring) {
-        data.undo()
+        data.undo(LocalDate.now().takeIf { todayOnly })
+        onCalendarChanged()
         mutable.update { it.copy(stage = AiPlanStage.Restored, hasUndo = false, showingResult = false, recent = null) }
         refresh()
     }
@@ -235,7 +242,7 @@ internal class AiPlanController(
     fun reset() {
         action?.cancel()
         draft.value = ""
-        mutable.value = AiPlanViewState()
+        mutable.value = AiPlanViewState(window = current(1))
     }
 
     fun cancel() {

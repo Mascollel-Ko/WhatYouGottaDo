@@ -477,6 +477,45 @@ class AiPlanStoreTest {
         }
     }
 
+    @Test fun todayOnlyUsesLocalDateAndProtectsEveryStartedEntry() = runBlocking {
+        fixture { db, repository, _ ->
+            val store = repository.aiPlan
+            val date = today.plusDays(1)
+            val window = AiPlanWindow(date, zone, 1, todayOnly = true)
+            assertEquals(date, window.start)
+            assertEquals(date, window.end)
+            assertEquals(date, window.referenceEnd)
+            assertFalse(window.allows(today.toString()))
+            assertFalse(window.allows(date.plusDays(1).toString()))
+            val source = store.read(window)
+            val row = source.rows.first { it.entry.exerciseStableKey == squat }
+            val edit = command(source, row, AiPlanType.UPDATE_PRESCRIPTION, sets = List(4) {
+                AiPlanSet(6, null, 142.5, null, 105, ProgramLoadState.EXPLICIT_LOAD)
+            })
+            val proposal = preview(source, listOf(edit))
+            assertEquals(proposal.excluded.toString(), 1, proposal.changes.size)
+            val transfer = AiWorkoutTransfer.plan("""{"asOfLocalDate":"2026-12-07","applyWindow":["2026-12-07","2026-12-07"]}""")
+            val shifted = proposal.answer.copy(commands = listOf(edit.copy(date = "2000-01-03"), edit.copy(date = "2000-01-04")))
+            assertEquals(listOf(date.toString(), ""), transfer.axis.restore(shifted).commands.map { it.date })
+            assertEquals("", AiWorkoutTransfer.Axis(date).restore(shifted).commands.first().date)
+            assertTrue(preview(source, listOf(edit.copy(date = "2026-12-08"))).changes.isEmpty())
+            assertTrue(preview(source, listOf(command(source, row, AiPlanType.REMOVE_PLANNED_ITEM))).changes.isEmpty())
+            val future = db.workoutDao().entriesWithSets("2026-12-09")
+            store.apply(proposal, date, zone)
+            assertTrue(store.hasUndo(date))
+            assertFalse(store.hasUndo(today))
+            assertEquals(future, db.workoutDao().entriesWithSets("2026-12-09"))
+            store.undo(date)
+            val refreshed = store.read(window)
+            val waiting = preview(refreshed, listOf(edit))
+            assertEquals(1, waiting.changes.size)
+            db.workoutDao().updateSet(row.sets.first().copy(confirmed = true))
+            assertTrue(runCatching { store.apply(waiting, date, zone) }.exceptionOrNull() is AiPlanConflict)
+            assertTrue(preview(store.read(window), listOf(edit)).changes.isEmpty())
+            assertTrue(db.workoutDao().setsForEntry(row.entry.id).any { it.confirmed })
+        }
+    }
+
     @Test fun boundaryAndUntrustedWireValidation() {
         for (weeks in listOf(1, 2, 4)) {
             val window = AiPlanWindow(LocalDate.parse("2026-12-30"), zone, weeks)

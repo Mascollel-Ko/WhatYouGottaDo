@@ -88,7 +88,7 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
     ) {
         Card(Modifier.fillMaxWidth(.93f).fillMaxHeight(.92f).testTag("aiPlanDialog")) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.ai_plan_title), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(if (window.todayOnly) R.string.home_today_ai_title else R.string.ai_plan_title), style = MaterialTheme.typography.titleLarge)
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (!state.busy && state.stage != AiPlanStage.Consent) {
                         state.recent?.let { recent ->
@@ -99,28 +99,47 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
                             } else {
                                 OutlinedButton(onClick = controller::reopen,
                                     modifier = Modifier.fillMaxWidth().testTag("aiPlanResume")) {
-                                    Text(stringResource(R.string.ai_session_plan, recent.preview.data.window.weeks))
+                                    Text(if (window.todayOnly) stringResource(R.string.ai_session_review)
+                                    else stringResource(R.string.ai_session_plan, recent.preview.data.window.weeks))
                                 }
                             }
                         }
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (weeks in listOf(1, 2, 4)) {
-                            FilterChip(selected = window.weeks == weeks, onClick = { controller.select(weeks) }, enabled = !state.busy,
-                                label = { Text(stringResource(R.string.ai_plan_weeks, weeks)) })
+                    if (window.todayOnly) {
+                        Text(stringResource(R.string.home_today_ai_scope, window.today.toString()))
+                    } else {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (weeks in listOf(1, 2, 4)) {
+                                FilterChip(selected = window.weeks == weeks, onClick = { controller.select(weeks) }, enabled = !state.busy,
+                                    label = { Text(stringResource(R.string.ai_plan_weeks, weeks)) })
+                            }
+                        }
+                        Text(stringResource(R.string.ai_plan_focus, domainLabel(state.focus.savedDomain)),
+                            style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.ai_plan_edit_window))
+                        Text(stringResource(R.string.ai_plan_dates, window.start.toString(), window.end.toString()))
+                        if (window.end != window.referenceEnd) {
+                            Text(stringResource(R.string.ai_plan_reference_window, window.start.toString(), window.referenceEnd.toString()))
+                        }
+                        if (state.recommend == true && state.preview == null) {
+                            Text(stringResource(R.string.ai_plan_empty_hint))
                         }
                     }
-                    Text(stringResource(R.string.ai_plan_focus, domainLabel(state.focus.savedDomain)),
-                        style = MaterialTheme.typography.bodySmall)
-                    Text(stringResource(R.string.ai_plan_edit_window))
-                    Text(stringResource(R.string.ai_plan_dates, window.start.toString(), window.end.toString()))
-                    if (window.end != window.referenceEnd) {
-                        Text(stringResource(R.string.ai_plan_reference_window, window.start.toString(), window.referenceEnd.toString()))
-                    }
-                    if (state.recommend == true && state.preview == null) {
-                        Text(stringResource(R.string.ai_plan_empty_hint))
-                    }
                     if (state.preview == null && !state.busy) {
+                        if (window.todayOnly && state.stage != AiPlanStage.Consent) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                for (option in listOf(R.string.home_today_short, R.string.home_today_easy, R.string.home_today_fewer)) {
+                                    val label = stringResource(option)
+                                    val lines = consideration.lines()
+                                    val selected = label in lines
+                                    val next = if (selected) lines.filterNot { it == label }.joinToString("\n")
+                                        else if (consideration.isBlank()) label else consideration + "\n" + label
+                                    FilterChip(selected = selected,
+                                        enabled = next.length <= AiRequestConsideration.MAX_LENGTH,
+                                        onClick = { controller.editConsideration(next) }, label = { Text(label) })
+                                }
+                            }
+                        }
                         AiRequestConsiderationField(consideration, controller::editConsideration, true,
                             Modifier.testTag("aiPlanConsideration"))
                     }
@@ -138,7 +157,8 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
                             val checks = rememberWorkoutConsent(selection)
                             if (selection == null) Text(stringResource(R.string.ai_plan_consent))
                             else {
-                                AiWorkoutConsentDetails(selection, R.string.ai_model_plan_consent) { openWeb(context, it) }
+                                AiWorkoutConsentDetails(selection, if (window.todayOnly) R.string.home_today_consent
+                                else R.string.ai_model_plan_consent) { openWeb(context, it) }
                                 AiWorkoutConsentChecks(checks)
                             }
                             Button(
@@ -204,7 +224,7 @@ internal fun AiPlanDialog(controller: AiPlanController, account: AiCoachControll
                     state.preview == null) {
                     Button(onClick = { focusManager.clearFocus(); controller.request(korean) }, enabled = !auth.busy &&
                         service.ready && (state.stage != AiPlanStage.Connect || auth.connected || service.choice.chat), modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(if (state.recommend == true) R.string.ai_plan_recommend else R.string.ai_plan_evaluate))
+                        Text(stringResource(if (window.todayOnly) R.string.home_today_propose else if (state.recommend == true) R.string.ai_plan_recommend else R.string.ai_plan_evaluate))
                     }
                 }
                 TextButton(onClick = close, enabled = !committing, modifier = Modifier.fillMaxWidth()) {
@@ -244,7 +264,7 @@ private fun AiPlanResult(preview: AiPlanPreview) {
     if (preview.answer.fromRecentHistory) Text(stringResource(R.string.ai_plan_recommend_history))
     AiPlanCalendarComparison(preview)
     var showTotals by rememberSaveable(preview.requestId) { mutableStateOf(false) }
-    if (preview.rows.isNotEmpty() || preview.changes.isNotEmpty()) {
+    if (!preview.data.window.todayOnly && (preview.rows.isNotEmpty() || preview.changes.isNotEmpty())) {
         TextButton(onClick = { showTotals = !showTotals }) {
             Text(stringResource(if (showTotals) R.string.ai_plan_hide_totals else R.string.ai_plan_show_totals))
         }
