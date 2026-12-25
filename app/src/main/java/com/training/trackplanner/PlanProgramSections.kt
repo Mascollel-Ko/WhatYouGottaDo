@@ -1,5 +1,22 @@
 package com.training.trackplanner
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +32,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text as MaterialText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -56,7 +72,7 @@ internal fun ProgramDaySummaryExerciseCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -170,6 +186,7 @@ private fun Double?.plannedRpeSuffix(): String = plannedRpeLabel(this)?.let { " 
 
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 internal fun ProgramCard(
     program: TrainingProgram,
     onClick: () -> Unit,
@@ -180,63 +197,61 @@ internal fun ProgramCard(
     applyModifier: Modifier = Modifier
 ) {
     val displayName = localizedProgramName(program)
+    var menu by remember(program.id) { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = displayName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(
+                Modifier.weight(1f).clickable(onClick = onClick).padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                MaterialText(displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("${program.durationDays}일 프로그램", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (program.weeklyTrainingDays > 0) {
+                        Text("${program.weeklyTrainingDays}일/주", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Box {
+                IconButton(onClick = { menu = true }, modifier = Modifier.testTag("programActions-${program.id}")) {
+                    Icon(Icons.Outlined.MoreVert, stringResource(R.string.ui_program_actions))
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("수정") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+                        onClick = { menu = false; onEdit() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.community_publish)) },
+                        leadingIcon = { Icon(Icons.Outlined.Share, null) },
+                        onClick = { menu = false; onShare() }
+                    )
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text("삭제", color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                        onClick = { menu = false; onDelete() }
                     )
                 }
-                Button(modifier = applyModifier, onClick = onApply) {
-                    Text("적용")
-                }
             }
-            Text(
-                text = "${program.durationDays}일 프로그램",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (program.weeklyTrainingDays > 0) {
-                Text(
-                    text = "${program.weeklyTrainingDays}일/주",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OutlinedButton(onClick = onClick, modifier = Modifier.weight(1f),
+                shape = MaterialTheme.shapes.small) {
+                Text("열기")
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    modifier = Modifier.weight(1f),
-                    onClick = onClick
-                ) {
-                    Text("열기")
-                }
-                OutlinedButton(
-                    modifier = Modifier.weight(1f),
-                    onClick = onEdit
-                ) {
-                    Text("수정")
-                }
-                OutlinedButton(
-                    modifier = Modifier.weight(1f),
-                    onClick = onDelete
-                ) {
-                    Text("삭제")
-                }
-            }
-            TextButton(onClick = onShare, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.community_publish))
+            Button(modifier = applyModifier.weight(1f), shape = MaterialTheme.shapes.small, onClick = onApply) {
+                Text("적용")
             }
         }
     }

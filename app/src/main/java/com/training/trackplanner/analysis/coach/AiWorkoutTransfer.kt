@@ -72,7 +72,10 @@ and bodyweight-derived indices. Use observed training load and RPE and leave tho
 
     fun plan(json: String): Request {
         val root = jsonObject(json) ?: rejected()
-        val axis = Axis(root.text("asOfLocalDate")?.let(::insightDate) ?: rejected())
+        val cutoff = root.text("asOfLocalDate")?.let(::insightDate) ?: rejected()
+        val bounds = root.array("applyWindow")
+        val todayOnly = bounds != null && bounds.size() == 2 && bounds.all { it.asString == cutoff.toString() }
+        val axis = Axis(cutoff, todayOnly = todayOnly)
         retain(root, planFields)
         root.obj("history")?.let { root.add("history", history(it)) }
         root.addProperty("transferProfile", VERSION)
@@ -168,7 +171,7 @@ and bodyweight-derived indices. Use observed training load and RPE and leave tho
 
     data class Request(val json: String, val axis: Axis)
 
-    class Axis(private val localCutoff: LocalDate, private val commandDays: Long = 28) {
+    class Axis(private val localCutoff: LocalDate, private val commandDays: Long = 28, private val todayOnly: Boolean = false) {
         private val publicCutoff = LocalDate.of(2000, 1, 3).plusDays(localCutoff.dayOfWeek.value.toLong() - 1)
         private val delta = ChronoUnit.DAYS.between(localCutoff, publicCutoff)
         private val isoDate = Regex("""\b\d{4}-\d{2}-\d{2}\b""")
@@ -228,7 +231,7 @@ and bodyweight-derived indices. Use observed training load and RPE and leave tho
 
         // Keep invalid commands invalid for the existing plan simulation to exclude and report.
         private fun commandDate(value: String): String =
-            value.let(::insightDate)?.takeIf { it > publicCutoff && it <= publicCutoff.plusDays(commandDays) }
+            value.let(::insightDate)?.takeIf { if (todayOnly) it == publicCutoff else it > publicCutoff && it <= publicCutoff.plusDays(commandDays) }
                 ?.minusDays(delta)?.toString().orEmpty()
 
         private fun restoreText(text: String): String = displayedDate.replace(text) { match ->

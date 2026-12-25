@@ -27,6 +27,7 @@ internal fun AiWorkoutConsentDetails(selection: AiModelSelection, purpose: Int, 
         Text(stringResource(when (purpose) {
             R.string.ai_program_consent -> R.string.ai_gpt_program
             R.string.ai_model_plan_consent -> R.string.ai_gpt_plan
+            R.string.home_today_consent -> R.string.home_today_gpt_consent
             else -> R.string.ai_gpt_coach
         }))
         Text(stringResource(R.string.ai_workout_transfer_contents))

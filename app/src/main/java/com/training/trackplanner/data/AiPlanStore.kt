@@ -216,9 +216,13 @@ internal class AiPlanStore(
         }
     }
 
-    suspend fun hasUndo(): Boolean = withContext(Dispatchers.IO) {
+    private fun AiPlanJournal.matchesDay(day: LocalDate?) =
+        day == null || (before + after).all { it.entry.date == day.toString() }
+
+    suspend fun hasUndo(day: LocalDate? = null): Boolean = withContext(Dispatchers.IO) {
         db.withTransaction {
             val journal = latest()?.second ?: return@withTransaction false
+            if (!journal.matchesDay(day)) return@withTransaction false
             try {
                 verifyUndo(journal)
                 true
@@ -228,8 +232,9 @@ internal class AiPlanStore(
         }
     }
 
-    suspend fun undo() = withContext(Dispatchers.IO) {
+    suspend fun undo(day: LocalDate? = null) = withContext(Dispatchers.IO) {
         val (key, visible) = latest() ?: throw AiPlanConflict()
+        if (!visible.matchesDay(day)) throw AiPlanConflict()
         val dates = (visible.before + visible.after).map { it.entry.date }
         db.withCloudRevision(CloudMutationScope.aiPlan(dates)) {
             val (currentKey, journal) = latest() ?: throw AiPlanConflict()

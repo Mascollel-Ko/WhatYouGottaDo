@@ -1,5 +1,11 @@
 package com.training.trackplanner
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -7,7 +13,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,6 +50,7 @@ import com.training.trackplanner.data.ProgramLoadState
 
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 internal fun WorkoutSetRow(
     entry: WorkoutEntry,
     set: WorkoutSet,
@@ -63,6 +69,7 @@ internal fun WorkoutSetRow(
     var weightText by rememberSaveable(set.id, set.loadState) {
         mutableStateOf(if (set.loadState == ProgramLoadState.USER_CALIBRATION_REQUIRED) "" else formatDecimal(set.weightKg))
     }
+    val fieldScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val isDualLoad = entry.exerciseStableKey == "split_stance_contralateral_cable_row_dumbbell_press"
     var secondaryWeightText by rememberSaveable(set.id) { mutableStateOf(set.secondaryWeightKg?.let(::formatDecimal).orEmpty()) }
     var secondaryWeightFocused by rememberSaveable(set.id) { mutableStateOf(false) }
@@ -167,16 +174,16 @@ internal fun WorkoutSetRow(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(6.dp),
-            color = MaterialTheme.colorScheme.primaryContainer
+            color = MaterialTheme.colorScheme.secondaryContainer
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Checkbox(
                         modifier = Modifier.size(36.dp),
@@ -184,6 +191,7 @@ internal fun WorkoutSetRow(
                         onCheckedChange = { checked -> onUpdateSet(set.copy(confirmed = checked).edit(CONFIRMATION)) }
                     )
                     Text(
+                        modifier = Modifier.align(Alignment.CenterVertically),
                         text = "${set.setIndex}",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold
@@ -242,7 +250,7 @@ internal fun WorkoutSetRow(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(6.dp),
         color = if (set.confirmed) {
-            MaterialTheme.colorScheme.primaryContainer
+            MaterialTheme.colorScheme.secondaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceVariant
         }
@@ -251,19 +259,19 @@ internal fun WorkoutSetRow(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    modifier = Modifier.width(24.dp),
+                    modifier = Modifier.widthIn(min = 20.dp).align(Alignment.CenterVertically),
                     text = set.setIndex.toString(),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold
                 )
                 CompactNumberField(
-                    modifier = Modifier.width(50.dp),
+                    modifier = Modifier.width(50.dp * fieldScale),
                     value = repsText,
                     suffix = "회",
                     keyboardType = KeyboardType.Number,
@@ -285,7 +293,7 @@ internal fun WorkoutSetRow(
                     }
                 )
                 if (showWeight) {
-                    Column(modifier = Modifier.width(68.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(modifier = Modifier.width(68.dp * fieldScale), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     CompactNumberField(
                         modifier = Modifier.fillMaxWidth(),
                         value = weightText,
@@ -335,7 +343,7 @@ internal fun WorkoutSetRow(
                     }
                 } else if (isSportDurationInput) {
                     CompactNumberField(
-                        modifier = Modifier.width(62.dp),
+                        modifier = Modifier.width(62.dp * fieldScale),
                         value = sportHoursText,
                         suffix = stringResource(R.string.sleep_hours_unit),
                         keyboardType = KeyboardType.Number,
@@ -351,7 +359,7 @@ internal fun WorkoutSetRow(
                         }
                     )
                     CompactNumberField(
-                        modifier = Modifier.width(56.dp),
+                        modifier = Modifier.width(56.dp * fieldScale),
                         value = sportMinutesText,
                         suffix = "분",
                         keyboardType = KeyboardType.Number,
@@ -368,7 +376,7 @@ internal fun WorkoutSetRow(
                     )
                 } else {
                     CompactNumberField(
-                        modifier = Modifier.width(56.dp),
+                        modifier = Modifier.width(56.dp * fieldScale),
                         value = secondsText,
                         suffix = "초",
                         keyboardType = KeyboardType.Number,
@@ -391,15 +399,11 @@ internal fun WorkoutSetRow(
                     )
                 }
                 CompactChip(
-                    modifier = Modifier.width(58.dp),
+                    modifier = Modifier.widthIn(min = 58.dp),
                     text = set.rpe?.let { "RPE${formatRpe(it)}" } ?: "RPE-",
                     onClick = { showRpeDialog = true }
                 )
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.End
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         modifier = Modifier.size(40.dp),
                         checked = set.confirmed,
@@ -424,10 +428,10 @@ internal fun WorkoutSetRow(
                 }
             }
             if (isDualLoad && showWeight) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     androidx.compose.material3.Text("케이블 로우 ${formatWeight(set.weightKg)}kg / 덤벨 프레스", style = MaterialTheme.typography.labelSmall)
                     CompactNumberField(
-                        modifier = Modifier.width(76.dp),
+                        modifier = Modifier.width(76.dp * fieldScale),
                         value = secondaryWeightText,
                         suffix = "kg",
                         keyboardType = KeyboardType.Decimal,
@@ -457,14 +461,14 @@ internal fun WorkoutSetRow(
                     color = MaterialTheme.colorScheme.error
                 )
             }
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (showWeight) {
                     CompactNumberField(
-                        modifier = Modifier.width(56.dp),
+                        modifier = Modifier.width(56.dp * fieldScale),
                         value = secondsText,
                         suffix = "초",
                         keyboardType = KeyboardType.Number,
@@ -572,7 +576,8 @@ private fun CompactNumberField(
 ) {
     var wasFocused by remember { mutableStateOf(false) }
     Surface(
-        modifier = modifier.height(38.dp),
+        modifier = modifier.heightIn(min = 42.dp),
+        border = BorderStroke(1.dp, if (wasFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
         shape = RoundedCornerShape(6.dp),
         color = MaterialTheme.colorScheme.surface
     ) {
@@ -614,10 +619,10 @@ private fun CompactChip(
 ) {
     Surface(
         modifier = modifier
-            .height(32.dp)
+            .heightIn(min = 42.dp)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(6.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer
+        color = MaterialTheme.colorScheme.surface
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp),
@@ -626,7 +631,7 @@ private fun CompactChip(
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
     }

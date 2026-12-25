@@ -1,5 +1,12 @@
 package com.training.trackplanner
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.DragIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -59,7 +66,7 @@ import com.training.trackplanner.localization.localizedExerciseName
 
 
 @Composable
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 internal fun WorkoutEntryCard(
     selectedDate: String,
     entryWithSets: WorkoutEntryWithSets,
@@ -99,7 +106,7 @@ internal fun WorkoutEntryCard(
         targetValue = if (highlighted || dragging) {
             MaterialTheme.colorScheme.secondaryContainer
         } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
+            MaterialTheme.colorScheme.surface
         },
         animationSpec = tween(durationMillis = 300),
         label = "record-search-highlight"
@@ -133,7 +140,7 @@ internal fun WorkoutEntryCard(
     if (showDeleteEntryDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteEntryDialog = false },
-            title = { Text("운동 삭제") },
+            title = { Text("운동 삭제", color = MaterialTheme.colorScheme.error) },
             text = {
                 Text(
                     stringResource(
@@ -181,19 +188,21 @@ internal fun WorkoutEntryCard(
                         onOverviewTargetPositioned(coordinates.boundsInRoot())
                     },
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
+                Row(
                     modifier = Modifier
                         .weight(1f)
                         .semantics { contentDescription = "길게 눌러 운동 순서 변경" }
-                        .then(headerDragModifier)
+                        .then(headerDragModifier),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Icon(Icons.Outlined.DragIndicator, null, tint = MaterialTheme.colorScheme.outline)
                     MaterialText(
                         text = exerciseDisplayName,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 2
+                        modifier = Modifier.padding(start = 4.dp)
                     )
                 }
                 TextButton(
@@ -208,26 +217,23 @@ internal fun WorkoutEntryCard(
                         }
                     }
                 ) {
-                    Text("운동 삭제")
+                    Text("운동 삭제", color = MaterialTheme.colorScheme.error)
                 }
             }
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (exercise != null) {
-                    TextButton(
-                        modifier = Modifier.defaultMinSize(minWidth = 0.dp),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                        onClick = { showExerciseInfo = true }
-                    ) {
-                        Text("i")
+                    IconButton(onClick = { showExerciseInfo = true }) {
+                        Icon(Icons.Outlined.Info, stringResource(R.string.exercise_info_content_description, exerciseDisplayName),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                TextButton(
+                OutlinedButton(
                     modifier = Modifier.defaultMinSize(minWidth = 0.dp),
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
                     onClick = onAddSet
                 ) {
                     Text("세트+")

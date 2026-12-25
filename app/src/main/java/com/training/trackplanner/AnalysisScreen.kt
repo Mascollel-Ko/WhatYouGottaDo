@@ -47,11 +47,12 @@ internal fun AnalysisScreen(viewModel: TrainingViewModel) {
         item {
             ScreenHeader(
                 title = destination?.title ?: "분석",
+                compact = destination == null,
                 body = destination?.body ?: "필요한 분석 화면으로 들어가 훈련 지표를 확인합니다."
             )
         }
         if (destination == null) {
-            item { AiCoachEntry(viewModel.aiCoach, viewModel.aiModels, viewModel.aiPlan) }
+            item { AiCoachEntry(viewModel.aiCoach, viewModel.aiModels, viewModel.aiPlan, compact = true) }
             item {
                 AnalysisHubContent(
                     stats = stats,

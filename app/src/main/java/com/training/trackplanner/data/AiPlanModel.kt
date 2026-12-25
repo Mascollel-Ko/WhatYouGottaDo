@@ -6,24 +6,26 @@ import java.time.ZoneId
 
 internal data class AiPlanWindow(
     val today: LocalDate, val zone: ZoneId, val weeks: Int,
-    val draftStart: LocalDate? = null, val draftDays: Int? = null
+    val draftStart: LocalDate? = null, val draftDays: Int? = null,
+    val todayOnly: Boolean = false
 ) {
     init {
+        if (todayOnly) require(weeks == 1 && draftDays == null && draftStart == null)
         if (draftDays == null) require(weeks in setOf(1, 2, 4) && draftStart == null)
         else require(draftDays in 1..189 && weeks == (draftDays + 6) / 7 &&
             draftStart != null && draftStart > today)
     }
     val isProgramDraft get() = draftDays != null
-    val start: LocalDate get() = draftStart ?: today.plusDays(1)
-    val end: LocalDate get() = start.plusDays((draftDays ?: weeks * 7).toLong() - 1)
-    val referenceDays: Int get() = draftDays ?: 28
+    val start: LocalDate get() = if (todayOnly) today else draftStart ?: today.plusDays(1)
+    val end: LocalDate get() = if (todayOnly) today else start.plusDays((draftDays ?: weeks * 7).toLong() - 1)
+    val referenceDays: Int get() = if (todayOnly) 1 else draftDays ?: 28
     val referenceEnd: LocalDate get() = start.plusDays(referenceDays.toLong() - 1)
     fun allows(date: String): Boolean = runCatching { LocalDate.parse(date) in start..end }.getOrDefault(false)
 
     companion object {
-        fun current(weeks: Int): AiPlanWindow {
+        fun current(weeks: Int, todayOnly: Boolean = false): AiPlanWindow {
             val zone = ZoneId.systemDefault()
-            return AiPlanWindow(LocalDate.now(zone), zone, weeks)
+            return AiPlanWindow(LocalDate.now(zone), zone, weeks, todayOnly = todayOnly)
         }
     }
 }
@@ -259,6 +261,14 @@ internal object AiPlanSimulation {
         val kind = command.type
         check(data.window.allows(command.date) && (command.toDate?.let(data.window::allows) ?: true), AiPlanIssue.RANGE)
         val before = target?.let(draft::get)
+        if (data.window.todayOnly) {
+            // A day with existing entries is never rebuilt. Locked and mixed entries stay intact.
+            if (original.isEmpty()) check(kind == AiPlanType.ADD_EXERCISE, AiPlanIssue.IDENTITY)
+            else {
+                check(kind == AiPlanType.UPDATE_PRESCRIPTION, AiPlanIssue.IDENTITY)
+                check(before != null && !before.protected && before.sets.isNotEmpty(), AiPlanIssue.PROTECTED)
+            }
+        }
         if (data.needsRecommendation) {
             check(kind == AiPlanType.ADD_EXERCISE, AiPlanIssue.IDENTITY)
             check(original.values.none { it.entry.date == command.date }, AiPlanIssue.PROTECTED)

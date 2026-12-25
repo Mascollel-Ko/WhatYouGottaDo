@@ -1,5 +1,12 @@
 package com.training.trackplanner.analysis.coach
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.heightIn
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
@@ -71,7 +78,8 @@ import java.time.format.FormatStyle
 
 @Composable
 internal fun AiCoachEntry(
-    controller: AiCoachController, models: AiModelController? = null, plan: AiPlanController? = null
+    controller: AiCoachController, models: AiModelController? = null, plan: AiPlanController? = null,
+    compact: Boolean = false
 ) {
     var planning by rememberSaveable { mutableStateOf<AiCoachScope?>(null) }
     val state by controller.state.collectAsState()
@@ -87,26 +95,60 @@ internal fun AiCoachEntry(
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    AiCoachCard(state, { focusManager.clearFocus(); controller.request(korean) }, controller::select, controller::disconnect,
-        controller::withdrawConsent, controller::deleteResult, { openWeb(context, "https://openrouter.ai/settings/keys") },
-        controller::cancel, controller::resultDisplayed,
-        usingChatGpt = service.choice.chat, serviceReady = service.ready,
-        modelPicker = {
-            if (planning == null) AiServicePicker(controller.services, !state.busy &&
-                state.stage != AiCoachStage.ConsentRequired, state.error, controller::withdrawConsent)
-            if (!service.choice.chat && !service.busy && models != null) AiModelPicker(models, state.connected, !state.busy,
-                selectionRequired = state.stage == AiCoachStage.ModelSelectionRequired,
-                onDismissRequired = controller::cancel, onSelectRequired = { controller.request(korean) })
-        },
-        onReconnect = { controller.connect(korean) { openWeb(context, it) } },
-        considerationField = {
-            AiRequestConsiderationField(consideration, controller::editConsideration, !state.busy,
-                Modifier.testTag("aiCoachConsideration"))
-        },
-        onOpenPlan = plan?.let { planner -> { scope ->
-            planner.open(scope)
-            planning = scope
-        } })
+    var expanded by rememberSaveable { mutableStateOf(!compact) }
+    // Keep the lifecycle observer and consent dialogs mounted. Never fold an active request.
+    val canFold = (state.stage == AiCoachStage.Idle || state.stage == AiCoachStage.Completed ||
+        state.stage == AiCoachStage.Cancelled) && !state.busy && !service.busy && planning == null
+    LaunchedEffect(state.stage) {
+        if (state.stage != AiCoachStage.Idle) expanded = true
+    }
+    if (compact && canFold && !expanded) {
+        Surface(
+            onClick = { expanded = true },
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            modifier = Modifier.fillMaxWidth().testTag("openAiCoach")
+        ) {
+            Row(
+                Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(Icons.Outlined.AutoAwesome, null)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.ai_coach_title), style = MaterialTheme.typography.titleMedium)
+                    val result = state.result
+                    Text(
+                        if (result == null) stringResource(R.string.ai_coach_body)
+                        else stringResource(R.string.ai_coach_based_on, result.cutoff),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Icon(Icons.Outlined.ExpandMore, null)
+            }
+        }
+    } else {
+        AiCoachCard(state, { focusManager.clearFocus(); controller.request(korean) }, controller::select, controller::disconnect,
+            controller::withdrawConsent, controller::deleteResult, { openWeb(context, "https://openrouter.ai/settings/keys") },
+            controller::cancel, controller::resultDisplayed,
+            usingChatGpt = service.choice.chat, serviceReady = service.ready,
+            onCollapse = if (compact && canFold) ({ expanded = false }) else null,
+            modelPicker = {
+                if (planning == null) AiServicePicker(controller.services, !state.busy &&
+                    state.stage != AiCoachStage.ConsentRequired, state.error, controller::withdrawConsent)
+                if (!service.choice.chat && !service.busy && models != null) AiModelPicker(models, state.connected, !state.busy,
+                    selectionRequired = state.stage == AiCoachStage.ModelSelectionRequired,
+                    onDismissRequired = controller::cancel, onSelectRequired = { controller.request(korean) })
+            },
+            onReconnect = { controller.connect(korean) { openWeb(context, it) } },
+            considerationField = {
+                AiRequestConsiderationField(consideration, controller::editConsideration, !state.busy,
+                    Modifier.testTag("aiCoachConsideration"))
+            },
+            onOpenPlan = plan?.let { planner -> { scope ->
+                planner.open(scope)
+                planning = scope
+            } })
+    }
     val focus = planning
     if (plan != null && focus != null) {
         LaunchedEffect(plan, focus) {
@@ -204,7 +246,8 @@ internal fun AiCoachCard(
     onReconnect: (() -> Unit)? = null,
     considerationField: (@Composable () -> Unit)? = null,
     onOpenPlan: ((AiCoachScope) -> Unit)? = null,
-    usingChatGpt: Boolean = false, serviceReady: Boolean = true
+    usingChatGpt: Boolean = false, serviceReady: Boolean = true,
+    onCollapse: (() -> Unit)? = null
 ) {
     var chooseDomain by rememberSaveable { mutableStateOf(false) }
     var accountOptions by rememberSaveable { mutableStateOf(false) }
@@ -214,7 +257,15 @@ internal fun AiCoachCard(
     val context = LocalContext.current
     OutlinedCard(Modifier.fillMaxWidth().testTag("aiCoachCard")) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.ai_coach_title), style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.ai_coach_title), Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleLarge)
+                if (onCollapse != null) {
+                    androidx.compose.material3.IconButton(onClick = onCollapse) {
+                        Icon(Icons.Outlined.ExpandLess, stringResource(R.string.ai_coach_close))
+                    }
+                }
+            }
             if (state.result == null) Text(stringResource(R.string.ai_coach_body))
             state.result?.let { result ->
                 LaunchedEffect(result, state.stage) {
@@ -276,7 +327,8 @@ internal fun AiCoachCard(
             considerationField?.invoke()
             Button(
                 onClick = onRequest, enabled = state.ready && !state.busy && serviceReady,
-                modifier = Modifier.fillMaxWidth().testTag("aiCoachRequest")
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("aiCoachRequest")
             ) { Text(stringResource(R.string.ai_coach_request), textAlign = TextAlign.Center) }
             if (state.result == null && onOpenPlan != null) {
                 AiCoachPlanButton(state.scope, state.ready && !state.busy, onOpenPlan)

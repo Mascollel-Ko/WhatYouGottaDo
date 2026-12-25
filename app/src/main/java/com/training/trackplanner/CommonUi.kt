@@ -1,5 +1,12 @@
 package com.training.trackplanner
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -125,19 +132,53 @@ internal fun SummaryMetric(
 }
 
 @Composable
-internal fun ScreenHeader(title: String, body: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = body,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+internal fun ScreenHeader(
+    title: String,
+    body: String,
+    compact: Boolean = false,
+    summary: String? = null
+) {
+    var expanded by rememberSaveable(title) { mutableStateOf(false) }
+    val summaryBelow = LocalDensity.current.fontScale > 1.2f ||
+        LocalConfiguration.current.locales[0].language == "en"
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = title,
+                modifier = Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.headlineMedium
+            )
+            if (summary != null && !summaryBelow) {
+                Text(summary,
+                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            }
+            if (compact && body.isNotBlank()) {
+                val status = stringResource(if (expanded) R.string.ui_hide_help else R.string.ui_show_help)
+                IconButton(
+                    onClick = { expanded = !expanded },
+                    modifier = Modifier.testTag("screenHelp")
+                ) {
+                    Icon(Icons.Outlined.Info, contentDescription = status,
+                        tint = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        if (summary != null && summaryBelow) {
+            Text(summary, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
+        if (body.isNotBlank() && (!compact || expanded)) {
+            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
+}
+
+@Composable
+internal fun SearchResultCount(visible: Int, total: Int) {
+    Text(
+        text = stringResource(R.string.ui_result_count, visible, total),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @Composable
@@ -166,8 +207,8 @@ internal fun QuietChoiceChip(
         colors = FilterChipDefaults.filterChipColors(
             containerColor = MaterialTheme.colorScheme.surface,
             labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            selectedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-            selectedLabelColor = MaterialTheme.colorScheme.onSurface
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
         )
     )
 }
@@ -293,7 +334,7 @@ internal fun ExercisePickerDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)) {
         Surface(bounds.fillMaxSize().testTag("exercise-picker-dialog")) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(12.dp)) {
-                MaterialText("운동 선택", style = MaterialTheme.typography.titleLarge)
+                Text("운동 선택", style = MaterialTheme.typography.titleLarge)
                 LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("exercise-picker-results"),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item(key = "search-controls") {
@@ -310,9 +351,8 @@ internal fun ExercisePickerDialog(
                             onSelectedChange = { advanced = it })
                     }
                     item(key = "search-count") {
-                        MaterialText("검색 결과 ${filtered.size}개 / ${searched.size}개",
-                            style = MaterialTheme.typography.labelSmall)
-                        if (filtered.isEmpty()) MaterialText("조건에 맞는 운동이 없습니다.")
+                        SearchResultCount(filtered.size, searched.size)
+                        if (filtered.isEmpty()) InfoCard(stringResource(R.string.ui_no_exercises))
                     }
                     items(filtered, key = Exercise::stableKey) { exercise ->
                         ExerciseListItem(exercise = exercise, selected = false, onClick = { onSelect(exercise) })
@@ -388,8 +428,9 @@ internal fun ExerciseListItem(
                 )
             }
             if (onInfo != null) {
-                TextButton(onClick = onInfo) {
-                    Text("i")
+                IconButton(onClick = onInfo) {
+                    Icon(Icons.Outlined.Info, stringResource(R.string.exercise_info_content_description, displayName),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -800,7 +841,7 @@ internal fun MetricCard(label: String, value: String) {
 
 internal fun screenPadding() = PaddingValues(
     start = 20.dp,
-    top = 20.dp,
+    top = 12.dp,
     end = 20.dp,
     bottom = 32.dp
 )

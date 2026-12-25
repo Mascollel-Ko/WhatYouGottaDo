@@ -1,0 +1,9 @@
+<resources>
+    <string name="ui_show_help">Show help</string>
+    <string name="ui_hide_help">Hide help</string>
+    <string name="ui_result_count">Results %1$d / %2$d</string>
+    <string name="ui_no_exercises">No exercises match your filters.</string>
+    <string name="ui_program_actions">Manage program</string>
+    <string name="ui_choose_language">Choose language</string>
+    <string name="ui_reset_search">Reset search and filters</string>
+</resources>
