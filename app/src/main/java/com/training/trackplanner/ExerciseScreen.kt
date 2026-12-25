@@ -1,5 +1,7 @@
 package com.training.trackplanner
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Icon
@@ -344,6 +346,8 @@ internal fun ExerciseCategoryFilterControls(
                 onClick = { onSelect(category) },
                 label = {
                     Text(
+                        modifier = Modifier.widthIn(min = 40.dp),
+                        textAlign = TextAlign.Center,
                         text = if (category == "전체") category else {
                             translator.translate("exercise.category", category).orEmpty()
                         },

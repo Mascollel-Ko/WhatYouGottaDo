@@ -215,16 +215,16 @@ internal fun HomeScreen(
         }
         if (!showProgramTutorial) item { shortcuts() }
         item {
-            HomeDailyCheckInCard(
-                checkIn = todayCheckIn,
-                onSave = viewModel::saveDailyCheckIn
-            )
-        }
-        item {
             if (summary.fatigueScore != null) TodaySummaryCard(summary)
         }
         item {
             CommunityEntryCard(onClick = onOpenCommunity)
+        }
+        item {
+            HomeDailyCheckInCard(
+                checkIn = todayCheckIn,
+                onSave = viewModel::saveDailyCheckIn
+            )
         }
         item {
             RecordManagementCard(

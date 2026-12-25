@@ -92,7 +92,6 @@ private val AppTypography = BaseTypography.copy(
     ),
     titleMedium = BaseTypography.titleMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
     titleSmall = BaseTypography.titleSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
-    labelLarge = BaseTypography.labelLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
     bodyMedium = BaseTypography.bodyMedium.copy(letterSpacing = 0.sp, lineHeight = 21.sp),
     bodySmall = BaseTypography.bodySmall.copy(letterSpacing = 0.sp, lineHeight = 18.sp)
 )
