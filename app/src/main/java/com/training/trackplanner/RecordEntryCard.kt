@@ -1,5 +1,7 @@
 package com.training.trackplanner
 
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.material.icons.Icons
@@ -77,6 +79,7 @@ internal fun WorkoutEntryCard(
     headerDragModifier: Modifier = Modifier,
     dragging: Boolean = false,
     targetSetId: Long? = null,
+    nextSetId: Long? = null,
     targetNavigationRequestId: Long = 0,
     restTimerSessionController: RestTimerSessionController,
     timerState: RestTimerState,
@@ -94,7 +97,8 @@ internal fun WorkoutEntryCard(
     val sets = remember(entryWithSets.sets) { entryWithSets.sets.sortedBy { it.setIndex } }
     val showWeight = shouldShowWeight(entry)
     val isSportDurationInput = shouldUseSportDurationInput(entry, exercise, showWeight)
-    val hasConfirmedSet = sets.any { set -> set.confirmed }
+    val confirmedCount = sets.count { it.confirmed }
+    val hasConfirmedSet = confirmedCount > 0
     var showBulkEditDialog by rememberSaveable(entry.id) { mutableStateOf(false) }
     var showDetails by rememberSaveable(entry.id) { mutableStateOf(false) }
     var showDeleteEntryDialog by rememberSaveable(entry.id) { mutableStateOf(false) }
@@ -173,7 +177,7 @@ internal fun WorkoutEntryCard(
             .fillMaxWidth()
             .then(cardModifier)
             .testTag(if (highlighted) "record-entry-highlighted-${entry.id}" else "record-entry-${entry.id}"),
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = cardColor),
         elevation = CardDefaults.cardElevation(defaultElevation = if (dragging) 6.dp else 0.dp)
     ) {
@@ -205,9 +209,15 @@ internal fun WorkoutEntryCard(
                         modifier = Modifier.padding(start = 4.dp)
                     )
                 }
-                TextButton(
-                    modifier = Modifier.defaultMinSize(minWidth = 0.dp),
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                if (sets.isNotEmpty()) {
+                    Text(
+                        "$confirmedCount / ${sets.size}",
+                        color = if (confirmedCount == sets.size) MaterialTheme.colorScheme.secondary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+                IconButton(
                     onClick = {
                         if (hasConfirmedSet) {
                             showDeleteEntryDialog = true
@@ -217,7 +227,10 @@ internal fun WorkoutEntryCard(
                         }
                     }
                 ) {
-                    Text("운동 삭제", color = MaterialTheme.colorScheme.error)
+                    Icon(
+                        Icons.Outlined.DeleteOutline, stringResource(R.string.log_delete_exercise),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
             FlowRow(
@@ -289,6 +302,12 @@ internal fun WorkoutEntryCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(
+                            if (set.id == nextSetId && !set.confirmed) {
+                                Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))
+                                    .testTag("next-record-set")
+                            } else Modifier
+                        )
                         .then(
                             if (set.id == targetSetId) {
                                 Modifier.bringIntoViewRequester(targetSetRequester)

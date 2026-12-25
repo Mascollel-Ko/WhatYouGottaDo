@@ -148,6 +148,7 @@ internal fun TrainingTrackPlannerApp(
     var recordTargetRequestId by remember { mutableStateOf(0L) }
     var dismissedTimerIdentity by rememberSaveable { mutableStateOf<String?>(null) }
     var addOnRecordOpen by remember { mutableStateOf(false) }
+    var resumeOnRecordOpen by remember { mutableStateOf(false) }
     var timerAddExerciseAvailable by remember { mutableStateOf(false) }
     var timerAddExerciseRequest by rememberSaveable { mutableStateOf(0) }
     var onboardingStep by rememberSaveable { mutableStateOf<OnboardingStep?>(null) }
@@ -290,6 +291,7 @@ internal fun TrainingTrackPlannerApp(
                             onOpenToday = { addExercise ->
                                 recordTarget = null
                                 addOnRecordOpen = addExercise
+                                resumeOnRecordOpen = !addExercise
                                 selectedTab = AppTab.Record
                             },
                             onOpenCommunity = { communityRoute = true },
@@ -307,7 +309,11 @@ internal fun TrainingTrackPlannerApp(
                             restTimerSessionController = restTimerSessionController,
                             target = recordTarget,
                             openExercisePicker = addOnRecordOpen && recordTarget == null,
-                            onOpenRequestHandled = { addOnRecordOpen = false },
+                            resumeOnOpen = resumeOnRecordOpen && recordTarget == null,
+                            onOpenRequestHandled = {
+                                addOnRecordOpen = false
+                                resumeOnRecordOpen = false
+                            },
                             onOpenPlan = { selectedTab = AppTab.Plan },
                             timerAddExerciseRequest = timerAddExerciseRequest,
                             onTimerAddExerciseAvailabilityChanged = {

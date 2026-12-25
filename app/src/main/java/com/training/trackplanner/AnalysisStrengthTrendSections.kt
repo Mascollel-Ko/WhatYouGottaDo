@@ -1,5 +1,8 @@
 package com.training.trackplanner
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.material3.CardDefaults
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -320,9 +323,12 @@ internal fun AnalysisSectionChart(
     note: String? = null,
     footer: @Composable (() -> Unit)? = null
 ) {
-    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp)) {
-        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    Card(
+        modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             analysisChartPeriodLabel(spec)?.let { period ->
                 Text(period, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -336,15 +342,17 @@ internal fun AnalysisSectionChart(
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 internal fun ChartSeriesLegend(
     series: List<ChartSeries>,
     latestValueFormatter: ((Double) -> String)? = { "${formatDecimal(it)}kg" }
 ) {
     if (series.isEmpty()) return
     val colors = analysisChartPalette()
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         series.forEachIndexed { index, item ->
             val latest = item.points.lastOrNull { point -> point.value != null }?.value
@@ -352,7 +360,7 @@ internal fun ChartSeriesLegend(
                 ?: colors[index % colors.size]
             Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = color.copy(alpha = 0.18f)
+                color = color.copy(alpha = 0.10f)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),

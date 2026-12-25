@@ -32,11 +32,12 @@ internal fun SmashSpeedCard(
     date: String,
     records: List<SmashSpeedRecord>,
     onAdd: (Double) -> Unit,
-    onDelete: (Long) -> Unit
+    onDelete: (Long) -> Unit,
+    expanded: Boolean
 ) {
     val summary = remember(date, records) { SmashSpeedSummary.from(date, records) }
-    var expanded by rememberSaveable(date) { mutableStateOf(records.isNotEmpty()) }
     var speedText by rememberSaveable(date) { mutableStateOf("") }
+    if (!expanded) return
     val speed = speedText.toDoubleOrNull()
     val canSave = speed != null && speed in 1.0..500.0
 
@@ -58,51 +59,46 @@ internal fun SmashSpeedCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                TextButton(onClick = { expanded = !expanded }) {
-                    Text(if (expanded) "접기" else "기록")
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    modifier = Modifier.weight(1f),
+                    value = speedText,
+                    onValueChange = { if (isDecimalInput(it)) speedText = it },
+                    label = { Text("속도") },
+                    suffix = { Text("km/h") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true
+                )
+                Button(
+                    enabled = canSave,
+                    onClick = {
+                        speed?.let(onAdd)
+                        speedText = ""
+                    }
+                ) {
+                    Text("추가")
                 }
             }
-            if (expanded) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        modifier = Modifier.weight(1f),
-                        value = speedText,
-                        onValueChange = { if (isDecimalInput(it)) speedText = it },
-                        label = { Text("속도") },
-                        suffix = { Text("km/h") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true
-                    )
-                    Button(
-                        enabled = canSave,
-                        onClick = {
-                            speed?.let(onAdd)
-                            speedText = ""
-                        }
+            if (records.isEmpty()) {
+                Text(
+                    text = "기록 없음",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                records.forEach { record ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("추가")
-                    }
-                }
-                if (records.isEmpty()) {
-                    Text(
-                        text = "기록 없음",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    records.forEach { record ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "${record.attemptIndex ?: "-"}회 · ${formatDecimal(record.speedKmh)} km/h",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            TextButton(onClick = { onDelete(record.id) }) {
-                                Text("삭제")
-                            }
+                        Text(
+                            text = "${record.attemptIndex ?: "-"}회 · ${formatDecimal(record.speedKmh)} km/h",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        TextButton(onClick = { onDelete(record.id) }) {
+                            Text("삭제")
                         }
                     }
                 }
