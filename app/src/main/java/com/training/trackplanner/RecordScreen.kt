@@ -1,5 +1,9 @@
 package com.training.trackplanner
 
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material3.Icon
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -12,7 +16,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,7 +24,6 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -44,12 +46,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.training.trackplanner.health.WatchWorkoutImportDialog
 import com.training.trackplanner.health.WatchSleepConditionEntry
-import com.training.trackplanner.health.WatchSleepLookupPolicy
 import com.training.trackplanner.data.RecordEntryOrdering
 import com.training.trackplanner.data.WorkoutEntryWithSets
 import com.training.trackplanner.data.WorkoutSet
@@ -290,8 +290,12 @@ internal fun RecordScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
+            val total = remember(sortedEntries) { sortedEntries.sumOf { it.sets.size } }
+            val confirmed = remember(sortedEntries) { sortedEntries.sumOf { row -> row.sets.count { it.confirmed } } }
             ScreenHeader(
                 title = "기록",
+                compact = true,
+                summary = if (total == 0) null else stringResource(R.string.home_today_done, confirmed, total),
                 body = "세트 입력과 확인을 우선합니다. 확인한 세트만 실제 수행 기록입니다."
             )
         }
@@ -706,7 +710,8 @@ private fun RecordDailyConditionCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp)
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
@@ -723,15 +728,12 @@ private fun RecordDailyConditionCard(
                     Text(
                         checkIn?.compactSummary()?.let { summary ->
                             stringResource(R.string.record_condition_summary, summary)
-                        } ?: stringResource(R.string.record_condition_add),
-                        maxLines = 1,
-                        softWrap = false
+                        } ?: stringResource(R.string.record_condition_add)
                     )
                 }
-                Button(
-                    onClick = onAddExercise
-                ) {
-                    Text(stringResource(R.string.record_add_exercise), maxLines = 1, softWrap = false)
+                Button(onClick = onAddExercise, shape = MaterialTheme.shapes.small) {
+                    Icon(Icons.Outlined.Add, null)
+                    Text(stringResource(R.string.record_add_exercise))
                 }
             }
             // Keep the manual watch selection available even when sleep was entered.

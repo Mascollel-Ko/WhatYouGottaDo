@@ -1,5 +1,7 @@
 package com.training.trackplanner
 
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.text.font.FontWeight
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -211,6 +213,7 @@ internal fun TrainingTrackPlannerApp(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
                 if (infoRoute == null && !communityRoute) {
                     Column {
@@ -234,6 +237,7 @@ internal fun TrainingTrackPlannerApp(
                                 onAddExercise = { timerAddExerciseRequest += 1 }
                             )
                         }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         AppBottomNavigation(
                             selectedTab = selectedTab,
                             onTabSelected = { selectedTab = it },
@@ -447,10 +451,16 @@ internal fun AppBottomNavigation(
                         contentDescription = localizedLabel
                     )
                 },
-                label = { Text(localizedLabel) },
+                label = {
+                    Text(
+                        localizedLabel,
+                        fontWeight = if (selectedTab == tab) FontWeight.Bold else FontWeight.Medium,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                },
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
                     indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                     unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant

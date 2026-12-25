@@ -1,9 +1,16 @@
 package com.training.trackplanner
 
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.ui.unit.sp
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -25,7 +31,6 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -72,7 +77,6 @@ import com.training.trackplanner.localization.AppLanguage
 import com.training.trackplanner.localization.AppLanguageRegistry
 import com.training.trackplanner.localization.LocalizedPresentation
 import com.training.trackplanner.localization.localizedUiText
-import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -165,24 +169,35 @@ internal fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val accountDescription = stringResource(R.string.cloud_account_control_description)
-                OutlinedButton(
-                    onClick = { showAccountDialog = true },
-                    modifier = Modifier
-                        .widthIn(max = 180.dp)
-                        .semantics { contentDescription = accountDescription },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
-                ) {
-                    Icon(Icons.Outlined.AccountCircle, contentDescription = null)
-                    Text(
-                        text = cloudAuth.session?.displayEmail ?: stringResource(R.string.cloud_account_login),
-                        modifier = Modifier.padding(start = 6.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelMedium
-                    )
+                val accent = MaterialTheme.colorScheme.primary
+                Canvas(Modifier.size(28.dp)) {
+                    val w = size.width
+                    // A compact W made from two rising strokes.
+                    drawLine(accent, Offset(.10f * w, .30f * w), Offset(.30f * w, .78f * w), .14f * w, StrokeCap.Round)
+                    drawLine(accent, Offset(.30f * w, .78f * w), Offset(.52f * w, .27f * w), .14f * w, StrokeCap.Round)
+                    drawLine(accent, Offset(.52f * w, .27f * w), Offset(.70f * w, .78f * w), .14f * w, StrokeCap.Round)
+                    drawLine(accent, Offset(.70f * w, .78f * w), Offset(.92f * w, .19f * w), .14f * w, StrokeCap.Round)
                 }
+                Text("WYGD", modifier = Modifier.padding(start = 6.dp),
+                    fontWeight = FontWeight.Black, letterSpacing = (-0.5).sp,
+                    style = MaterialTheme.typography.titleMedium)
                 androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                val accountDescription = stringResource(R.string.cloud_account_control_description)
+                if (cloudAuth.session == null) {
+                    TextButton(
+                        onClick = { showAccountDialog = true },
+                        modifier = Modifier.semantics { contentDescription = accountDescription },
+                        contentPadding = PaddingValues(horizontal = 6.dp)
+                    ) {
+                        Icon(Icons.Outlined.AccountCircle, contentDescription = null)
+                        Text(stringResource(R.string.cloud_account_login), modifier = Modifier.padding(start = 4.dp))
+                    }
+                } else {
+                    IconButton(onClick = { showAccountDialog = true }) {
+                        Icon(Icons.Outlined.AccountCircle, accountDescription,
+                            modifier = Modifier.size(28.dp), tint = accent)
+                    }
+                }
                 AppLanguageSelector()
             }
         }
@@ -200,16 +215,16 @@ internal fun HomeScreen(
         }
         if (!showProgramTutorial) item { shortcuts() }
         item {
-            if (summary.fatigueScore != null) TodaySummaryCard(summary)
-        }
-        item {
-            CommunityEntryCard(onClick = onOpenCommunity)
-        }
-        item {
             HomeDailyCheckInCard(
                 checkIn = todayCheckIn,
                 onSave = viewModel::saveDailyCheckIn
             )
+        }
+        item {
+            if (summary.fatigueScore != null) TodaySummaryCard(summary)
+        }
+        item {
+            CommunityEntryCard(onClick = onOpenCommunity)
         }
         item {
             RecordManagementCard(
@@ -522,40 +537,32 @@ internal fun formatBuildTimestampKst(value: String): String? = runCatching {
 internal fun AppLanguageSelector(modifier: Modifier = Modifier) {
     val configuration = LocalConfiguration.current
     val effectiveLanguage = AppLanguageRegistry.effectiveLanguage(configuration)
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
-    ) {
-        AppLanguage.entries.forEach { language ->
-            val selected = language == effectiveLanguage
-            val label = stringResource(
-                if (language == AppLanguage.KOREAN) R.string.language_korean
-                else R.string.language_english
-            )
-            val description = stringResource(
-                if (language == AppLanguage.KOREAN) R.string.language_korean_description
-                else R.string.language_english_description
-            )
-            if (selected) {
-                Button(
-                    onClick = { AppLanguageRegistry.select(language) },
-                    modifier = Modifier
-                        .height(36.dp)
-                        .semantics { contentDescription = description },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
-                ) {
-                    Text(label, style = MaterialTheme.typography.labelMedium)
-                }
-            } else {
-                OutlinedButton(
-                    onClick = { AppLanguageRegistry.select(language) },
-                    modifier = Modifier
-                        .height(36.dp)
-                        .semantics { contentDescription = description },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
-                ) {
-                    Text(label, style = MaterialTheme.typography.labelMedium)
-                }
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Outlined.Language, stringResource(R.string.ui_choose_language),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            AppLanguage.entries.forEach { language ->
+                val label = stringResource(
+                    if (language == AppLanguage.KOREAN) R.string.language_korean else R.string.language_english
+                )
+                val description = stringResource(
+                    if (language == AppLanguage.KOREAN) R.string.language_korean_description
+                    else R.string.language_english_description
+                )
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    modifier = Modifier.semantics { contentDescription = description },
+                    trailingIcon = {
+                        if (language == effectiveLanguage) Icon(Icons.Outlined.Check, null)
+                    },
+                    onClick = {
+                        open = false
+                        AppLanguageRegistry.select(language)
+                    }
+                )
             }
         }
     }
@@ -966,7 +973,7 @@ internal fun CompactHomeActionGroup(
     onOpenAppExplanation: () -> Unit,
     onProgramTargetPositioned: (Rect) -> Unit = {}
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         TextButton(
             modifier = Modifier.fillMaxWidth().onGloballyPositioned { coordinates ->
                 onProgramTargetPositioned(coordinates.boundsInRoot())
@@ -974,7 +981,7 @@ internal fun CompactHomeActionGroup(
             onClick = onProgram
         ) {
             Icon(Icons.AutoMirrored.Outlined.EventNote, contentDescription = null)
-            Text("프로그램으로 시작하기", modifier = Modifier.padding(horizontal = 8.dp))
+            Text("프로그램으로 시작하기", modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
         }
         CompactInfoNavigationRow(
@@ -1002,16 +1009,11 @@ internal fun TodaySummaryCard(summary: HomeTodaySummaryState) {
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = "오늘 요약",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
+            Text("오늘 요약", style = MaterialTheme.typography.titleLarge)
             val currentStatus = localizedUiText(
                 "현재 상태: ${summary.fatigueCard.primary.score} · ${summary.fatigueCard.primary.label}"
             )
             val statusLines = listOfNotNull(
-                localizedUiText("현재 상태"),
                 summary.fatigueCard.phaseLabel?.let { localizedUiText(it) },
                 currentStatus
             )

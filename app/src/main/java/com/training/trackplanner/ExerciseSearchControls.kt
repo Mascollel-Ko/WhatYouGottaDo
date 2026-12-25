@@ -1,5 +1,11 @@
 package com.training.trackplanner
 
+import androidx.compose.ui.res.stringResource
+import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -69,6 +74,13 @@ internal fun ExerciseSearchControls(
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         OutlinedTextField(value = query, onValueChange = onQueryChange,
             modifier = Modifier.fillMaxWidth().testTag("exercise-search-query"),
+            leadingIcon = { Icon(Icons.Outlined.Search, null) },
+            trailingIcon = {
+                IconButton(onClick = onClear, modifier = Modifier.testTag("exercise-reset")) {
+                    Icon(Icons.Outlined.RestartAlt, stringResource(R.string.ui_reset_search))
+                }
+            },
+            shape = MaterialTheme.shapes.large,
             label = { Text("운동 검색") }, singleLine = true)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ExerciseSearchMode.entries.forEach { option ->
@@ -84,9 +96,10 @@ internal fun ExerciseSearchControls(
         if (query.isNotBlank() || refine.isNotBlank()) {
             OutlinedTextField(value = refine, onValueChange = onRefineChange,
                 modifier = Modifier.fillMaxWidth().testTag("exercise-search-refine"),
+                shape = MaterialTheme.shapes.large,
                 label = { Text("검색 결과 내 재검색") }, singleLine = true)
-            Text("재검색은 운동명과 운동 정보를 함께 검색합니다.", style = MaterialTheme.typography.labelSmall)
+            Text("재검색은 운동명과 운동 정보를 함께 검색합니다.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        TextButton(onClick = onClear) { Text("검색·필터 초기화") }
     }
 }

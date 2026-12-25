@@ -1,5 +1,10 @@
 package com.training.trackplanner
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -181,9 +186,13 @@ internal fun ExerciseAdvancedFilterPanel(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         OutlinedButton(
             onClick = { expanded = !expanded },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.small
         ) {
-            Text(if (expanded) "상세 필터 접기" else "상세 필터 펼치기 (${selected.values.values.sumOf { it.size }})")
+            Icon(Icons.Outlined.Tune, null)
+            Text(if (expanded) "상세 필터 접기" else "상세 필터 펼치기 (${selected.values.values.sumOf { it.size }})",
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+            Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
         }
         if (expanded) {
             FlowRow(

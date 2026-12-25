@@ -1,5 +1,12 @@
 package com.training.trackplanner
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -7,7 +14,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -15,7 +21,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -185,11 +190,12 @@ internal fun ExerciseScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = screenPadding(),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
             ScreenHeader(
                 title = "운동",
+                compact = true,
                 body = "운동 목록과 기본 기록 방식을 확인합니다."
             )
         }
@@ -219,9 +225,6 @@ internal fun ExerciseScreen(
                 selected = advanced,
                 onSelectedChange = { advanced = it }
             )
-        }
-        item {
-            Text("검색 결과 ${filtered.size}개 / ${searched.size}개", style = MaterialTheme.typography.labelSmall)
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -257,18 +260,27 @@ internal fun ExerciseScreen(
                 managementMessage?.let { message -> Text(message) }
             }
         }
+        item {
+            SearchResultCount(filtered.size, searched.size)
+            if (filtered.isEmpty()) InfoCard(stringResource(R.string.ui_no_exercises))
+        }
         if (showSubcategoryOverview) {
             items(subcategoryCounts, key = { it.first.name }) { (subcategory, count) ->
-                OutlinedButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { selectedSubcategoryKey = subcategory.name }
+                Surface(
+                    onClick = { selectedSubcategoryKey = subcategory.name },
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surface
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(subcategory.label)
-                        Text("${count}개")
+                        Text(subcategory.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Text("${count}개", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelLarge)
+                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -277,6 +289,7 @@ internal fun ExerciseScreen(
                 ExerciseListItem(
                     exercise = exercise,
                     selected = false,
+                    onClick = { detailCandidate = exercise },
                     onInfo = { detailCandidate = exercise }
                 )
                 if (manageMode) {

@@ -1,9 +1,15 @@
 package com.training.trackplanner
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -76,15 +82,36 @@ internal fun TodayWorkoutContent(
     val type = MaterialTheme.typography
     var expanded by rememberSaveable(date.toString()) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().testTag("todayWorkout"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(date.format(DateTimeFormatter.ofPattern(if (korean) "M월 d일 EEEE" else "EEEE, MMM d", locale)),
-                style = type.titleSmall, color = colors.primary, fontWeight = FontWeight.SemiBold)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.home_today_title), Modifier.weight(1f),
-                    style = type.headlineMedium, fontWeight = FontWeight.Bold)
+        val banner = remember {
+            Brush.linearGradient(listOf(Color(0xFF101F3D), Color(0xFF1B3F78)))
+        }
+        Row(
+            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(banner).padding(18.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(date.format(DateTimeFormatter.ofPattern(if (korean) "M월 d일 EEEE" else "EEEE, MMM d", locale)),
+                    style = type.labelLarge, color = Color(0xFFB5D2FF))
+                Text(stringResource(R.string.home_today_title), Modifier.semantics { heading() },
+                    style = type.headlineMedium, color = Color.White)
                 if (day != null && day.rows.isNotEmpty()) {
                     Text(stringResource(R.string.home_today_count, day.rows.size, day.total),
-                        color = colors.onSurfaceVariant, style = type.labelLarge)
+                        color = Color(0xFFE2EDFF), style = type.bodyMedium)
+                }
+            }
+            if (day != null && day.total > 0) {
+                val fraction = day.confirmed.toFloat() / day.total
+                Box(contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(
+                        progress = { fraction }, modifier = Modifier.size(72.dp),
+                        color = Color(0xFF6DE3CA), trackColor = Color(0xFF385789),
+                        strokeWidth = 6.dp, strokeCap = StrokeCap.Round
+                    )
+                    if (LocalDensity.current.fontScale <= 1.4f) {
+                        Text("${day.confirmed * 100 / day.total}%", color = Color.White,
+                            style = type.titleSmall, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -96,7 +123,7 @@ internal fun TodayWorkoutContent(
             summary.unconfirmedSetCount == day.total - day.confirmed) {
             TodayConditionStrip(summary)
         }
-        Surface(shape = RoundedCornerShape(20.dp), color = colors.surface, shadowElevation = 1.dp) {
+        Surface(shape = MaterialTheme.shapes.large, color = colors.surface) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (day.stage == HomeWorkoutStage.Empty) {
                     Text(stringResource(R.string.home_today_none), style = type.titleMedium)
@@ -108,14 +135,14 @@ internal fun TodayWorkoutContent(
                     if (day.total > 0) {
                         Text(stringResource(R.string.home_today_done, day.confirmed, day.total),
                             style = type.titleSmall, fontWeight = FontWeight.SemiBold)
-                        LinearProgressIndicator(progress = { day.confirmed.toFloat() / day.total },
-                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                            trackColor = colors.primaryContainer)
                     }
-                    val shown = if (expanded) day.rows else day.rows.take(3)
+                    // Keep the first unfinished movement visible without changing the stored order.
+                    val firstPending = day.rows.indexOfFirst { row -> row.sets.isEmpty() || row.sets.any { !it.confirmed } }
+                    val start = if (expanded || firstPending < 3) 0 else minOf(firstPending, day.rows.size - 3)
+                    val shown = if (expanded) day.rows else day.rows.drop(start).take(3)
                     shown.forEachIndexed { index, row ->
                         if (index > 0) HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f))
-                        WorkoutLine(index, row, korean)
+                        WorkoutLine(start + index, row, korean)
                     }
                     if (day.rows.size > 3) {
                         TextButton(onClick = { expanded = !expanded }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
@@ -125,10 +152,15 @@ internal fun TodayWorkoutContent(
                     }
                 }
                 Button(
+                    shape = MaterialTheme.shapes.large,
                     onClick = { openRecord(day.stage == HomeWorkoutStage.Empty) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("homeStartToday")
                 ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                    Icon(when (day.stage) {
+                        HomeWorkoutStage.Empty -> Icons.Outlined.Add
+                        HomeWorkoutStage.Complete -> Icons.Outlined.CheckCircle
+                        else -> Icons.Filled.PlayArrow
+                    }, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(when (day.stage) {
                         HomeWorkoutStage.Empty -> R.string.home_today_add
@@ -139,7 +171,7 @@ internal fun TodayWorkoutContent(
                 }
                 val sameDay = plan.window.today == date
                 if (day.canAdjust || plan.busy || (sameDay && (plan.recent != null || plan.hasUndo || plan.error != null))) {
-                    OutlinedButton(onClick = openPlan,
+                    OutlinedButton(onClick = openPlan, shape = MaterialTheme.shapes.large,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("homeAdjustToday")) {
                         Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
@@ -164,10 +196,10 @@ private fun WorkoutLine(index: Int, row: WorkoutEntryWithSets, korean: Boolean) 
     val completed = row.sets.count { it.confirmed }
     val done = row.sets.isNotEmpty() && completed == row.sets.size
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(36.dp).background(if (done) colors.secondaryContainer else colors.primaryContainer, CircleShape),
+        Box(Modifier.size(36.dp).background(if (done) colors.secondaryContainer else colors.surfaceVariant, MaterialTheme.shapes.small),
             contentAlignment = Alignment.Center) {
             Text(if (done) "✓" else (index + 1).toString().padStart(2, '0'), style = MaterialTheme.typography.labelLarge,
-                color = if (done) colors.onSecondaryContainer else colors.onPrimaryContainer, fontWeight = FontWeight.Bold)
+                color = if (done) colors.onSecondaryContainer else colors.onSurfaceVariant, fontWeight = FontWeight.Bold)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(localizedExerciseName(row.entry.exerciseStableKey, row.entry.exerciseName),
@@ -196,7 +228,7 @@ private fun TodayConditionStrip(summary: HomeTodaySummaryState) {
         caution -> colors.onTertiaryContainer
         else -> colors.onSecondaryContainer
     }
-    Row(Modifier.fillMaxWidth().background(background, RoundedCornerShape(16.dp)).padding(14.dp),
+    Row(Modifier.fillMaxWidth().background(background, MaterialTheme.shapes.small).padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Outlined.MonitorHeart, contentDescription = null, tint = foreground, modifier = Modifier.size(26.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

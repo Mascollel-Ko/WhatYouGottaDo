@@ -1,5 +1,11 @@
 package com.training.trackplanner
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.sizeIn
@@ -28,7 +34,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -84,9 +89,6 @@ import com.training.trackplanner.data.withResolvedWeekDaySchedule
 import com.training.trackplanner.data.ProgramEditorSnapshot
 import com.training.trackplanner.data.hydrateProgression
 import com.training.trackplanner.data.reconcileProgression
-import com.training.trackplanner.data.personalized.PersonalizedPlanningAnswers
-import com.training.trackplanner.data.personalized.PersonalizedGenerationConstraints
-import com.training.trackplanner.data.personalized.PersonalizedPlanningPreflight
 import com.training.trackplanner.data.v22.BBalancedGoal
 import com.training.trackplanner.data.v22.BBalancedGoalImportance
 import com.training.trackplanner.data.v22.BTrainingLayoutPreference
@@ -111,7 +113,6 @@ import com.training.trackplanner.data.v22.BPeakTestMode
 import com.training.trackplanner.data.v22.BBlockConfidenceReview
 import com.training.trackplanner.data.v22.BBlockRelation
 import com.training.trackplanner.data.v22.active
-import com.training.trackplanner.data.v22.BVolumeAdjustment
 import com.training.trackplanner.data.v22.BVolumePattern
 import com.training.trackplanner.data.v22.propagateBBlockStartLoad
 import com.training.trackplanner.data.v22.newBBalancedGenerationRequest
@@ -891,24 +892,33 @@ private fun ProgramListScreen(
         item {
             ScreenHeader(
                 title = "계획",
+                compact = true,
                 body = "프로그램을 고른 뒤 시작일을 적용하면 날짜별 계획 세트가 만들어집니다."
             )
         }
         item {
-            InfoCard("처음이라면 기본 프로그램을 고른 뒤 시작일을 적용하세요.")
-        }
-        item {
             Button(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                shape = MaterialTheme.shapes.large,
                 onClick = onCreateProgram
             ) {
-                Text("프로그램 새로 만들기")
+                Icon(Icons.Outlined.Add, null)
+                Spacer(Modifier.width(8.dp))
+                Text("프로그램 새로 만들기", style = MaterialTheme.typography.titleMedium)
             }
+        }
+        item {
             OutlinedButton(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                shape = MaterialTheme.shapes.large,
                 onClick = { showDraftPicker = true }
             ) {
+                Icon(Icons.Outlined.Restore, null)
+                Spacer(Modifier.width(8.dp))
                 Text("임시저장한 곳에서 계속하기")
+                if (savedDrafts.isNotEmpty()) {
+                    Text(" · ${savedDrafts.size}", fontWeight = FontWeight.Bold)
+                }
             }
             for ((draft, controller) in viewModel.aiProgramDrafts()) androidx.compose.runtime.key(draft.draftId) {
                 val session by controller.state.collectAsState()
@@ -926,11 +936,11 @@ private fun ProgramListScreen(
             }
         }
         item {
-            Text(
-                text = "기본 프로그램",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("기본 프로그램", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                Text(programs.size.toString(), style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         if (programs.isEmpty()) {
             item {
