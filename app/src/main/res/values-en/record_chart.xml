@@ -1,0 +1,11 @@
+<resources>
+    <string name="log_sleep">Watch sleep</string>
+    <string name="log_smash">Smash</string>
+    <string name="log_next">Go to the next set</string>
+    <string name="log_target">Next · %1$s · %2$s</string>
+    <string name="log_complete">All sets complete</string>
+    <string name="log_add_set">Add a set</string>
+    <string name="log_delete_exercise">Delete exercise</string>
+    <string name="chart_clear_selection">Close selected values</string>
+    <string name="chart_inspect_hint">Tap the chart to see values</string>
+</resources>

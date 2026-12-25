@@ -1,5 +1,17 @@
 package com.training.trackplanner
 
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -151,7 +163,11 @@ internal object PlotChartZoomPolicy {
 }
 
 internal data class ChartInspectionValue(val label: String, val value: Double, val xValue: Double? = null)
-internal data class ChartInspection(val domainLabel: String, val values: List<ChartInspectionValue>)
+internal data class ChartInspection(
+    val domainLabel: String,
+    val values: List<ChartInspectionValue>,
+    val plotX: Double
+)
 internal data class InspectionLabelPlacement(
     val originalIndex: Int,
     val desiredY: Float,
@@ -408,6 +424,12 @@ internal fun Modifier.cartesianChartGestures(
                     CartesianGestureState.OneFingerPending -> {
                         val first = event.changes.firstOrNull { it.id == firstPointerId }
                         if (first == null || !first.pressed) {
+                            // Only an unconsumed tap can select a point. Vertical swipes belong to the list.
+                            if (first != null && first.previousPressed && !first.isConsumed &&
+                                (first.position - downPosition).getDistance() <= viewConfiguration.touchSlop
+                            ) {
+                                currentOnInspect(first.position.normalized(size.width, size.height))
+                            }
                             state = CartesianGestureState.Idle
                         } else {
                             lastPosition = first.position
@@ -471,24 +493,88 @@ private fun Offset.normalized(width: Int, height: Int): Offset =
     )
 
 @Composable
-private fun ChartInspectionPanel(inspection: ChartInspection?, unit: String?) {
-    inspection ?: return
+private fun ChartInspectionPanel(inspection: ChartInspection?, unit: String?, onDismiss: () -> Unit) {
+    if (inspection == null) {
+        Text(stringResource(R.string.chart_inspect_hint), style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
     Surface(
         modifier = Modifier.fillMaxWidth().testTag("chart-value-inspection"),
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.44f)
     ) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(localizedUiText(inspection.domainLabel), style = MaterialTheme.typography.labelMedium)
-            inspection.values.forEach { item ->
-                val xPrefix = item.xValue?.let { "x ${formatAnalysisValue(it)} · " }.orEmpty()
-                Text(
-                    "$xPrefix${localizedUiText(item.label)} ${formatInspectionValue(item.value, unit)}",
-                    style = MaterialTheme.typography.labelSmall
-                )
+        Row(Modifier.padding(start = 14.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(localizedUiText(inspection.domainLabel), style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary)
+                inspection.values.forEach { item ->
+                    val xPrefix = item.xValue?.let { "x ${formatAnalysisValue(it)} · " }.orEmpty()
+                    Text(
+                        "$xPrefix${localizedUiText(item.label)} ${formatInspectionValue(item.value, unit)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+            IconButton(onClick = onDismiss, modifier = Modifier.testTag("chart-dismiss")) {
+                Icon(Icons.Outlined.Close, stringResource(R.string.chart_clear_selection))
             }
         }
     }
+}
+
+internal fun plotTickLabel(value: Double, span: Double): String {
+    val precision = when {
+        span >= 400 -> 0
+        span >= 40 -> 1
+        span >= 0.4 -> 2
+        else -> 3
+    }
+    val fixed = String.format(Locale.US, "%.${precision}f", value)
+    val compact = if (precision == 0) fixed else fixed.trimEnd('0').trimEnd('.')
+    return if (compact == "-0") "0" else compact
+}
+
+@Composable
+private fun plotGutter() = with(LocalDensity.current) { 46.sp.toDp().coerceAtMost(76.dp) }
+
+// Keep the scale outside pointer input. The canvas, gestures and dates below it
+// share one plot width, so zooming and tapping still use the same coordinates.
+@Composable
+private fun Modifier.plotScale(viewport: PlotChartViewport, inspection: ChartInspection?): Modifier {
+    val gutter = plotGutter()
+    val colors = MaterialTheme.colorScheme
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelSmall.copy(color = colors.onSurfaceVariant)
+    val ticks = remember(viewport.yMin, viewport.yMax, style, measurer) {
+        (1..3).map { index ->
+            val fraction = index / 4.0
+            val label = plotTickLabel(viewport.yAtFraction(fraction), viewport.ySpan)
+            measurer.measure(label, style) to fraction.toFloat()
+        }
+    }
+    return drawWithContent {
+        val left = gutter.roundToPx().toFloat()
+        val gap = 6.dp.toPx()
+        ticks.forEachIndexed { index, (layout, fraction) ->
+            val y = size.height * fraction
+            drawLine(colors.outline.copy(alpha = 0.22f), Offset(left, y), Offset(size.width, y))
+            if ((index == 1 || layout.size.height + 2.dp.toPx() <= size.height / 4f) &&
+                layout.size.width + gap <= left && layout.size.height <= size.height
+            ) {
+                drawText(layout, topLeft = Offset(left - layout.size.width - gap, y - layout.size.height / 2f))
+            }
+        }
+        drawContent()
+        if (inspection != null && inspection.plotX in viewport.xMin..viewport.xMax) {
+            val ratio = ((inspection.plotX - viewport.xMin) / viewport.xSpan).toFloat()
+            val x = left + ratio * (size.width - left)
+            drawLine(colors.primary.copy(alpha = 0.68f), Offset(x, 0f), Offset(x, size.height), 1.5.dp.toPx())
+            drawCircle(colors.primary, 3.dp.toPx(), Offset(x, size.height - 3.dp.toPx()))
+        }
+    }.padding(start = gutter)
 }
 
 private fun formatInspectionValue(value: Double, unit: String?): String {
@@ -516,7 +602,7 @@ internal fun inspectLineChart(
     if (values.isEmpty()) return null
     val label = spec.timeGranularity?.let { AnalysisChartTemporalPolicy.detailLabel(date, it, domain) }
         ?: date.toString()
-    return ChartInspection(label, values)
+    return ChartInspection(label, values, index.toDouble())
 }
 
 internal fun inspectStackedAreaChart(
@@ -527,6 +613,7 @@ internal fun inspectStackedAreaChart(
 ): ChartInspection? {
     if (domain.isEmpty()) return null
     val index = viewport.xAtFraction(xFraction).roundToInt().coerceIn(0, domain.lastIndex)
+    if (index.toDouble() !in viewport.xMin..viewport.xMax) return null
     val date = domain[index]
     val values = spec.stackedAreaLayers.mapNotNull { layer ->
         layer.points.firstOrNull { it.weekStart == date }?.value?.takeIf(Double::isFinite)
@@ -535,7 +622,7 @@ internal fun inspectStackedAreaChart(
     if (values.isEmpty()) return null
     val label = spec.timeGranularity?.let { AnalysisChartTemporalPolicy.detailLabel(date, it, domain) }
         ?: date.toString()
-    return ChartInspection(label, values)
+    return ChartInspection(label, values, index.toDouble())
 }
 
 internal fun inspectStackedBarChart(
@@ -554,7 +641,9 @@ internal fun inspectStackedBarChart(
     val label = group.weekStart?.let { date ->
         spec.timeGranularity?.let { AnalysisChartTemporalPolicy.detailLabel(date, it, domain) }
     } ?: group.label
-    return ChartInspection(label, group.segments.map { ChartInspectionValue(it.label, it.value) })
+    val x = (group.weekStart?.let(domainIndex::get) ?: groups.indexOf(group)).toDouble()
+    if (x !in viewport.xMin..viewport.xMax) return null
+    return ChartInspection(label, group.segments.map { ChartInspectionValue(it.label, it.value) }, x)
 }
 
 internal fun inspectScatterChart(
@@ -571,7 +660,7 @@ internal fun inspectScatterChart(
                 1.0 - (it.y - viewport.yMin) / viewport.ySpan - yFraction
             )
         } ?: return null
-    return ChartInspection(point.label, listOf(ChartInspectionValue("Y", point.y, point.x)))
+    return ChartInspection(point.label, listOf(ChartInspectionValue("Y", point.y, point.x)), point.x)
 }
 
 internal fun linePointValueCandidates(spec: ChartSpec, domain: List<LocalDate>): List<ChartPointValue> {
@@ -668,7 +757,7 @@ private fun AnalysisStackedAreaChart(spec: ChartSpec, modifier: Modifier = Modif
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Canvas(
-            modifier = modifier.fillMaxWidth().cartesianChartGestures(
+            modifier = modifier.fillMaxWidth().plotScale(viewport, inspection).cartesianChartGestures(
                 fullViewport,
                 viewport,
                 onViewportChange = { viewport = it; inspection = null },
@@ -676,10 +765,6 @@ private fun AnalysisStackedAreaChart(spec: ChartSpec, modifier: Modifier = Modif
                 onInspectionCancel = { inspection = null }
             )
         ) {
-            repeat(3) { index ->
-                val y = size.height * (index + 1) / 4f
-                drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
-            }
             fun xAt(index: Int): Float =
                 (size.width * ((index - viewport.xMin) / viewport.xSpan)).toFloat()
             fun yAt(value: Double): Float =
@@ -719,7 +804,7 @@ private fun AnalysisStackedAreaChart(spec: ChartSpec, modifier: Modifier = Modif
             }
         }
         spec.timeGranularity?.let { AnalysisTimeAxisLabels(domain, it, viewport) }
-        ChartInspectionPanel(inspection, spec.valueUnit)
+        ChartInspectionPanel(inspection, spec.valueUnit) { inspection = null }
         if (!PlotChartZoomPolicy.isAuto(viewport, fullViewport)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = { viewport = fullViewport; inspection = null }) { Text("축 맞춤") }
@@ -756,7 +841,6 @@ internal fun analysisChartPalette(): List<Color> =
 @Composable
 internal fun AnalysisTrendChart(spec: ChartSpec, modifier: Modifier = Modifier) {
     val colors = analysisChartPalette()
-    val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
     val forecastColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
     val referenceColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
     val labelTextColor = MaterialTheme.colorScheme.onSurface
@@ -807,11 +891,7 @@ internal fun AnalysisTrendChart(spec: ChartSpec, modifier: Modifier = Modifier) 
             },
             onInspectionCancel = { inspection = null }
         )
-        Canvas(modifier = modifier.fillMaxWidth().then(zoomModifier)) {
-            repeat(3) { index ->
-                val y = size.height * (index + 1) / 4f
-                drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
-            }
+        Canvas(modifier = modifier.fillMaxWidth().plotScale(viewport, inspection).then(zoomModifier)) {
             fun xAt(index: Int): Float =
                 (size.width * ((index - visibleViewport.xMin) / visibleViewport.xSpan)).toFloat()
             fun xAt(date: LocalDate): Float = xAt(domainIndex[date] ?: 0)
@@ -918,7 +998,7 @@ internal fun AnalysisTrendChart(spec: ChartSpec, modifier: Modifier = Modifier) 
                 xViewport = visibleViewport
             )
         }
-        ChartInspectionPanel(inspection, spec.valueUnit)
+        ChartInspectionPanel(inspection, spec.valueUnit) { inspection = null }
         if (!PlotChartZoomPolicy.isAuto(viewport, fullViewport)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -929,7 +1009,7 @@ internal fun AnalysisTrendChart(spec: ChartSpec, modifier: Modifier = Modifier) 
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                TextButton(onClick = { viewport = fullViewport }) {
+                TextButton(onClick = { viewport = fullViewport; inspection = null }) {
                     Text(localizedUiText("축 맞춤"))
                 }
             }
@@ -979,7 +1059,7 @@ private fun AnalysisStackedBarChart(spec: ChartSpec, modifier: Modifier = Modifi
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Canvas(
-            modifier = modifier.fillMaxWidth().cartesianChartGestures(
+            modifier = modifier.fillMaxWidth().plotScale(viewport, inspection).cartesianChartGestures(
                 fullViewport,
                 viewport,
                 onViewportChange = { viewport = it; inspection = null },
@@ -1022,7 +1102,7 @@ private fun AnalysisStackedBarChart(spec: ChartSpec, modifier: Modifier = Modifi
         spec.timeGranularity?.let { granularity ->
             AnalysisTimeAxisLabels(domain, granularity, viewport)
         }
-        ChartInspectionPanel(inspection, spec.valueUnit)
+        ChartInspectionPanel(inspection, spec.valueUnit) { inspection = null }
         if (!PlotChartZoomPolicy.isAuto(viewport, fullViewport)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = { viewport = fullViewport; inspection = null }) { Text("축 맞춤") }
@@ -1121,7 +1201,7 @@ private fun AnalysisTimeAxisLabels(
                 )
             }
         },
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth().padding(start = plotGutter())
     ) { measurables, constraints ->
         val placeables = measurables.map { measurable ->
             measurable.measure(
@@ -1255,7 +1335,7 @@ private fun AnalysisScatterChart(spec: ChartSpec, modifier: Modifier = Modifier)
     val textMeasurer = rememberTextMeasurer()
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
       Canvas(
-        modifier = modifier.fillMaxWidth().cartesianChartGestures(
+        modifier = modifier.fillMaxWidth().plotScale(viewport, inspection).cartesianChartGestures(
             fullViewport,
             viewport,
             onViewportChange = { viewport = it; inspection = null },
@@ -1269,7 +1349,6 @@ private fun AnalysisScatterChart(spec: ChartSpec, modifier: Modifier = Modifier)
           repeat(3) { index ->
               val position = (index + 1) / 4f
               drawLine(gridColor, Offset(size.width * position, 0f), Offset(size.width * position, size.height))
-              drawLine(gridColor, Offset(0f, size.height * position), Offset(size.width, size.height * position))
           }
           points.forEach { point ->
             val xRatio = (point.x - viewport.xMin) / viewport.xSpan
@@ -1287,7 +1366,7 @@ private fun AnalysisScatterChart(spec: ChartSpec, modifier: Modifier = Modifier)
           )
         }
       }
-      ChartInspectionPanel(inspection, spec.valueUnit)
+      ChartInspectionPanel(inspection, spec.valueUnit) { inspection = null }
       if (!PlotChartZoomPolicy.isAuto(viewport, fullViewport)) {
           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
               TextButton(onClick = { viewport = fullViewport; inspection = null }) { Text("축 맞춤") }
@@ -1308,15 +1387,18 @@ private fun AnalysisBarList(items: List<BarItem>) {
         items.forEachIndexed { index, item ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(localizedUiText(item.label), style = MaterialTheme.typography.labelMedium)
-                    Text(formatAnalysisValue(item.value), style = MaterialTheme.typography.labelMedium)
+                    Text(localizedUiText(item.label), modifier = Modifier.weight(1f).padding(end = 12.dp),
+                        style = MaterialTheme.typography.labelMedium)
+                    Text(formatAnalysisValue(item.value), style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold)
                 }
-                Surface(
-                    modifier = Modifier.fillMaxWidth((abs(item.value) / max).coerceIn(0.0, 1.0).toFloat()).height(8.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    color = item.colorKey?.let { Color(BadmintonTransferColorPalette.colorForKey(it)) }
-                        ?: colors[(item.colorIndex ?: index) % colors.size]
-                ) {}
+                val color = item.colorKey?.let { Color(BadmintonTransferColorPalette.colorForKey(it)) }
+                    ?: colors[(item.colorIndex ?: index) % colors.size]
+                val shape = RoundedCornerShape(8.dp)
+                Box(Modifier.fillMaxWidth().height(8.dp).background(MaterialTheme.colorScheme.surfaceVariant, shape)) {
+                    Box(Modifier.fillMaxWidth((abs(item.value) / max).coerceIn(0.0, 1.0).toFloat())
+                        .height(8.dp).background(color, shape))
+                }
             }
         }
     }

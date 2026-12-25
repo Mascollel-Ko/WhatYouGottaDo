@@ -1,0 +1,11 @@
+<resources>
+    <string name="log_sleep">워치 수면</string>
+    <string name="log_smash">스매시</string>
+    <string name="log_next">다음 세트로 이동</string>
+    <string name="log_target">다음 · %1$s %2$s</string>
+    <string name="log_complete">모든 세트를 완료했어요</string>
+    <string name="log_add_set">세트 추가</string>
+    <string name="log_delete_exercise">운동 삭제</string>
+    <string name="chart_clear_selection">선택한 수치 닫기</string>
+    <string name="chart_inspect_hint">그래프를 탭하면 수치가 표시됩니다</string>
+</resources>

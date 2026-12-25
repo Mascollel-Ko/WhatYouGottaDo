@@ -1,5 +1,10 @@
 package com.training.trackplanner
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.key
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -79,6 +84,7 @@ internal fun RecordScreen(
     showOnboardingWorkoutTarget: Boolean = false,
     onWorkoutTargetPositioned: (Rect) -> Unit = {},
     openExercisePicker: Boolean = false,
+    resumeOnOpen: Boolean = false,
     onOpenRequestHandled: () -> Unit = {}
 ) {
     val exercises by viewModel.exercises.collectAsState()
@@ -98,13 +104,17 @@ internal fun RecordScreen(
     }
     var selectedDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     val date = remember(selectedDate) { LocalDate.parse(selectedDate) }
-    val entries by remember(selectedDate) {
-        viewModel.entriesForDate(selectedDate)
-    }.collectAsState(initial = emptyList())
-    val smashSpeeds by remember(selectedDate) {
-        viewModel.smashSpeedsForDate(selectedDate)
-    }.collectAsState(initial = emptyList())
+    // Null marks the first database emission still pending. Do not consume a home
+    // jump against the previous day's rows or mistake loading for an empty day.
+    val loadedEntries by key(selectedDate) {
+        remember(selectedDate) { viewModel.entriesForDate(selectedDate) }.collectAsState(initial = null)
+    }
+    val entries = loadedEntries.orEmpty()
+    val smashSpeeds by key(selectedDate) {
+        remember(selectedDate) { viewModel.smashSpeedsForDate(selectedDate) }.collectAsState(initial = emptyList())
+    }
     val sortedEntries = remember(entries) { entries.sortedForRecordDisplay() }
+    val dayProgress = remember(sortedEntries) { recordDayProgress(sortedEntries) }
     val sortedEntryIds = remember(sortedEntries) { sortedEntries.map { it.entry.id } }
     val visibleEntryIdSet = remember(sortedEntryIds) { sortedEntryIds.toHashSet() }
     val programLinkByEntryId = remember(programLinks) { programLinks.associateBy { it.entryId } }
@@ -153,6 +163,23 @@ internal fun RecordScreen(
         !showCalendar && RecordTimerAddExercisePolicy.available(entries)
     }
 
+    // Header, date, progress, secondary actions. Timer, search and resume use the same anchors.
+    val leadingItems = 4 + if (showPermissionHint) 1 else 0
+    var manualJumpId by remember { mutableStateOf(0L) }
+    fun jumpToPending() {
+        val next = dayProgress.next ?: return
+        pendingSearchJump = null
+        manualJumpId += 1
+        pendingTimerTarget = RestTimerTarget(selectedDate, next.entry.id, next.set?.id ?: 0L, manualJumpId)
+    }
+
+    LaunchedEffect(resumeOnOpen, loadedEntries, target, selectedDate) {
+        if (!resumeOnOpen || loadedEntries == null) return@LaunchedEffect
+        if (target == null && !showCalendar && !showOnboardingWorkoutTarget &&
+            selectedDate == LocalDate.now().toString()) jumpToPending()
+        onOpenRequestHandled()
+    }
+
     LaunchedEffect(timerAddExerciseAvailable) {
         onTimerAddExerciseAvailabilityChanged(timerAddExerciseAvailable)
     }
@@ -166,7 +193,6 @@ internal fun RecordScreen(
 
     LaunchedEffect(showOnboardingWorkoutTarget, sortedEntries, showPermissionHint) {
         if (showOnboardingWorkoutTarget && sortedEntries.isNotEmpty()) {
-            val leadingItems = 4 + if (showPermissionHint) 1 else 0
             listState.animateScrollToItem(leadingItems)
         }
     }
@@ -176,7 +202,6 @@ internal fun RecordScreen(
         val entryIndex = sortedEntries.indexOfFirst { it.entry.id == entryId }
         if (entryIndex < 0) return@LaunchedEffect
         if (pendingAddedAfterConfirmed) {
-            val leadingItems = 4 + if (showPermissionHint) 1 else 0
             listState.animateScrollToItem((leadingItems + entryIndex - 1).coerceAtLeast(0))
         } else {
             listState.animateScrollToItem(0)
@@ -188,6 +213,7 @@ internal fun RecordScreen(
         target?.let {
             detailOrigin = RecordDetailOrigin.Normal
             pendingSearchJump = null
+            showCalendar = false
             pendingTimerTarget = it
             selectedDate = it.recordDate
         }
@@ -197,18 +223,23 @@ internal fun RecordScreen(
         showCalendar = true
     }
 
-    LaunchedEffect(pendingTimerTarget, selectedDate, sortedEntries, showPermissionHint) {
+    LaunchedEffect(pendingTimerTarget, selectedDate, sortedEntryIds, showPermissionHint, loadedEntries != null) {
         val timerTarget = pendingTimerTarget ?: return@LaunchedEffect
-        if (timerTarget.recordDate != selectedDate) return@LaunchedEffect
-        val entryIndex = sortedEntries.indexOfFirst { record -> record.entry.id == timerTarget.entryId }
-        if (entryIndex < 0) return@LaunchedEffect
-        val leadingItems = 4 + if (showPermissionHint) 1 else 0
-        listState.animateScrollToItem(leadingItems + entryIndex)
-        visibleTimerTarget = timerTarget
-        highlightedEntryId = timerTarget.entryId
-        delay(1_200L)
-        if (highlightedEntryId == timerTarget.entryId) highlightedEntryId = null
+        if (loadedEntries == null) return@LaunchedEffect
+        val entryIndex = sortedEntryIds.indexOf(timerTarget.entryId)
+        if (timerTarget.recordDate == selectedDate && entryIndex >= 0) {
+            listState.animateScrollToItem(leadingItems + entryIndex)
+            visibleTimerTarget = timerTarget
+            highlightedEntryId = timerTarget.entryId
+        }
         pendingTimerTarget = null
+    }
+
+    LaunchedEffect(visibleTimerTarget) {
+        val active = visibleTimerTarget ?: return@LaunchedEffect
+        delay(1_200L)
+        if (highlightedEntryId == active.entryId) highlightedEntryId = null
+        if (visibleTimerTarget == active) visibleTimerTarget = null
     }
 
     LaunchedEffect(pendingSearchJump, selectedDate, sortedEntries, exerciseMap, showPermissionHint) {
@@ -221,7 +252,6 @@ internal fun RecordScreen(
         ) ?: return@LaunchedEffect
         pendingSearchJump = null
         val entryIndex = sortedEntries.indexOfFirst { record -> record.entry.id == entryId }
-        val leadingItems = 4 + if (showPermissionHint) 1 else 0
         listState.animateScrollToItem(leadingItems + entryIndex)
         highlightedEntryId = entryId
         delay(1_200L)
@@ -290,14 +320,24 @@ internal fun RecordScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            val total = remember(sortedEntries) { sortedEntries.sumOf { it.sets.size } }
-            val confirmed = remember(sortedEntries) { sortedEntries.sumOf { row -> row.sets.count { it.confirmed } } }
-            ScreenHeader(
-                title = "기록",
-                compact = true,
-                summary = if (total == 0) null else stringResource(R.string.home_today_done, confirmed, total),
-                body = "세트 입력과 확인을 우선합니다. 확인한 세트만 실제 수행 기록입니다."
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    ScreenHeader(
+                        title = "기록", compact = true,
+                        body = "세트 입력과 확인을 우선합니다. 확인한 세트만 실제 수행 기록입니다."
+                    )
+                }
+                if (entries.isNotEmpty()) {
+                    Button(
+                        onClick = { showExercisePicker = true },
+                        shape = MaterialTheme.shapes.small,
+                        contentPadding = PaddingValues(horizontal = 12.dp)
+                    ) {
+                        Icon(Icons.Outlined.Add, null)
+                        Text(stringResource(R.string.record_add_exercise))
+                    }
+                }
+            }
         }
         if (showPermissionHint) {
             item {
@@ -344,21 +384,27 @@ internal fun RecordScreen(
             )
         }
         item {
+            if (entries.isNotEmpty()) RecordDayProgressCard(dayProgress, ::jumpToPending)
+        }
+        item {
             RecordDailyConditionCard(
                 date = selectedDate,
                 viewModel = viewModel,
-                onAddExercise = { showExercisePicker = true }
+                smashCount = smashSpeeds.size,
+                smashContent = { expanded ->
+                    SmashSpeedCard(
+                        date = selectedDate,
+                        records = smashSpeeds,
+                        onAdd = { speed -> viewModel.addSmashSpeed(selectedDate, speed) },
+                        onDelete = viewModel::deleteSmashSpeed,
+                        expanded = expanded
+                    )
+                }
             )
         }
-        item {
-            SmashSpeedCard(
-                date = selectedDate,
-                records = smashSpeeds,
-                onAdd = { speed -> viewModel.addSmashSpeed(selectedDate, speed) },
-                onDelete = viewModel::deleteSmashSpeed
-            )
-        }
-        if (entries.isEmpty()) {
+        if (loadedEntries == null) {
+            item { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        } else if (entries.isEmpty()) {
             item {
                 EmptyRecordState(
                     onAddExercise = { showExercisePicker = true },
@@ -445,6 +491,7 @@ internal fun RecordScreen(
                     },
                     headerDragModifier = dragModifier,
                     dragging = isDragging,
+                    nextSetId = dayProgress.next?.takeIf { it.entry.id == entryId }?.set?.id,
                     targetSetId = visibleTimerTarget
                         ?.takeIf { timerTarget -> timerTarget.entryId == entryId }
                         ?.setId,
@@ -698,55 +745,50 @@ private fun BCoachLinkedSquatNextWeekControl(
 private fun RecordDailyConditionCard(
     date: String,
     viewModel: TrainingViewModel,
-    onAddExercise: () -> Unit
+    smashCount: Int,
+    smashContent: @Composable (Boolean) -> Unit
 ) {
     // The database's initial null state is not the same as a loaded day with no check-in.
     // Do not issue Health Connect requests until the authoritative value is known.
-    val checkInSnapshot by remember(date) {
-        viewModel.checkInForDate(date).map { loaded -> true to loaded }
-    }.collectAsState(initial = false to null)
+    val checkInSnapshot by key(date) {
+        remember(date) {
+            viewModel.checkInForDate(date).map { loaded -> true to loaded }
+        }.collectAsState(initial = false to null)
+    }
     val (checkInLoaded, checkIn) = checkInSnapshot
     var showEditor by rememberSaveable(date) { mutableStateOf(false) }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(
-            modifier = Modifier.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                OutlinedButton(
-                    onClick = { showEditor = true }
-                ) {
-                    Text(
-                        checkIn?.compactSummary()?.let { summary ->
-                            stringResource(R.string.record_condition_summary, summary)
-                        } ?: stringResource(R.string.record_condition_add)
-                    )
-                }
-                Button(onClick = onAddExercise, shape = MaterialTheme.shapes.small) {
-                    Icon(Icons.Outlined.Add, null)
-                    Text(stringResource(R.string.record_add_exercise))
-                }
-            }
-            // Keep the manual watch selection available even when sleep was entered.
-            // The child component still prevents unattended overwrite of saved values.
-            if (checkInLoaded) {
-                WatchSleepConditionEntry(
-                    date = date,
-                    savedHours = checkIn?.sleepHours,
-                    editorOpen = showEditor,
-                    viewModel = viewModel
-                )
-            }
+    var sleepOpen by rememberSaveable(date) { mutableStateOf(false) }
+    var smashOpen by rememberSaveable(date) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(
+                selected = showEditor, onClick = { showEditor = true },
+                label = { Text(stringResource(R.string.record_condition_add)) }
+            )
+            FilterChip(
+                selected = sleepOpen, onClick = { sleepOpen = !sleepOpen },
+                label = { Text(stringResource(R.string.log_sleep)) }
+            )
+            FilterChip(
+                selected = smashOpen, onClick = { smashOpen = !smashOpen },
+                label = { Text(stringResource(R.string.log_smash) + if (smashCount > 0) " · $smashCount" else "") }
+            )
         }
+        checkIn?.compactSummary()?.takeIf(String::isNotBlank)?.let { summary ->
+            Text(stringResource(R.string.record_condition_summary, summary),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (checkInLoaded) {
+            WatchSleepConditionEntry(
+                date = date,
+                savedHours = checkIn?.sleepHours,
+                editorOpen = showEditor,
+                viewModel = viewModel,
+                showControls = sleepOpen
+            )
+        }
+        smashContent(smashOpen)
     }
 
     if (showEditor) {

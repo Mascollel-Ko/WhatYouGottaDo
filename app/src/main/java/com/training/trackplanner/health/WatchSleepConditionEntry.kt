@@ -41,7 +41,8 @@ internal fun WatchSleepConditionEntry(
     date: String,
     savedHours: Double?,
     editorOpen: Boolean,
-    viewModel: TrainingViewModel
+    viewModel: TrainingViewModel,
+    showControls: Boolean = true
 ) {
     val context = LocalContext.current
     val gateway = remember(context) { WatchHealthData(context) }
@@ -256,6 +257,8 @@ internal fun WatchSleepConditionEntry(
         )
     }
 
+    // The automatic lookup, permission launcher and dialogs above stay composed.
+    if (!showControls) return
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         OutlinedButton(
             enabled = !applying && !lookupPending,
